@@ -1,0 +1,761 @@
+# acapa：pcap 分析平台（首期）设计
+
+| 项 | 内容 |
+|---|---|
+| 日期 | 2026-12-14 |
+| 模块 | `github.com/sre-zone/acapa` |
+| 状态 | 设计已在对话中确认，待书面评审 |
+| 参考体验 | [PacketLens](https://zread.ai/ddosi/PacketLens)（纯前端 pcap 分析工作台） |
+
+## 1. 背景与目标
+
+acapa 是一个服务端的抓包文件分析平台。用户上传 pcap/pcapng 文件，服务端逐包解析并把结果写入数据库；外部系统通过 REST API 获取解析结果；同时提供一个效仿 PacketLens 体验的 Web 界面。
+
+与 PacketLens 的区别：PacketLens 完全在浏览器内解析，数据不出本机；acapa 把解析放在服务端并持久化，因此能对外提供 API，多人也可以共享同一份解析结果。
+
+### 1.1 已确认的决策
+
+| 决策 | 结论 |
+|---|---|
+| 首期范围 | 核心闭环：上传 → 解析 → 逐包入库 → API → 前端浏览 |
+| 数据库 | SQLite |
+| 前端 | React + TypeScript，构建产物嵌入 Go 二进制 |
+| 鉴权 | 首期不做，后期再加 |
+
+### 1.2 成功标准
+
+1. 上传 pcap/pcapng 后，每个数据包在数据库中各有一行摘要记录和一行明细记录。
+2. 外部系统不经过前端，就能通过 API 分页、筛选并取回任意数据包的完整解析结果（摘要字段、协议树、原始字节）。
+3. 前端可以浏览数据包列表，查看协议树并与十六进制视图双向联动高亮，查看基础统计图表。
+4. 截断、畸形或未知的协议数据不会让解析中断，也不会让服务崩溃。
+5. 服务在解析中途重启后，未完成的任务自动恢复。
+
+### 1.3 非目标（首期不做）
+
+- TCP/UDP 流还原与 Follow Stream
+- TLS 解密、HTTP/2 明文还原
+- 威胁规则、凭据提取、拓扑图、报告导出、GeoIP/ASN
+- 鉴权与多用户
+- Wireshark 式过滤表达式语法（首期为结构化筛选参数加关键字搜索）
+- 取消正在进行的解析
+- 多节点部署
+
+## 2. 方案选择
+
+| 方案 | 做法 | 结论 |
+|---|---|---|
+| A. 单二进制模块化单体 | 一个进程内运行 API、内嵌前端和解析 worker | **采用**。部署最简单，没有外部依赖；代价是解析任务在进程内，重启后要靠持久化的状态恢复 |
+| B. 独立 worker 进程 | `serve` 与 `worker` 分离，用队列解耦 | 不采用。可以横向扩展，但运维更复杂，且 SQLite 只有一个写入者，扩展收益有限 |
+| C. 浏览器端解析 | 照搬 PacketLens，在浏览器解析后回传入库 | 不采用。与“服务端解析、供外部系统取结果”的目标相悖，解析逻辑还要在 JS 里再实现一套 |
+
+## 3. 总体架构
+
+```
+浏览器（React 单页应用，go:embed 内嵌）
+   │  /api/v1/*（JSON）  +  静态资源
+   ▼
+acapa serve ─────────────────────────────────────────────
+  api        net/http 路由与 handler
+  store      SQLite 仓储与迁移（database/sql）
+  ingest     任务队列、解析 worker、进度、启动恢复
+  pcapfile   pcap/pcapng 顺序读取
+  decode     gopacket 分层解码，产出摘要列与 Info
+  prototree  协议树（专用树解码器 + 通用回退）
+  webui      内嵌前端产物，SPA 回退
+   │
+   ▼
+data/acapa.db    data/uploads/    data/tmp/
+外部系统 ──► /api/v1/*
+```
+
+目录结构：
+
+```
+cmd/                 Cobra 命令：root.go、serve.go
+internal/config/     配置结构体与加载（viper）
+internal/model/      领域类型：Capture、Packet、Node、统计类型（含 JSON tag）
+internal/pcapfile/   文件格式识别与顺序读取，报告已读字节数
+internal/decode/     gopacket 分层解码 → model.Packet 摘要列与 Info
+internal/prototree/  协议树：核心协议的专用树解码器 + 通用回退树
+internal/store/      SQLite 仓储与迁移
+internal/ingest/     任务队列、worker、进度、启动恢复
+internal/api/        HTTP handler、路由、JSON 错误响应
+internal/webui/      go:embed 前端产物与 SPA 回退
+web/                 React + Vite + TypeScript 工程
+data/                运行期数据，不纳入 git：acapa.db、uploads/、tmp/
+```
+
+依赖：
+
+- **Go 侧新增**
+  - `github.com/gopacket/gopacket` v1.8.1（社区维护版）：文件读取与分层解码。
+  - `modernc.org/sqlite` v1.64.0：纯 Go 驱动，不需要 CGO，便于交叉编译。
+  - 路由、JSON、日志（`log/slog`）用标准库，不引入 Web 框架。
+- **前端**
+  - React 19、TypeScript、Vite 8。
+  - Ant Design 6（深色主题）、Apache ECharts 6、TanStack Query 5、React Router 8。
+  - 测试用 Vitest。
+
+## 4. 命令行与配置
+
+```
+acapa serve [--addr ADDR] [--data-dir DIR] [--max-upload-size SIZE] [--config FILE]
+```
+
+直接运行 `acapa` 显示帮助。
+
+| 配置项 | Flag | 环境变量 | 默认值 | 说明 |
+|---|---|---|---|---|
+| `server.addr` | `--addr` | `ACAPA_SERVER_ADDR` | `127.0.0.1:8080` | HTTP 监听地址 |
+| `data.dir` | `--data-dir` | `ACAPA_DATA_DIR` | `data` | 运行数据目录：数据库、上传文件、临时文件都放在这里 |
+| `upload.max_size` | `--max-upload-size` | `ACAPA_UPLOAD_MAX_SIZE` | `2GiB` | 单个上传文件上限；支持 `500MiB`、`2GiB` 这类写法，纯数字按字节计 |
+
+- **优先级**：flag > 环境变量 > 配置文件 > 默认值。
+- **配置文件**：`--config` 指定；未指定时依次查找 `./acapa.yaml`、`$HOME/.acapa.yaml`，找不到不报错。
+- **默认只监听回环地址**：首期没有鉴权，需要外部访问时显式设置 `--addr 0.0.0.0:8080`。
+- **数据目录布局**：`{data.dir}/acapa.db`、`{data.dir}/uploads/`、`{data.dir}/tmp/`，启动时不存在则创建。
+
+## 5. 数据模型
+
+```sql
+CREATE TABLE captures (
+  id              INTEGER PRIMARY KEY AUTOINCREMENT,
+  name            TEXT    NOT NULL,
+  filename        TEXT    NOT NULL,
+  status          TEXT    NOT NULL CHECK (status IN ('queued','processing','completed','failed')),
+  error           TEXT    NOT NULL DEFAULT '',
+  size            INTEGER NOT NULL DEFAULT 0,
+  sha256          TEXT    NOT NULL DEFAULT '',
+  format          TEXT    NOT NULL DEFAULT '',
+  link_type       INTEGER NOT NULL DEFAULT 0,
+  link_type_name  TEXT    NOT NULL DEFAULT '',
+  packet_count    INTEGER NOT NULL DEFAULT 0,
+  total_bytes     INTEGER NOT NULL DEFAULT 0,
+  bytes_read      INTEGER NOT NULL DEFAULT 0,
+  first_ts_ns     INTEGER,
+  last_ts_ns      INTEGER,
+  protocol_stats  TEXT    NOT NULL DEFAULT '[]',
+  created_at      TEXT    NOT NULL,
+  started_at      TEXT,
+  finished_at     TEXT
+);
+
+CREATE TABLE packets (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  capture_id  INTEGER NOT NULL REFERENCES captures(id) ON DELETE CASCADE,
+  seq         INTEGER NOT NULL,
+  ts_ns       INTEGER NOT NULL,
+  cap_len     INTEGER NOT NULL,
+  wire_len    INTEGER NOT NULL,
+  src         TEXT    NOT NULL,
+  dst         TEXT    NOT NULL,
+  src_mac     TEXT    NOT NULL DEFAULT '',
+  dst_mac     TEXT    NOT NULL DEFAULT '',
+  src_ip      TEXT    NOT NULL DEFAULT '',
+  dst_ip      TEXT    NOT NULL DEFAULT '',
+  src_port    INTEGER,
+  dst_port    INTEGER,
+  network     TEXT    NOT NULL,
+  transport   TEXT    NOT NULL,
+  protocol    TEXT    NOT NULL,
+  info        TEXT    NOT NULL,
+  layers      TEXT    NOT NULL
+);
+CREATE UNIQUE INDEX packets_capture_seq ON packets(capture_id, seq);
+CREATE INDEX packets_capture_src_ip         ON packets(capture_id, src_ip);
+CREATE INDEX packets_capture_dst_ip         ON packets(capture_id, dst_ip);
+CREATE INDEX packets_capture_src_port       ON packets(capture_id, src_port);
+CREATE INDEX packets_capture_dst_port       ON packets(capture_id, dst_port);
+CREATE INDEX packets_capture_ts             ON packets(capture_id, ts_ns);
+CREATE INDEX packets_capture_protocol        ON packets(capture_id, protocol);
+
+CREATE TABLE packet_details (
+  packet_id INTEGER PRIMARY KEY REFERENCES packets(id) ON DELETE CASCADE,
+  tree      TEXT NOT NULL,
+  raw       BLOB NOT NULL
+);
+```
+
+设计要点：
+
+- **瘦表与明细表分开**：`packets` 每行只有几百字节，列表和筛选只扫它；协议树 JSON 和原始字节 BLOB 放在 `packet_details`，查看详情时按主键取。
+- **外键级联删除**：每个连接开启 `foreign_keys`，删除一条 `captures` 记录会级联删除它的包和明细。
+- **连接参数**（写在 DSN 里，对连接池中每个连接生效）：`journal_mode=WAL`、`synchronous=NORMAL`、`busy_timeout=5000`、`foreign_keys=1`、`journal_size_limit=64MiB`。
+
+`captures` 字段含义：
+
+| 列 | 含义 |
+|---|---|
+| `name` | 展示名，默认取上传文件名，上传时可通过 `name` 字段指定 |
+| `filename` | 上传时的原始文件名，只用于展示，不用于拼路径 |
+| `status` | `queued` 排队中、`processing` 解析中、`completed` 完成、`failed` 失败 |
+| `error` | 失败原因，成功时为空字符串 |
+| `size` | 上传文件的字节数 |
+| `format` | `pcap` 或 `pcapng` |
+| `link_type` / `link_type_name` | 链路类型编号与名称，取文件里的第一个接口 |
+| `packet_count` / `total_bytes` | 已入库的包数、已入库包的 `wire_len` 之和 |
+| `bytes_read` | 已读取的文件字节数，用于计算进度 |
+| `first_ts_ns` / `last_ts_ns` | 已入库包中最早、最晚的采集时间；没有包时为 NULL |
+| `protocol_stats` | JSON 数组，按协议统计已入库的包：`[{"name":"TCP","packets":180,"bytes":22000}]`，按包数降序 |
+| `created_at` / `started_at` / `finished_at` | 上传、开始解析、结束解析的时间，RFC 3339 UTC 文本 |
+
+`packets` 字段含义：
+
+| 列 | 含义 |
+|---|---|
+| `seq` | 包在文件中的序号，从 1 开始 |
+| `ts_ns` | 采集时间，Unix 纳秒 |
+| `cap_len` / `wire_len` | 实际捕获的字节数 / 线上原始字节数；两者不等说明包被截断 |
+| `src_ip` / `dst_ip` | 最外层网络层的源、目的地址。IPv4 为点分十进制；IPv6 为 RFC 5952 压缩小写形式；ARP 取协议地址；没有网络层时为空字符串 |
+| `src_mac` / `dst_mac` | 最外层 Ethernet 的源、目的 MAC；没有时为空字符串 |
+| `src` / `dst` | 列表展示用的端点：对应的 `*_ip` 非空时取 IP，否则取 MAC，都没有时为空字符串 |
+| `src_port` / `dst_port` | 最外层 TCP/UDP 的源、目的端口；没有时为 NULL |
+| `network` | 最外层网络层的显示名：`IPv4`、`IPv6`、`ARP`；没有时为空字符串 |
+| `transport` | 最外层传输层的显示名：`TCP`、`UDP`、`ICMP`、`ICMPv6`、`SCTP`；没有时为空字符串 |
+| `protocol` | 协议列，规则见 6.4 |
+| `info` | Info 列摘要，格式见 6.5 |
+| `layers` | JSON 数组，按顺序列出各层的缩写，如 `["eth","ipv4","tcp","tls"]` |
+
+## 6. 文件读取与解码
+
+### 6.1 文件格式识别
+
+读取文件头的前 12 个字节判断格式：
+
+| 魔数 | 格式 |
+|---|---|
+| `d4 c3 b2 a1`、`a1 b2 c3 d4` | pcap，微秒时间戳 |
+| `4d 3c b2 a1`、`a1 b2 3c 4d` | pcap，纳秒时间戳 |
+| `0a 0d 0d 0a` | pcapng |
+
+其他魔数视为不支持的文件。
+
+### 6.2 顺序读取
+
+- pcap 用 `pcapgo.Reader`，pcapng 用 `pcapgo.NgReader`。
+- pcapng 开启 `WantMixedLinkType`，每个包取各自的链路类型；其他情况取文件头里的链路类型。
+- 读取经过一个计数包装器，每读完一个包得到已读字节数，用于计算进度：`progress = bytes_read / size`。
+- 零拷贝读取返回的字节只在下一个包读入前有效，解码得到的原始字节必须在攒批时拷贝。
+
+### 6.3 分层解码
+
+- 用 `gopacket.NewPacket(data, decoder, DecodeOptions{NoCopy: true, DecodeStreamsAsDatagrams: true})`。
+- **必须开启 `DecodeStreamsAsDatagrams`**：gopacket 默认不在单个 TCP 包上解码应用层，不开的话 HTTP、TLS 只会显示成 TCP。
+- **首层解码器**：Ethernet、Linux SLL、Linux SLL2、Raw IP、BSD 回环（Loop/Null）显式映射；其余链路类型查 gopacket 的链路类型解码表；都查不到时整包按未知数据处理，`protocol` 取链路类型名。
+- **解码失败**：gopacket 把解码失败和解码器 panic 记录为包内的 `DecodeFailure` 层，不影响后续包。入库循环在最外层再加一次 `recover` 兜底，保证单个包的问题不会终止服务。
+- **已知限制**：TCP 之上应用协议的识别依赖 gopacket 的端口启发式，非标准端口上的 HTTP/TLS 可能只识别到 TCP。首期接受这个限制。
+
+### 6.4 协议列
+
+沿层级列表从后往前，跳过数据类层（Payload、Padding、DecodeFailure）后遇到的第一个层就是协议层，取它的显示名，并做归一化：
+
+- `ICMPv4` → `ICMP`
+- `HTTP request`、`HTTP response` → `HTTP`
+- 所有 TLS 子层（如 `TLS Client Hello`）→ `TLS`
+
+没有协议层时（整包都是未知数据）取链路类型名。
+
+### 6.5 Info 列
+
+选择规则：
+
+1. 最上层的应用层属于 DNS、HTTP、TLS 之一时，用该层的 Info。
+2. 否则有 TCP/UDP 层时，用传输层的 Info。
+3. 否则取从后往前第一个在下表中有格式的层；都没有时用协议显示名。
+
+| 层 | 格式 |
+|---|---|
+| TCP | `{源端口} → {目的端口} [{标志}] Seq={seq} Ack={ack} Win={win} Len={载荷字节数}`。标志用 `, ` 连接，如 `ACK`、`SYN, ACK`、`PSH, ACK`、`FIN, ACK`、`RST`；没有任何标志时写 `[.]`。序号是绝对值。SYN 包在末尾追加选项摘要，如 ` MSS=1460 SACK_PERM TSval=123 TSecr=0 WS=256` |
+| UDP | `{源端口} → {目的端口} Len={载荷字节数}` |
+| DNS | 查询：`Standard query 0x{id} {类型} {域名}`，多个问题用 `, ` 连接。响应：`Standard query response 0x{id} {应答摘要}`；响应码非 0 时应答位置写响应码名称，如 `No such name` |
+| HTTP | 请求：`{方法} {URI} {版本}`，如 `GET / HTTP/1.1`。响应：`{版本} {状态码} {状态文本}`，有 `Content-Type` 时追加 ` (text/html)` |
+| TLS | 按记录类型：`Client Hello`（有 SNI 时写成 `Client Hello (SNI=example.com)`）、`Server Hello`、`Certificate`、`Change Cipher Spec`、`Alert (Level: Fatal, Description: Bad Certificate)`、`Application Data`。一个包里有多个记录时用 `, ` 连接 |
+| ARP | 请求：`Who has {目标协议地址}? Tell {发送方协议地址}`。应答：`{目标协议地址} is at {目标硬件地址}`。其他操作码：`ARP {操作码名称}` |
+| ICMP | Echo：`Echo ({ping}) {request\|reply} id=0x{id} seq={seq}/256 (ttl={ttl})`。其他类型：类型与代码的名称，如 `Destination unreachable (Port unreachable)` |
+| ICMPv6 | 类型名称，如 `Echo (ping) request`、`Neighbor Solicitation`、`Router Advertisement` |
+| 其他 | 协议显示名 |
+
+数据来源：TCP、UDP、ARP、ICMP、ICMPv6 的 Info 取自 gopacket 的类型化层；DNS、HTTP、TLS 的 Info 取自第 7 节的专用树解码器，因为这三个解码器为了生成协议树已经完整解析了报文。
+
+重传和重复 ACK 的标注需要流状态，首期不做。
+
+## 7. 协议树
+
+### 7.1 节点结构
+
+```json
+{
+  "name": "Transmission Control Protocol",
+  "abbr": "tcp",
+  "show": "443 → 51842 [ACK] Seq=1 Ack=1 Win=65535 Len=0",
+  "field": "tcp.srcport",
+  "value": "443",
+  "offset": 34,
+  "length": 2,
+  "children": []
+}
+```
+
+| 字段 | 含义 |
+|---|---|
+| `name` | 显示名。协议节点写协议全名，字段节点写字段名 |
+| `abbr` | 协议缩写，只有协议节点有 |
+| `show` | 展示文本。协议节点写方括号里的摘要；字段节点写 `字段名: 值` |
+| `field` | 字段标识符，形如 `tcp.srcport`，只有字段节点有 |
+| `value` | 字段的原始值，以字符串表示 |
+| `offset` / `length` | 该节点对应的字节范围 `[offset, offset+length)`，相对整个数据包。`length` 为 0 表示不对应具体字节 |
+| `children` | 子节点，没有时省略 |
+
+结构规则：
+
+- **根节点**是 `frame`（显示名 `Frame`），不对应字节。它的直接子节点先放 4 个元数据字段（`frame.number` 包序号、`frame.time` 采集时间、`frame.cap_len`、`frame.len`），然后是各层协议节点。包被截断时追加一个不对应字段的子节点 `Packet is truncated`。
+- **协议节点**的字节范围覆盖该协议头的全部字节；它的 `children` 是字段节点。
+- **分组节点**是中间节点，用来组织可重复或可变长的内容（TCP 选项、DNS 记录、TLS 扩展、HTTP 头），有自己的字节范围和子节点。
+- 专用树解码器生成的字段，其字节范围必须是真实偏移，以便和十六进制视图联动。
+
+### 7.2 专用树解码器
+
+以下协议由手写的树解码器解析，字段名、取值展示以 Wireshark 为准：
+
+| 层 | 覆盖内容 |
+|---|---|
+| Ethernet | 含 802.1Q / 802.1ad VLAN 标签 |
+| Linux SLL、Linux SLL2、BSD 回环 | 链路层头 |
+| ARP | 以太网 IPv4 ARP |
+| IPv4 | 含选项 |
+| IPv6 | 固定头，以及 Hop-by-Hop、Routing、Fragment、Destination Options 扩展头 |
+| TCP | 含选项：MSS、窗口扩大、SACK 许可、SACK、时间戳、NOP、EOL |
+| UDP | 固定头 |
+| ICMP、ICMPv6 | 固定头，加上 Echo 和常见类型的载荷字段 |
+| DNS | 头、问题区、应答区、授权区、附加区，支持名字压缩 |
+| HTTP | 请求行或状态行、头部；正文作为 `File Data` 节点，只标注范围不解析 |
+| TLS | 记录头；握手消息：Client Hello（含扩展：server_name、ALPN、supported_versions、supported_groups、key_share、extensions）、Server Hello、Certificate；Alert；Change Cipher Spec；Application Data |
+
+解码器遇到数据不足或内容不合法时，已经解析出的部分照常输出，并在该节点下追加一个 `[Malformed]` 子节点说明原因，不返回错误。
+
+### 7.3 通用回退树
+
+不在上表里的层，用 gopacket 的类型化层自动生成：
+
+- **协议节点**：`name` 取层名，`abbr` 取层缩写，字节范围是该层头的范围，`show` 为空。
+- **字段节点**：层结构体的每个导出字段生成一个，`field` 写 `{缩写}.{字段名的小蛇形}`，`value` 按以下规则格式化，`offset` 和 `length` 为 0。
+  - 实现了 `fmt.Stringer` 的类型用 `String()`。
+  - 整数用十进制，浮点数用十进制。
+  - `[]byte` 用十六进制，最多显示 32 字节，超出部分截断并标注总长度。
+  - 嵌套的结构体和切片生成中间节点，递归处理。
+  - 跳过 `BaseLayer`。
+
+层名和缩写的映射：常见层在代码里给出固定映射；没有映射的层，缩写取层名转小写并把非字母数字字符替换成 `_`。
+
+### 7.4 解码失败
+
+gopacket 记录了 `DecodeFailure` 的位置，协议树里放一个 `Malformed Packet` 节点，`show` 写失败原因，字节范围是从该位置到包尾。
+
+## 8. 解析入库管线
+
+### 8.1 状态机
+
+```
+queued ──► processing ──► completed
+                 └──────► failed（已入库的包保留，可浏览）
+```
+
+### 8.2 上传
+
+`POST /api/v1/captures` 的处理步骤：
+
+1. 流式读取 multipart 的 `file` 分片，写入 `{data.dir}/tmp/{随机名}`，同时计算 SHA-256、统计字节数，并用前 12 个字节判断格式。
+2. 读完整个请求体后（这样 `name` 分片在 `file` 之前或之后都可以），插入 `captures` 记录，状态为 `queued`。
+3. 把临时文件改名为 `{data.dir}/uploads/{id}`。
+4. 通知 worker，返回 202 和这条记录。
+
+出错时的清理：以下情况都会删除临时文件再返回错误。
+
+- 文件为空、出现多个 `file` 分片、`Content-Type` 不是 multipart：400。
+- 魔数不是 pcap/pcapng：400，`unsupported_format`。
+- 超过大小上限：413。
+
+### 8.3 worker
+
+进程内只有一个 worker，一次解析一个文件，其余排队。队列就是数据库：worker 循环取 `id` 最小的 `queued` 记录，没有时等待新任务的通知。
+
+处理一个文件：
+
+1. 上传文件不存在：置为 `failed`，`error` 写“上传文件不存在，请重新上传”。
+2. 在一个事务里删除该文件已有的包（重新解析的情况），置为 `processing`，清空 `error`、`bytes_read`，写入 `started_at`。
+3. 打开文件，逐包读取、解码、攒批。每批最多 1000 个包或 8 MiB 原始字节，先到为准。每批用一个事务写入 `packets` 和 `packet_details`，并更新 `bytes_read`、`packet_count`、`total_bytes`、`first_ts_ns`、`last_ts_ns`、`protocol_stats`。
+4. 正常读到文件尾：置为 `completed`，写入 `finished_at`。
+5. 读到文件尾之前出错（文件损坏、截断）：置为 `failed`，`error` 写原因和出错位置，写入 `finished_at`。已入库的包和统计保留。
+6. 写库报 busy/locked：等待 100ms × 重试次数后重试，最多 5 次；仍失败则按第 5 步处理。
+7. 进入终态（`completed` 或 `failed`）后删除上传文件。
+8. 服务关闭导致上下文取消：提交当前批后把状态改回 `queued`，然后退出。
+
+解析过程中包已经可见，列表和统计接口返回的是已入库的部分。
+
+### 8.4 启动恢复
+
+1. 清空 `{data.dir}/tmp/`。
+2. 把所有 `queued` 和 `processing` 的记录统一置为 `queued`，由 worker 从头重新解析。
+
+### 8.5 删除
+
+`DELETE /api/v1/captures/{id}`：
+
+- 记录是 `queued` 或 `processing` 时返回 409。
+- 否则分批删除：每次事务删除至多 10000 个包及其明细，最后删除 `captures` 记录和可能残留的上传文件。返回 204。
+
+## 9. API
+
+所有接口在 `/api/v1` 下，请求和响应体都是 JSON，首期不做鉴权。
+
+### 9.1 接口一览
+
+| 方法与路径 | 用途 |
+|---|---|
+| `GET /api/v1/health` | 健康检查 |
+| `GET /api/v1/captures` | 文件列表 |
+| `POST /api/v1/captures` | 上传 |
+| `GET /api/v1/captures/{id}` | 文件详情 |
+| `DELETE /api/v1/captures/{id}` | 删除 |
+| `GET /api/v1/captures/{id}/packets` | 数据包分页列表 |
+| `GET /api/v1/packets/{id}` | 单个数据包详情 |
+| `GET /api/v1/captures/{id}/stats/protocols` | 协议分布 |
+| `GET /api/v1/captures/{id}/stats/endpoints` | 端点排行 |
+| `GET /api/v1/captures/{id}/stats/conversations` | 会话排行 |
+| `GET /api/v1/captures/{id}/stats/timeline` | 时间分桶 |
+
+### 9.2 文件
+
+```jsonc
+{
+  "id": 1,
+  "name": "demo.pcap",
+  "filename": "demo.pcap",
+  "status": "completed",
+  "error": "",
+  "size": 39664,
+  "sha256": "…",
+  "format": "pcap",
+  "link_type": 1,
+  "link_type_name": "Ethernet",
+  "packet_count": 303,
+  "total_bytes": 38800,
+  "progress": 1,
+  "duration_s": 40.898,
+  "first_ts": "2026-07-29T11:58:42.000000000Z",
+  "last_ts": "2026-07-29T11:59:22.898000000Z",
+  "protocols": [{ "name": "TCP", "packets": 180, "bytes": 22000 }],
+  "created_at": "2026-12-14T08:00:00Z",
+  "started_at": "2026-12-14T08:00:00Z",
+  "finished_at": "2026-12-14T08:00:03Z"
+}
+```
+
+- `progress`：0 到 1，等于 `bytes_read / size`。
+- `duration_s`：最晚采集时间减最早采集时间，单位秒，保留 3 位小数；没有包时为 0。
+- `first_ts`、`last_ts`、`started_at`、`finished_at`：RFC 3339 Nano，UTC；没有值时为 `null`。
+
+**`GET /api/v1/captures`**
+
+| 参数 | 默认 | 说明 |
+|---|---|---|
+| `q` | 空 | 按展示名做子串匹配 |
+| `status` | 不限 | `queued`、`processing`、`completed`、`failed` 之一 |
+| `page` | 1 | 从 1 开始 |
+| `page_size` | 20 | 最大 100 |
+
+响应：`{"total": 12, "page": 1, "page_size": 20, "items": [Capture…]}`，按 `id` 降序。
+
+**`POST /api/v1/captures`**：`multipart/form-data`。
+
+- `file`：文件内容，必填，只能有一个。
+- `name`：可选，展示名；不传时取上传文件名。
+
+成功返回 202 和这条 Capture。
+
+**`GET /api/v1/captures/{id}`**：返回 Capture。
+
+**`DELETE /api/v1/captures/{id}`**：成功返回 204，无响应体。
+
+### 9.3 数据包
+
+```jsonc
+{
+  "id": 42,
+  "capture_id": 1,
+  "seq": 1,
+  "timestamp": "2026-07-29T11:58:42.000000000Z",
+  "ts_ns": "1785002322000000000",
+  "cap_len": 74,
+  "wire_len": 74,
+  "src": "192.168.1.66",
+  "dst": "192.168.1.10",
+  "src_mac": "b8:27:eb:11:22:33",
+  "dst_mac": "ff:ff:ff:ff:ff:ff",
+  "src_ip": "192.168.1.66",
+  "dst_ip": "192.168.1.10",
+  "src_port": 52100,
+  "dst_port": 80,
+  "network": "IPv4",
+  "transport": "TCP",
+  "protocol": "HTTP",
+  "info": "GET / HTTP/1.1",
+  "layers": ["eth", "ipv4", "tcp", "http"]
+}
+```
+
+- `ts_ns` 以字符串返回，避免 JavaScript 丢失精度。
+- `src_port`、`dst_port` 没有值时为 `null`。
+
+**`GET /api/v1/captures/{id}/packets`**
+
+| 参数 | 默认 | 说明 |
+|---|---|---|
+| `protocol` | 不限 | 协议列的值，不区分大小写 |
+| `ip` | 不限 | 源或目的地址等于该值 |
+| `src_ip` / `dst_ip` | 不限 | 源地址 / 目的地址等于该值 |
+| `port` | 不限 | 源或目的端口等于该值 |
+| `src_port` / `dst_port` | 不限 | 源端口 / 目的端口等于该值 |
+| `q` | 空 | 关键字，对 `info`、`src`、`dst` 做不区分大小写的子串匹配 |
+| `from` / `to` | 不限 | 采集时间范围，闭区间，RFC 3339 格式；省略时区时按 UTC 解析 |
+| `page` | 1 | 从 1 开始 |
+| `page_size` | 100 | 最大 1000 |
+
+- 所有筛选条件之间是与的关系；地址和端口都是精确匹配。
+- 响应：`{"total": 303, "page": 1, "page_size": 100, "items": [Packet…]}`，按 `seq` 升序。
+- 参数非法（页码小于 1、端口越界、时间格式错误等）返回 400。
+
+**`GET /api/v1/packets/{id}`**：返回 Packet 的全部字段，再加上：
+
+- `tree`：协议树的根节点（7.1）。
+- `raw_hex`：原始字节的十六进制文本。
+- `raw_base64`：原始字节的 base64。
+
+### 9.4 统计
+
+统计都基于已入库的包。`limit` 默认 20，最大 100；`by` 取 `packets` 或 `bytes`，默认 `packets`。端点统计和会话统计只计入 `network` 为 `IPv4` 或 `IPv6` 的包。
+
+**`GET /api/v1/captures/{id}/stats/protocols`**
+
+```json
+{ "items": [{ "name": "TCP", "packets": 180, "bytes": 22000 }] }
+```
+
+按 `packets` 降序，取自 `captures.protocol_stats`。
+
+**`GET /api/v1/captures/{id}/stats/endpoints`**
+
+```json
+{
+  "total": 19,
+  "items": [
+    { "ip": "192.168.1.66", "packets": 300, "bytes": 38800,
+      "packets_tx": 150, "bytes_tx": 20000, "packets_rx": 150, "bytes_rx": 18800 }
+  ]
+}
+```
+
+- 每个地址一行；`tx` 是以它为源的包，`rx` 是以它为目的的包。
+- `total` 是不同地址的总数。
+- `items` 按 `by` 指标的降序取前 `limit` 个。
+
+**`GET /api/v1/captures/{id}/stats/conversations`**
+
+```json
+{
+  "items": [
+    { "a": "192.168.1.66:52100", "b": "93.184.216.34:80", "transport": "TCP",
+      "packets": 6, "bytes": 4520, "packets_ab": 3, "bytes_ab": 300, "packets_ba": 3, "bytes_ba": 4220 }
+  ]
+}
+```
+
+- 两个方向合并为一个会话。端点写成 `地址:端口`；没有端口的协议（如 ICMP）端口写 0。
+- `a`、`b` 按字符串排序，`a < b`，这样两个方向的包归到同一个会话。
+- `ab` 是从 `a` 到 `b` 的包，`ba` 是反向的包。
+
+**`GET /api/v1/captures/{id}/stats/timeline`**
+
+| 参数 | 默认 | 说明 |
+|---|---|---|
+| `buckets` | 120 | 分桶数，1 到 1000 |
+
+```json
+{ "start_ts": "…", "bucket_ns": 341000000, "items": [{ "ts": "…", "packets": 12, "bytes": 1400 }] }
+```
+
+- 桶宽为 `ceil(duration / buckets)` 纳秒，`items` 的长度等于实际桶数，空桶的 `packets` 和 `bytes` 为 0。
+
+### 9.5 健康检查
+
+`GET /api/v1/health`：数据库可访问时返回 `{"status":"ok"}` 和 200，否则 500。
+
+### 9.6 错误响应
+
+```json
+{ "error": { "code": "not_found", "message": "capture 12 not found" } }
+```
+
+| HTTP | `code` | 场景 |
+|---|---|---|
+| 400 | `bad_request` | 参数非法、multipart 格式错误、空文件、多个 `file` 分片 |
+| 400 | `unsupported_format` | 魔数不是 pcap/pcapng |
+| 404 | `not_found` | 资源不存在 |
+| 409 | `conflict` | 删除排队中或解析中的文件 |
+| 413 | `payload_too_large` | 超过上传大小上限 |
+| 500 | `internal` | 其他服务端错误 |
+
+`/api/` 下的错误响应一律使用上面的 JSON 结构，包括路由未命中的 404 和方法不支持的 405。`message` 是给开发者看的英文说明。
+
+## 10. 前端
+
+技术栈见第 3 节，包管理器用 pnpm。
+
+### 10.1 路由
+
+| 路径 | 页面 |
+|---|---|
+| `/` | 文件列表 |
+| `/captures/:id` | 重定向到 `/captures/:id/overview` |
+| `/captures/:id/overview` | 总览 |
+| `/captures/:id/packets` | 数据包 |
+
+### 10.2 文件列表页
+
+- **上传区**：拖拽或点击选择，支持多选。每个文件单独发一个请求并发上传，并显示上传进度。上传失败（400、413、网络错误）用全局消息提示原因。
+- **表格**：名称、状态、包数、大小、时长、协议（前 3 个加剩余数量）、上传时间、操作（打开、删除）。
+- **状态展示**：`queued` 显示“排队中”；`processing` 显示“解析中”和进度条；`failed` 显示“失败”，悬停可看原因；`completed` 不特别标注。
+- **删除**：二次确认；排队中和解析中的文件禁用删除。
+- **轮询**：存在未完成的文件时每 1 秒刷新一次列表。
+
+### 10.3 工作台
+
+所有视图共用一个顶栏：文件名、格式与链路层、包数、字节数、时长。解析中显示进度条和已入库的包数；失败时显示带原因的错误横幅。顶栏下方是视图切换（总览、数据包）。
+
+**总览**
+
+- **KPI 卡片**：数据包、字节、时长、平均吞吐（`总字节 × 8 / 时长`）、IP 端点数、协议数。
+- **协议构成**：环形图，可按字节或按包数切换；图例列出名称、数量、占比。
+- **流量时间轴**：按时间分桶的柱状图，可按包数或字节切换。
+- **TOP 会话**：前 20 个会话，列出两个端点、传输层、包数、字节数，附比例条。
+- **TOP 端点**：前 20 个地址，列出地址、包数、字节数、收发拆分，附比例条。
+- 文件解析中时，各部分展示已入库的数据，并随轮询刷新。
+
+**数据包**
+
+- **筛选栏**：协议（多选，选项来自该文件的协议统计）、地址（匹配源或目的）、端口（匹配源或目的）、关键字。提供“应用”和“重置”。
+- **分页**：每页条数可选 50、100、200、500、1000。
+- **列表**：列为序号、时间、源、目的、协议、长度、Info，等宽字体。选中行高亮。↑ ↓ 键在当前页内移动选中行。
+- **协议树**：可折叠。默认展开全部协议节点和字段，只折叠分组节点。提供“全部展开”和“全部折叠”。
+- **十六进制视图**：每行 16 字节，依次是十进制偏移、十六进制、ASCII；不可打印的字符显示为 `.`。
+- **联动**：
+  - 悬停或点击树的节点，十六进制视图高亮 `[offset, offset+length)`；点击时同时滚动到该范围。
+  - 点击十六进制视图的字节，树里选中包含该字节的最深节点，并滚动到可见。
+  - `length` 为 0 的节点不触发高亮。
+- **时间显示**：可在相对时间（距文件中第一个包的秒数，6 位小数）和绝对时间（`YYYY-MM-DD HH:mm:ss.ffffff`，浏览器本地时区）之间切换。
+- **协议着色**：协议列的文字按协议着色，使用固定的调色板。
+- **URL 同步**：筛选条件、页码、每页条数、选中包的 ID 写入查询串，刷新和分享后状态不丢。
+
+### 10.4 目录结构
+
+```
+web/
+  package.json  pnpm-lock.yaml  vite.config.ts  index.html
+  src/
+    main.tsx  App.tsx        路由、深色主题、QueryClientProvider
+    api/                     fetch 封装、各接口函数、类型
+    pages/CapturesPage/      文件列表：上传区、表格
+    pages/workspace/         工作台：顶栏、视图切换
+      Overview/              KPI、协议构成、时间轴、TOP 会话、TOP 端点
+      Packets/               筛选栏、列表、协议树、十六进制视图
+    components/              通用面板等
+    lib/                     纯函数：hex 行模型、时间格式化、树的偏移索引、数字格式化
+    styles/
+```
+
+`lib/` 下的纯函数不依赖 React，便于单元测试。
+
+### 10.5 开发与部署形态
+
+- **开发**：`pnpm dev` 启动 Vite dev server（5173 端口），把 `/api` 代理到 Go 服务（8080 端口），不需要跨域配置。
+- **部署**：`pnpm build` 的产物输出到 `internal/webui/dist/`，由 Go 通过 `go:embed` 打进二进制。非 API 的 GET 请求找不到文件时回退到 `index.html`，让前端路由在刷新后可用。
+
+## 11. 错误处理
+
+| 场景 | 行为 |
+|---|---|
+| 上传的不是抓包文件 | 上传接口按魔数识别，返回 400，不建记录 |
+| 上传超过大小上限 | 返回 413，删除临时文件 |
+| 文件损坏或截断，解析中途出错 | 状态置为 `failed` 并写明原因；已入库的包保留可浏览 |
+| 单个包畸形或协议未知 | 照常入库；协议树里有 `Malformed` 标注；解析不中断 |
+| 写库遇到锁竞争 | 退避重试，最多 5 次 |
+| 服务在解析中途关闭或崩溃 | 当前批之后的进度丢弃；重启后任务自动重新排队 |
+| 删除排队中或解析中的文件 | 返回 409 |
+| 记录存在但上传文件丢失 | 启动或轮到该任务时置为 `failed`，提示重新上传 |
+| 前端未构建 | 访问页面返回 503，提示执行 `make web` |
+
+## 12. 安全
+
+- **默认只监听回环地址**，因为没有鉴权。
+- **抓包内容是不可信输入**：所有手写解码器做边界检查，并通过 fuzz 测试；解码调用外层有 `recover`。
+- **上传文件名不参与路径拼接**，落盘用随机名和记录 ID；文件名只存库展示。
+- **不提供上传文件的下载**，解析完成后文件即删除。
+- **前端不做 HTML 注入**：包内容里的字符串（HTTP 头、DNS 名等）一律按文本渲染。
+- **请求限制**：上传大小上限见第 4 节；服务端设置读头超时、读超时、写超时和空闲超时。
+
+## 13. 测试
+
+**Go**
+
+| 范围 | 方式 |
+|---|---|
+| 文件格式识别 | 各种魔数 + 非 pcap 文件 |
+| pcap/pcapng 读取 | 测试里用 `pcapgo` 的 writer 生成文件，覆盖两种格式和多种链路类型 |
+| 摘要列与协议列 | 构造包覆盖 Ethernet/ARP/IPv4/IPv6/TCP/UDP/ICMP/DNS/HTTP/TLS 及截断、畸形包 |
+| Info 列 | 表驱动测试，逐协议覆盖 6.5 的格式 |
+| 专用树解码器 | 每个协议一个表驱动测试，加 golden JSON 比对；每个解码器有 fuzz 目标，CI 之外在本地跑 |
+| 通用回退树 | 用若干非专用协议的层验证字段生成和截断规则 |
+| 仓储 | 用临时文件 SQLite 实测，不 mock；覆盖筛选组合、分页、统计、级联删除 |
+| API | `httptest` 覆盖每个接口的正常和错误路径，校验 JSON 结构和状态码 |
+| 入库管线 | 端到端：生成 pcap → 上传 → 等待完成 → 通过 API 取回；覆盖解析失败保留部分结果、启动恢复、删除时返回 409 |
+
+**前端（Vitest）**
+
+- `lib/` 的纯函数：hex 行模型、时间格式化、树的偏移索引、数字格式化。
+- 联动高亮：协议树选中 → 十六进制高亮范围；点击字节 → 反查树节点。
+
+**浏览器验收**
+
+用 Playwright 在真实浏览器里走一遍主流程：上传 → 列表轮询到完成 → 总览图表 → 数据包列表筛选与翻页 → 选中包、树与十六进制联动 → 删除。
+
+## 14. 性能
+
+首期不设硬性门槛，但实施时要用一个 100 万包的合成 pcap 记录以下数据，写进测试记录：
+
+- 解析入库的吞吐（包/秒）。
+- 数据库体积与 pcap 体积之比。
+- 100 万包的文件上，列表翻页、单包详情、四个统计接口各自的耗时。
+
+如果吞吐低于 10000 包/秒，回头优化后再交付。
+
+## 15. 构建与开发
+
+| 命令 | 作用 |
+|---|---|
+| `make web` | 安装前端依赖并构建到 `internal/webui/dist/` |
+| `make build` | 先执行 `make web`，再编译出 `bin/acapa` |
+| `make dev` | 同时启动 Go 服务（8080）和 Vite dev server（5173） |
+| `make test` | 运行 Go 测试和前端单元测试 |
+
+- `internal/webui/dist/.gitkeep` 纳入 git，保证没有构建前端时 `go build` 也能通过；`dist/` 下的其他内容、`web/node_modules/`、`data/`、`bin/` 都在 `.gitignore` 里。
+- 新增的 Go 源文件沿用现有脚手架的 MIT 许可头。
+
+## 16. 后续分期
+
+按优先级排列，每期单独设计：
+
+1. TCP/UDP 流还原与 Follow Stream 视图。
+2. TLS 解密（导入 SSLKEYLOGFILE）与 HTTP/2 明文还原。
+3. 鉴权。
+4. Wireshark 式过滤表达式；取消正在进行的解析。
+5. 威胁规则、凭据提取、拓扑图、报告导出、GeoIP/ASN。
