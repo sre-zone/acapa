@@ -66,5 +66,10 @@ func (a *API) Routes() http.Handler {
 		mux.HandleFunc(path, methodNotAllowed(allow))
 	}
 	mux.HandleFunc("/api/", notFound)
-	return requestLogger(recoverPanics(mux))
+	return chain(mux)
+}
+
+// chain applies the middleware every response passes through. Logging sits outside panic recovery so that a panicking request is still logged.
+func chain(next http.Handler) http.Handler {
+	return requestLogger(recoverPanics(next))
 }

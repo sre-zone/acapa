@@ -483,7 +483,7 @@ func TestRequestLoggerRecordsPanickingRequests(t *testing.T) {
 	defer slog.SetDefault(previous)
 
 	rec := httptest.NewRecorder()
-	h := requestLogger(recoverPanics(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { panic("boom") })))
+	h := chain(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { panic("boom") }))
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/health", nil))
 	if rec.Code != http.StatusInternalServerError || !strings.Contains(logs.String(), "status=500") {
 		t.Errorf("code = %d, logs = %q; want 500 and an access-log line with status=500", rec.Code, logs.String())
@@ -491,11 +491,11 @@ func TestRequestLoggerRecordsPanickingRequests(t *testing.T) {
 }
 
 func TestMiddlewareChainKeepsResponseControllerWorking(t *testing.T) {
-	h := requestLogger(recoverPanics(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	h := chain(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if err := http.NewResponseController(w).Flush(); err != nil {
 			t.Errorf("Flush through the middleware chain: %v", err)
 		}
-	})))
+	}))
 	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/", nil))
 }
 
