@@ -321,6 +321,9 @@ func TestProtocolFilterUsesItsIndex(t *testing.T) {
 		}
 		plan = append(plan, detail)
 	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
 	if got := strings.Join(plan, "; "); !strings.Contains(got, "packets_capture_protocol") {
 		t.Errorf("query plan for a protocol filter = %q; want it to use packets_capture_protocol", got)
 	}
