@@ -24,11 +24,19 @@ package server
 import (
 	"context"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
+	"os"
 	"testing"
 	"time"
 )
+
+func TestMain(m *testing.M) {
+	// Run logs when it starts listening; keep test output readable.
+	slog.SetDefault(slog.New(slog.NewTextHandler(io.Discard, nil)))
+	os.Exit(m.Run())
+}
 
 // freeAddr reserves a loopback port and releases it so the server under test can bind it.
 func freeAddr(t *testing.T) string {

@@ -31,6 +31,16 @@ import (
 	"github.com/spf13/pflag"
 )
 
+func TestMain(m *testing.M) {
+	// Tests that need an override set it with t.Setenv; start from a clean environment.
+	for _, entry := range os.Environ() {
+		if name, _, found := strings.Cut(entry, "="); found && strings.HasPrefix(name, "ACAPA_") {
+			os.Unsetenv(name)
+		}
+	}
+	os.Exit(m.Run())
+}
+
 func TestLoadReturnsDefaults(t *testing.T) {
 	cfg, err := Load(New(), "")
 	if err != nil {
@@ -151,5 +161,22 @@ func TestLoadFindsDefaultConfigFiles(t *testing.T) {
 	}
 	if cfg.Data.Dir != "from-local" {
 		t.Errorf("Data.Dir = %q, want from-local", cfg.Data.Dir)
+	}
+}
+
+func TestLoadFindsConfigFileInHome(t *testing.T) {
+	home := t.TempDir()
+	if err := os.WriteFile(filepath.Join(home, ".acapa.yaml"), []byte("data:\n  dir: from-home\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", home)
+	t.Chdir(t.TempDir())
+
+	cfg, err := Load(New(), "")
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.Data.Dir != "from-home" {
+		t.Errorf("Data.Dir = %q, want from-home", cfg.Data.Dir)
 	}
 }
