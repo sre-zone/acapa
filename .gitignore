@@ -1,0 +1,4 @@
+/bin/
+/data/
+/internal/webui/dist/*
+!/internal/webui/dist/.gitkeep
