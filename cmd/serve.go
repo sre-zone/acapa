@@ -25,6 +25,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"os"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
@@ -76,6 +77,11 @@ func runServe(ctx context.Context, v *viper.Viper, flags *pflag.FlagSet, configF
 	cfg, err := config.Load(v, configFile)
 	if err != nil {
 		return err
+	}
+	for _, dir := range []string{cfg.Data.Dir, cfg.UploadsDir(), cfg.TmpDir()} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return fmt.Errorf("create directory %s: %w", dir, err)
+		}
 	}
 	st, err := store.Open(ctx, cfg.DBPath())
 	if err != nil {

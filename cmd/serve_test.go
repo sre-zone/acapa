@@ -151,6 +151,11 @@ func TestServeCommandRunsUntilCancelled(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "acapa.db")); err != nil {
 		t.Errorf("database file was not created in the data directory: %v", err)
 	}
+	for _, name := range []string{"uploads", "tmp"} {
+		if info, err := os.Stat(filepath.Join(dir, name)); err != nil || !info.IsDir() {
+			t.Errorf("directory %s was not created in the data directory: %v", name, err)
+		}
+	}
 
 	cancel()
 	select {

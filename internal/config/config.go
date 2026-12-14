@@ -58,6 +58,16 @@ func (c *Config) DBPath() string {
 	return filepath.Join(c.Data.Dir, "acapa.db")
 }
 
+// UploadsDir holds capture files that are queued or being parsed.
+func (c *Config) UploadsDir() string {
+	return filepath.Join(c.Data.Dir, "uploads")
+}
+
+// TmpDir holds uploads that are still being received.
+func (c *Config) TmpDir() string {
+	return filepath.Join(c.Data.Dir, "tmp")
+}
+
 // New returns a viper instance with environment binding and defaults applied.
 // Precedence when reading values: Set, changed flags, environment, config file, defaults.
 func New() *viper.Viper {

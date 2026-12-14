@@ -48,6 +48,12 @@ func TestLoadReturnsDefaults(t *testing.T) {
 	if want := filepath.Join("data", "acapa.db"); cfg.DBPath() != want {
 		t.Errorf("DBPath() = %q, want %q", cfg.DBPath(), want)
 	}
+	if want := filepath.Join("data", "uploads"); cfg.UploadsDir() != want {
+		t.Errorf("UploadsDir() = %q, want %q", cfg.UploadsDir(), want)
+	}
+	if want := filepath.Join("data", "tmp"); cfg.TmpDir() != want {
+		t.Errorf("TmpDir() = %q, want %q", cfg.TmpDir(), want)
+	}
 }
 
 func TestLoadReadsConfigFileAndEnvOverridesIt(t *testing.T) {
