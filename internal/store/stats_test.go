@@ -198,3 +198,15 @@ func TestStatsOfCaptureWithoutPackets(t *testing.T) {
 		t.Errorf("Timeline = %+v, %v; want an empty Items", tl, err)
 	}
 }
+
+func TestTimelineRejectsInvertedTimeRange(t *testing.T) {
+	s := newTestStore(t)
+	c := createCapture(t, s, "inverted")
+	first, last := seedBase.UnixNano(), seedBase.Add(-time.Second).UnixNano()
+	if err := s.InsertPackets(context.Background(), c.ID, nil, &CaptureProgress{FirstTSNs: &first, LastTSNs: &last}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Timeline(context.Background(), c.ID, 120); err == nil {
+		t.Fatal("Timeline with the last timestamp before the first succeeded, want error")
+	}
+}

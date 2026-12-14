@@ -48,7 +48,7 @@ CREATE INDEX        packets_capture_dst_ip   ON packets(capture_id, dst_ip);
 CREATE INDEX        packets_capture_src_port ON packets(capture_id, src_port);
 CREATE INDEX        packets_capture_dst_port ON packets(capture_id, dst_port);
 CREATE INDEX        packets_capture_ts       ON packets(capture_id, ts_ns);
-CREATE INDEX        packets_capture_protocol ON packets(capture_id, protocol);
+CREATE INDEX        packets_capture_protocol ON packets(capture_id, protocol COLLATE NOCASE, seq);
 
 CREATE TABLE packet_details (
   packet_id INTEGER PRIMARY KEY REFERENCES packets(id) ON DELETE CASCADE,

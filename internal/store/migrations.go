@@ -44,12 +44,16 @@ func (s *Store) migrate(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("read migrations: %w", err)
 	}
+	newest := 0
 	for _, entry := range entries {
 		// File names look like 001_init.sql: the number before the first underscore is the version.
 		number, _, _ := strings.Cut(strings.TrimSuffix(entry.Name(), ".sql"), "_")
 		version, err := strconv.Atoi(number)
 		if err != nil {
 			return fmt.Errorf("bad migration file name %q: %w", entry.Name(), err)
+		}
+		if version > newest {
+			newest = version
 		}
 		applied, err := s.migrationApplied(ctx, version)
 		if err != nil {
@@ -60,6 +64,13 @@ func (s *Store) migrate(ctx context.Context) error {
 				return err
 			}
 		}
+	}
+	var applied int
+	if err := s.db.QueryRowContext(ctx, `SELECT COALESCE(MAX(version), 0) FROM schema_migrations`).Scan(&applied); err != nil {
+		return fmt.Errorf("read applied migration version: %w", err)
+	}
+	if applied > newest {
+		return fmt.Errorf("database schema version %d is newer than this binary's latest migration %d", applied, newest)
 	}
 	return nil
 }

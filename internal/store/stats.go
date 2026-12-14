@@ -162,6 +162,9 @@ func (s *Store) Timeline(ctx context.Context, captureID int64, buckets int) (*mo
 	if !firstNS.Valid || !lastNS.Valid {
 		return out, nil
 	}
+	if lastNS.Int64 < firstNS.Int64 {
+		return out, fmt.Errorf("capture %d: last timestamp %d precedes first %d", captureID, lastNS.Int64, firstNS.Int64)
+	}
 
 	span := lastNS.Int64 - firstNS.Int64
 	bucketNS := int64(1)

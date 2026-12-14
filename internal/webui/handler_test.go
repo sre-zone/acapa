@@ -53,6 +53,9 @@ func TestHandlerServesIndexAndAssets(t *testing.T) {
 	if ct := rec.Header().Get("Content-Type"); !strings.HasPrefix(ct, "text/html") {
 		t.Errorf("GET / Content-Type = %q, want text/html", ct)
 	}
+	if rec.Header().Get("X-Content-Type-Options") != "nosniff" {
+		t.Error("static responses must carry X-Content-Type-Options: nosniff")
+	}
 
 	rec = get(h, "/assets/app.js")
 	if rec.Code != http.StatusOK || rec.Body.String() != "console.log(1)" {
@@ -100,5 +103,18 @@ func TestHandlerReportsUnbuiltFrontend(t *testing.T) {
 	rec := get(handler(fstest.MapFS{}), "/")
 	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "make web") {
 		t.Fatalf("GET / without index.html = %d %q, want 503 mentioning make web", rec.Code, rec.Body.String())
+	}
+	if rec.Header().Get("X-Content-Type-Options") != "nosniff" {
+		t.Error("the 503 page must carry X-Content-Type-Options: nosniff")
+	}
+}
+
+func TestHandlerDoesNotServeDotFiles(t *testing.T) {
+	fsys := fstest.MapFS{
+		"index.html": &fstest.MapFile{Data: []byte("<html>app</html>")},
+		".gitkeep":   &fstest.MapFile{Data: []byte{}},
+	}
+	if rec := get(handler(fsys), "/.gitkeep"); rec.Code != http.StatusNotFound {
+		t.Errorf("GET /.gitkeep = %d %q, want 404", rec.Code, rec.Body.String())
 	}
 }

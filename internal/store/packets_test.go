@@ -303,3 +303,25 @@ func TestGetPacketHandlesEmptyRaw(t *testing.T) {
 		t.Errorf("GetPacket = %+v, %v", d, err)
 	}
 }
+
+func TestProtocolFilterUsesItsIndex(t *testing.T) {
+	s := newTestStore(t)
+	where, args := packetWhere(model.PacketFilter{Protocol: "dns"})
+	rows, err := s.db.Query(`EXPLAIN QUERY PLAN SELECT id FROM packets WHERE capture_id = ?`+where+` ORDER BY seq LIMIT ?`, append(prepend(1, args), 10)...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var plan []string
+	for rows.Next() {
+		var id, parent, notused int
+		var detail string
+		if err := rows.Scan(&id, &parent, &notused, &detail); err != nil {
+			t.Fatal(err)
+		}
+		plan = append(plan, detail)
+	}
+	if got := strings.Join(plan, "; "); !strings.Contains(got, "packets_capture_protocol") {
+		t.Errorf("query plan for a protocol filter = %q; want it to use packets_capture_protocol", got)
+	}
+}

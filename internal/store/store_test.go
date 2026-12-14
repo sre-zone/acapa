@@ -110,3 +110,20 @@ func TestOpenRejectsUnwritableLocation(t *testing.T) {
 		t.Fatal("Open under /dev/null succeeded, want error")
 	}
 }
+
+func TestOpenRejectsDatabaseFromANewerBinary(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "acapa.db")
+	s, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.ExecContext(ctx, `INSERT INTO schema_migrations (version, applied_at) VALUES (999, '2026-12-14T08:00:00Z')`); err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+
+	if _, err := Open(ctx, path); err == nil || !strings.Contains(err.Error(), "newer") {
+		t.Fatalf("Open on a database with a newer schema version error = %v, want one mentioning newer", err)
+	}
+}

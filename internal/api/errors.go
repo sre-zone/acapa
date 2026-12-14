@@ -62,6 +62,7 @@ type errorBody struct {
 
 // writeError sends e as JSON. The message of a 5xx response is logged and replaced by a generic one.
 func writeError(w http.ResponseWriter, r *http.Request, e *Error) {
+	w.Header().Set("X-Content-Type-Options", "nosniff")
 	message := e.Message
 	if e.Status >= http.StatusInternalServerError {
 		slog.ErrorContext(r.Context(), "api error", "method", r.Method, "path", r.URL.Path, "err", e.Message)

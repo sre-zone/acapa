@@ -66,5 +66,5 @@ func (a *API) Routes() http.Handler {
 		mux.HandleFunc(path, methodNotAllowed(allow))
 	}
 	mux.HandleFunc("/api/", notFound)
-	return recoverPanics(requestLogger(mux))
+	return requestLogger(recoverPanics(mux))
 }

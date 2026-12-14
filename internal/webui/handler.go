@@ -42,6 +42,7 @@ func Handler() http.Handler {
 
 func handler(fsys fs.FS) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			w.Header().Set("Allow", "GET, HEAD")
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
@@ -50,6 +51,10 @@ func handler(fsys fs.FS) http.Handler {
 		name := strings.TrimPrefix(path.Clean("/"+r.URL.Path), "/")
 		if name == "" {
 			name = "index.html"
+		}
+		if strings.HasPrefix(path.Base(name), ".") {
+			http.NotFound(w, r)
+			return
 		}
 		if !isFile(fsys, name) && path.Ext(name) != "" && name != "index.html" {
 			http.NotFound(w, r)

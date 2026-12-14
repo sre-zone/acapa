@@ -23,6 +23,7 @@ THE SOFTWARE.
 package api
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -150,6 +151,9 @@ func TestHealth(t *testing.T) {
 	if res.status != http.StatusOK || string(res.body["status"]) != `"ok"` {
 		t.Errorf("health = %d %s, want 200 {\"status\":\"ok\"}", res.status, res.body)
 	}
+	if res.header.Get("X-Content-Type-Options") != "nosniff" {
+		t.Error("API responses must carry X-Content-Type-Options: nosniff")
+	}
 }
 
 func TestUnknownAPIPathReturnsJSON404(t *testing.T) {
@@ -241,7 +245,11 @@ func TestListCaptures(t *testing.T) {
 func TestListCapturesRejectsInvalidParameters(t *testing.T) {
 	api, _ := newTestAPI(t)
 	for _, target := range []string{"/api/v1/captures?status=done", "/api/v1/captures?page=0", "/api/v1/captures?page_size=101"} {
-		wantError(t, call(t, api.Routes(), http.MethodGet, target), http.StatusBadRequest, "bad_request")
+		res := call(t, api.Routes(), http.MethodGet, target)
+		wantError(t, res, http.StatusBadRequest, "bad_request")
+		if res.header.Get("X-Content-Type-Options") != "nosniff" {
+			t.Errorf("GET %s lacks X-Content-Type-Options: nosniff", target)
+		}
 	}
 }
 
@@ -466,4 +474,38 @@ func TestPanicReturnsJSON500(t *testing.T) {
 	if strings.Contains(string(res.body["error"]), "boom") {
 		t.Error("the panic value leaked to the client")
 	}
+}
+
+func TestRequestLoggerRecordsPanickingRequests(t *testing.T) {
+	var logs bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	defer slog.SetDefault(previous)
+
+	rec := httptest.NewRecorder()
+	h := requestLogger(recoverPanics(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { panic("boom") })))
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/health", nil))
+	if rec.Code != http.StatusInternalServerError || !strings.Contains(logs.String(), "status=500") {
+		t.Errorf("code = %d, logs = %q; want 500 and an access-log line with status=500", rec.Code, logs.String())
+	}
+}
+
+func TestMiddlewareChainKeepsResponseControllerWorking(t *testing.T) {
+	h := requestLogger(recoverPanics(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := http.NewResponseController(w).Flush(); err != nil {
+			t.Errorf("Flush through the middleware chain: %v", err)
+		}
+	})))
+	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/", nil))
+}
+
+func TestRecoverPanicsLetsErrAbortHandlerThrough(t *testing.T) {
+	defer func() {
+		if v := recover(); v != http.ErrAbortHandler {
+			t.Errorf("recovered %v; want http.ErrAbortHandler to propagate", v)
+		}
+	}()
+	h := recoverPanics(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { panic(http.ErrAbortHandler) }))
+	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/", nil))
+	t.Error("ServeHTTP returned; the panic should have propagated")
 }
