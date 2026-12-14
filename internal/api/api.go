@@ -1,0 +1,70 @@
+/*
+Copyright © 2026 Atom Pi <coder.atompi@gmail.com>
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+*/
+
+package api
+
+import (
+	"net/http"
+
+	"github.com/sre-zone/acapa/internal/store"
+)
+
+type API struct {
+	store *store.Store
+}
+
+// New creates the JSON API backed by st.
+func New(st *store.Store) *API {
+	return &API{store: st}
+}
+
+// Routes returns the handler for the API tree. Every response under /api/, including 404 and 405, is JSON.
+func (a *API) Routes() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/v1/health", a.health)
+	mux.HandleFunc("GET /api/v1/captures", a.listCaptures)
+	mux.HandleFunc("GET /api/v1/captures/{id}", a.getCapture)
+	mux.HandleFunc("DELETE /api/v1/captures/{id}", a.deleteCapture)
+	mux.HandleFunc("GET /api/v1/captures/{id}/packets", a.listPackets)
+	mux.HandleFunc("GET /api/v1/packets/{id}", a.getPacket)
+	mux.HandleFunc("GET /api/v1/captures/{id}/stats/protocols", a.protocolStats)
+	mux.HandleFunc("GET /api/v1/captures/{id}/stats/endpoints", a.endpointStats)
+	mux.HandleFunc("GET /api/v1/captures/{id}/stats/conversations", a.conversationStats)
+	mux.HandleFunc("GET /api/v1/captures/{id}/stats/timeline", a.timelineStats)
+
+	// Without a method-less twin, a wrong-method request would fall through to the catch-all 404.
+	for path, allow := range map[string]string{
+		"/api/v1/health":                            "GET",
+		"/api/v1/captures":                          "GET",
+		"/api/v1/captures/{id}":                     "GET, DELETE",
+		"/api/v1/captures/{id}/packets":             "GET",
+		"/api/v1/packets/{id}":                      "GET",
+		"/api/v1/captures/{id}/stats/protocols":     "GET",
+		"/api/v1/captures/{id}/stats/endpoints":     "GET",
+		"/api/v1/captures/{id}/stats/conversations": "GET",
+		"/api/v1/captures/{id}/stats/timeline":      "GET",
+	} {
+		mux.HandleFunc(path, methodNotAllowed(allow))
+	}
+	mux.HandleFunc("/api/", notFound)
+	return recoverPanics(requestLogger(mux))
+}
