@@ -4507,3 +4507,26 @@ gofmt -l ./internal ./cmd . ; go vet ./... && make test
 ```
 
 Expected: `gofmt` 和 `go vet` 无输出，`make test` 全部 `ok`。
+
+## 执行后修订（2026-12-14）
+
+执行过程中和最终评审后对计划的修订。代码以仓库为准。
+
+- 任务 4：步骤 1 的 `go mod tidy` 在还没有代码 import 驱动时会把它从 go.mod 里删掉；在 `store.go` 写完后重跑同一条命令即可。
+- 任务 8、9：测试文件各加了一个 `TestMain`，把 `log/slog` 的输出丢掉，否则请求日志会让测试输出变得嘈杂。`internal/server` 的测试文件在最终评审后同样加上了。
+- 任务 9（最终评审的 Important）：补上 spec 第 4 节的数据目录布局。`config.Config` 新增 `UploadsDir()` 和 `TmpDir()`，`runServe` 在启动时创建数据目录及其下的 `uploads/`、`tmp/`。
+- 最终评审后的其他修正：
+  - `packets_capture_protocol` 索引改为 `(capture_id, protocol COLLATE NOCASE, seq)`。列表查询以 `ORDER BY seq` 结尾，不带 `seq` 的索引不会被选中，协议筛选原来走不到索引。
+  - `Timeline` 在末尾时间早于起始时间时返回错误，不再 panic。
+  - 迁移执行后检查数据库的版本是否比二进制新，是则拒绝启动。
+  - 请求日志中间件移到 panic 恢复中间件的外层，panic 的请求也会留下访问日志。
+  - `statusRecorder` 实现 `Unwrap`，`http.ResponseController` 能穿过中间件。
+  - `recoverPanics` 对 `http.ErrAbortHandler` 重新 panic，遵守标准库的约定。
+  - API 和静态资源的响应带上 `X-Content-Type-Options: nosniff`。
+  - 内嵌目录里的点文件不再对外提供。
+  - 配置包的测试在启动时清掉环境里的 `ACAPA_*` 变量，开发者的 shell 不会改变测试期望的默认值。
+- 留给后续计划的事项：
+  - spec 9.3 的 `protocol` 筛选是单值，10.3 的筛选栏却是多选。前端计划开始前要定下来：接受逗号分隔的多值，或由前端发多次请求。
+  - spec 第 14 节的性能记录需要指定归属任务，建议放在入库管线之后。`ip`、`port` 这类 OR 条件用不上单列索引，需要实测；`ListCaptures` 的计数和分页是两条独立查询。
+  - `Cache-Control`（`index.html` 不缓存、带哈希的资源长期缓存）由前端计划在确定资源命名后一并处理。
+  - 入库管线需要留意：`writeProgress` 不检查影响行数；`FinishCapture` 对非终态返回普通错误；`DeleteCapture` 不是端到端原子的。
