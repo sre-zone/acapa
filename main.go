@@ -21,8 +21,17 @@ THE SOFTWARE.
 */
 package main
 
-import "github.com/sre-zone/acapa/cmd"
+import (
+	"context"
+	"os"
+	"os/signal"
+	"syscall"
+
+	"github.com/sre-zone/acapa/cmd"
+)
 
 func main() {
-	cmd.Execute()
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	cmd.Execute(ctx)
 }
