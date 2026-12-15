@@ -134,7 +134,8 @@ func ipv6OptionValue(b *builder, o *model.Node, kind uint8, at, length int) {
 			used = 4
 		}
 	case 0xc9:
-		if home := b.bytes(at, 16); home != nil {
+		if length >= 16 {
+			home := b.buf[at : at+16]
 			b.field(o, at, 16, "MIPv6 Home Address", "ipv6.opt.mipv6.home_address", net.IP(home).String(), net.IP(home).String())
 			used = 16
 		}

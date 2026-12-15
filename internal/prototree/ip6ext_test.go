@@ -55,6 +55,8 @@ func TestIPv6Options(t *testing.T) {
 			behindExtension(layers.IPProtocolIPv6HopByHop, []byte{59, 2, 5, 2, 0, 0, 0xc2, 4, 0, 1, 0, 0, 1, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, nil), layers.LinkTypeEthernet, "ipv6_hopopts", 0},
 		{"destination options with a Home Address",
 			behindExtension(layers.IPProtocolIPv6Destination, append(append([]byte{17, 2, 0xc9, 16}, home...), 1, 2, 0, 0), after), layers.LinkTypeEthernet, "ipv6_dstopts", 0},
+		{"destination options with a Home Address option that is too short",
+			behindExtension(layers.IPProtocolIPv6Destination, []byte{17, 1, 0xc9, 2, 0xaa, 0xbb, 1, 8, 0, 0, 0, 0, 0, 0, 0, 0}, after), layers.LinkTypeEthernet, "ipv6_dstopts", 0},
 		// gopacket keeps a Destination Options header whose options it cannot read, so this one reaches the decoder.
 		{"destination option that runs past the header",
 			behindExtension(layers.IPProtocolIPv6Destination, []byte{17, 0, 5, 20, 0, 0, 0, 0}, after), layers.LinkTypeEthernet, "ipv6_dstopts", 0},

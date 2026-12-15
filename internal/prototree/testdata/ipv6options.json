@@ -85,6 +85,28 @@
       {"name":"PadN","show":"PadN: 00:00","field":"ipv6.opt.padn","value":"00:00","offset":76,"length":2}
     ]}
   ]},
+  "destination options with a Home Address option that is too short": {"name":"IPv6 Destination Options","abbr":"ipv6_dstopts","offset":54,"length":16,"children":[
+    {"name":"Next Header","show":"Next Header: UDP (17)","field":"ipv6.dstopts.nxt","value":"17","offset":54,"length":1},
+    {"name":"Length","show":"Length: 1 (16 bytes)","field":"ipv6.dstopts.len","value":"1","offset":55,"length":1},
+    {"name":"Home Address","field":"ipv6.opt","offset":56,"length":4,"children":[
+      {"name":"Type","show":"Type: Home Address (0xc9)","field":"ipv6.opt.type","value":"0xc9","offset":56,"length":1,"children":[
+        {"name":"Action","show":"Action: Discard and send ICMP if not multicast (3)","field":"ipv6.opt.type.action","value":"3","offset":56,"length":1},
+        {"name":"May Change","show":"May Change: No","field":"ipv6.opt.type.change","value":"0","offset":56,"length":1},
+        {"name":"Low-Order Bits","show":"Low-Order Bits: 0x09","field":"ipv6.opt.type.rest","value":"0x09","offset":56,"length":1}
+      ]},
+      {"name":"Length","show":"Length: 2","field":"ipv6.opt.length","value":"2","offset":57,"length":1},
+      {"name":"Data","show":"Data: aa:bb","field":"ipv6.opt.unknown_data","value":"aa:bb","offset":58,"length":2}
+    ]},
+    {"name":"PadN","field":"ipv6.opt","offset":60,"length":10,"children":[
+      {"name":"Type","show":"Type: PadN (0x01)","field":"ipv6.opt.type","value":"0x01","offset":60,"length":1,"children":[
+        {"name":"Action","show":"Action: Skip and continue (0)","field":"ipv6.opt.type.action","value":"0","offset":60,"length":1},
+        {"name":"May Change","show":"May Change: No","field":"ipv6.opt.type.change","value":"0","offset":60,"length":1},
+        {"name":"Low-Order Bits","show":"Low-Order Bits: 0x01","field":"ipv6.opt.type.rest","value":"0x01","offset":60,"length":1}
+      ]},
+      {"name":"Length","show":"Length: 8","field":"ipv6.opt.length","value":"8","offset":61,"length":1},
+      {"name":"PadN","show":"PadN: 00:00:00:00:00:00:00:00","field":"ipv6.opt.padn","value":"00:00:00:00:00:00:00:00","offset":62,"length":8}
+    ]}
+  ]},
   "destination option that runs past the header": {"name":"IPv6 Destination Options","abbr":"ipv6_dstopts","offset":54,"length":8,"children":[
     {"name":"Next Header","show":"Next Header: UDP (17)","field":"ipv6.dstopts.nxt","value":"17","offset":54,"length":1},
     {"name":"Length","show":"Length: 0 (8 bytes)","field":"ipv6.dstopts.len","value":"0","offset":55,"length":1},
