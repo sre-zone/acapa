@@ -32,9 +32,26 @@ import (
 	"github.com/gopacket/gopacket/layers"
 )
 
-// infoOf builds the Info column: from the last layer back, the first one with a format of its own decides, skipping undecoded bytes.
+// infoOf builds the Info column: from the last layer back, the first one with a format of its own decides, skipping undecoded bytes and layers gopacket failed to decode.
 func infoOf(ls []gopacket.Layer, fallback string) string {
+	var ip4 *layers.IPv4
+	var ip6 *layers.IPv6
+	for _, l := range ls {
+		switch v := l.(type) {
+		case *layers.IPv4:
+			if ip4 == nil {
+				ip4 = v
+			}
+		case *layers.IPv6:
+			if ip6 == nil {
+				ip6 = v
+			}
+		}
+	}
 	for i := len(ls) - 1; i >= 0; i-- {
+		if len(ls[i].LayerContents()) == 0 {
+			continue
+		}
 		switch v := ls[i].(type) {
 		case *layers.TCP:
 			return tcpInfo(v, dataLen(ls, i, int(v.DataOffset)*4))
@@ -42,6 +59,10 @@ func infoOf(ls []gopacket.Layer, fallback string) string {
 			return udpInfo(v, dataLen(ls, i, 8))
 		case *layers.ARP:
 			return arpInfo(v)
+		case *layers.ICMPv4:
+			return icmpv4Info(v, hopLimit(ip4, ip6))
+		case *layers.ICMPv6:
+			return icmpv6Info(v, layerAfter(ls, i), hopLimit(ip4, ip6))
 		case *layers.IPv4:
 			if v.Flags&layers.IPv4MoreFragments != 0 || v.FragOffset != 0 {
 				return fmt.Sprintf("Fragmented IP protocol (proto=%s %d, off=%d, ID=0x%04x)", v.Protocol, v.Protocol, v.FragOffset, v.Id)
@@ -53,6 +74,14 @@ func infoOf(ls []gopacket.Layer, fallback string) string {
 		}
 	}
 	return fallback
+}
+
+// layerAfter returns the layer following index i, or nil when i is the last one.
+func layerAfter(ls []gopacket.Layer, i int) gopacket.Layer {
+	if i+1 >= len(ls) {
+		return nil
+	}
+	return ls[i+1]
 }
 
 // dataLen is the payload length the transport layer at index i announces through its IP header: a snaplen capture keeps only the start of the payload.

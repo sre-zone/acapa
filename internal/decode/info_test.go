@@ -169,3 +169,10 @@ func TestInfoCountsThePayloadACaptureCutOff(t *testing.T) {
 		}
 	}
 }
+
+func TestInfoSkipsALayerWhoseDecodeFailed(t *testing.T) {
+	data := testpackets.Build(testpackets.Ethernet(layers.EthernetTypeIPv4), testpackets.IPv4(layers.IPProtocolTCP), gopacket.Payload(make([]byte, 6)))
+	if got := info(t, data, layers.LinkTypeEthernet); got != "TCP" {
+		t.Errorf("info of a packet with a cut-off TCP header = %q, want just TCP; the half-read header has no trustworthy values", got)
+	}
+}
