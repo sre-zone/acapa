@@ -118,7 +118,7 @@ func TestARPInfo(t *testing.T) {
 
 func TestFragmentInfo(t *testing.T) {
 	ip := testpackets.IPv4(layers.IPProtocolUDP)
-	ip.Flags, ip.FragOffset, ip.Id = layers.IPv4MoreFragments, 1480, 0x1a2b
+	ip.Flags, ip.FragOffset, ip.Id = layers.IPv4MoreFragments, 185, 0x1a2b
 	ipv4Fragment := testpackets.Build(testpackets.Ethernet(layers.EthernetTypeIPv4), ip, gopacket.Payload(make([]byte, 100)))
 	if got, want := info(t, ipv4Fragment, layers.LinkTypeEthernet), "Fragmented IP protocol (proto=UDP 17, off=1480, ID=0x1a2b)"; got != want {
 		t.Errorf("IPv4 fragment info = %q, want %q", got, want)

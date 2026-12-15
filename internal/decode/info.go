@@ -34,20 +34,7 @@ import (
 
 // infoOf builds the Info column: from the last layer back, the first one with a format of its own decides, skipping undecoded bytes and layers gopacket failed to decode.
 func infoOf(ls []gopacket.Layer, fallback string) string {
-	var ip4 *layers.IPv4
-	var ip6 *layers.IPv6
-	for _, l := range ls {
-		switch v := l.(type) {
-		case *layers.IPv4:
-			if ip4 == nil {
-				ip4 = v
-			}
-		case *layers.IPv6:
-			if ip6 == nil {
-				ip6 = v
-			}
-		}
-	}
+	ip4, ip6 := outermostIP(ls)
 	for i := len(ls) - 1; i >= 0; i-- {
 		if len(ls[i].LayerContents()) == 0 {
 			continue
@@ -64,16 +51,49 @@ func infoOf(ls []gopacket.Layer, fallback string) string {
 		case *layers.ICMPv6:
 			return icmpv6Info(v, layerAfter(ls, i), hopLimit(ip4, ip6))
 		case *layers.IPv4:
-			if v.Flags&layers.IPv4MoreFragments != 0 || v.FragOffset != 0 {
-				return fmt.Sprintf("Fragmented IP protocol (proto=%s %d, off=%d, ID=0x%04x)", v.Protocol, v.Protocol, v.FragOffset, v.Id)
+			if fragmented(v) {
+				return ipv4FragmentInfo(v)
 			}
 			return fallback
 		case *layers.IPv6Fragment:
-			// The offset counts 8-octet units; show it in bytes like the IPv4 one.
-			return fmt.Sprintf("Fragmented IPv6 protocol (proto=%s %d, off=%d, ID=0x%08x)", v.NextHeader, v.NextHeader, int(v.FragmentOffset)*8, v.Identification)
+			return ipv6FragmentInfo(v)
 		}
 	}
 	return fallback
+}
+
+// outermostIP returns the first IPv4 and the first IPv6 header of the packet.
+func outermostIP(ls []gopacket.Layer) (*layers.IPv4, *layers.IPv6) {
+	var ip4 *layers.IPv4
+	var ip6 *layers.IPv6
+	for _, l := range ls {
+		switch v := l.(type) {
+		case *layers.IPv4:
+			if ip4 == nil {
+				ip4 = v
+			}
+		case *layers.IPv6:
+			if ip6 == nil {
+				ip6 = v
+			}
+		}
+	}
+	return ip4, ip6
+}
+
+// fragmented reports whether an IPv4 header belongs to a fragment: a later one, or a first one with more to come.
+func fragmented(v *layers.IPv4) bool {
+	return v.Flags&layers.IPv4MoreFragments != 0 || v.FragOffset != 0
+}
+
+// ipv4FragmentInfo describes an IPv4 fragment; the offset counts 8-byte blocks and is shown in bytes.
+func ipv4FragmentInfo(v *layers.IPv4) string {
+	return fmt.Sprintf("Fragmented IP protocol (proto=%s %d, off=%d, ID=0x%04x)", v.Protocol, v.Protocol, int(v.FragOffset)*8, v.Id)
+}
+
+// ipv6FragmentInfo describes an IPv6 fragment; the offset counts 8-octet units and is shown in bytes like the IPv4 one.
+func ipv6FragmentInfo(v *layers.IPv6Fragment) string {
+	return fmt.Sprintf("Fragmented IPv6 protocol (proto=%s %d, off=%d, ID=0x%08x)", v.NextHeader, v.NextHeader, int(v.FragmentOffset)*8, v.Identification)
 }
 
 // layerAfter returns the layer following index i, or nil when i is the last one.
