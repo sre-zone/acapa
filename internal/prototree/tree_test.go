@@ -71,7 +71,7 @@ func field(root *model.Node, name string) *model.Node {
 
 func TestBuildTCPPacket(t *testing.T) {
 	data := testpackets.Build(testpackets.Ethernet(layers.EthernetTypeIPv4), testpackets.IPv4(layers.IPProtocolTCP), testpackets.TCP(40000, 40001), gopacket.Payload([]byte("hello!")))
-	root := Build(data, frameOf(data), decode(data, layers.LinkTypeEthernet))
+	root := Build(data, frameOf(data), decode(data, layers.LinkTypeEthernet), nil)
 
 	if root.Name != "Frame" || root.Abbr != "frame" || root.Offset != 0 || root.Length != 0 || len(root.Children) != 8 {
 		t.Fatalf("root = %s %s@%d+%d with %d children; want Frame frame@0+0 with 8 children", root.Name, root.Abbr, root.Offset, root.Length, len(root.Children))
@@ -86,25 +86,13 @@ func TestBuildTCPPacket(t *testing.T) {
 	if got, want := strings.Join(outline(root), " "), "eth@0+14 ipv4@14+20 tcp@34+20 data@54+6"; got != want {
 		t.Errorf("layer nodes = %s, want %s", got, want)
 	}
-	cases := []struct{ field, value string }{
-		{"eth.src_mac", "b8:27:eb:11:22:33"},
-		{"eth.dst_mac", "aa:bb:cc:dd:ee:ff"},
-		{"ipv4.src_ip", "10.0.0.1"},
-		{"ipv4.dst_ip", "10.0.0.2"},
-		{"ipv4.ttl", "64"},
-		{"ipv4.protocol", "TCP"},
-		{"tcp.src_port", "40000"},
-		{"tcp.dst_port", "40001"},
-		{"tcp.window", "65535"},
-	}
-	for _, c := range cases {
-		n := field(root, c.field)
-		if n == nil || n.Value != c.value || n.Show != n.Name+": "+c.value {
-			t.Errorf("field %s = %+v, want value %q", c.field, n, c.value)
-			continue
-		}
-		if n.Offset != 0 || n.Length != 0 {
-			t.Errorf("field %s has byte range %d+%d; generic fields map to no bytes", c.field, n.Offset, n.Length)
+	// A layer with a decoder of its own gives every field its bytes.
+	for _, c := range []struct {
+		field        string
+		offset, size int
+	}{{"eth.dst", 0, 6}, {"eth.src", 6, 6}, {"eth.type", 12, 2}} {
+		if n := field(root, c.field); n == nil || n.Offset != c.offset || n.Length != c.size {
+			t.Errorf("field %s = %+v, want the byte range %d+%d", c.field, n, c.offset, c.size)
 		}
 	}
 	for i, c := range []struct{ abbr, name string }{
@@ -120,6 +108,19 @@ func TestBuildTCPPacket(t *testing.T) {
 		}
 		if found == nil || found.Name != c.name {
 			t.Errorf("no node %q named %q", c.abbr, c.name)
+		}
+	}
+}
+
+func TestGenericFieldsOfLayersWithoutADecoder(t *testing.T) {
+	data := testpackets.Build(testpackets.Ethernet(layers.EthernetTypeIPv4), testpackets.IPv4(layers.IPProtocolUDP), testpackets.UDP(40000, 123), gopacket.Payload(make([]byte, 48)))
+	ntp := nodeWithAbbr(Build(data, frameOf(data), decode(data, layers.LinkTypeEthernet), nil), "ntp", 0)
+	if ntp == nil || len(ntp.Children) == 0 {
+		t.Fatalf("no NTP node with generic fields: %+v", ntp)
+	}
+	for _, c := range ntp.Children {
+		if !strings.HasPrefix(c.Field, "ntp.") || c.Offset != 0 || c.Length != 0 || c.Show != c.Name+": "+c.Value {
+			t.Errorf("generic field = %+v", c)
 		}
 	}
 }
@@ -150,7 +151,7 @@ func TestBuildLayersGopacketCannotDecode(t *testing.T) {
 			"wlan@0+24 dot11mgmtbeacon@24+22 dot11informationelement@36+5 malformed@41+9", ""},
 	}
 	for _, c := range cases {
-		root := Build(c.data, frameOf(c.data), decode(c.data, c.link))
+		root := Build(c.data, frameOf(c.data), decode(c.data, c.link), nil)
 		if got, want := strings.Join(outline(root), " "), c.want; got != want {
 			t.Errorf("%s: layer nodes = %s, want %s", c.name, got, want)
 			continue
@@ -176,7 +177,7 @@ func TestBuildLayersGopacketCannotDecode(t *testing.T) {
 func TestBuildTruncatedFrame(t *testing.T) {
 	data := testpackets.Build(testpackets.Ethernet(layers.EthernetTypeIPv4), testpackets.IPv4(layers.IPProtocolTCP), testpackets.TCP(40000, 40001), gopacket.Payload([]byte("hello!")))
 	frame := model.Frame{Seq: 7, Timestamp: captured, CapLen: 40, WireLen: 60}
-	root := Build(data[:40], frame, decode(data[:40], layers.LinkTypeEthernet))
+	root := Build(data[:40], frame, decode(data[:40], layers.LinkTypeEthernet), nil)
 
 	if n := field(root, "frame.len"); n == nil || n.Value != "60" {
 		t.Errorf("frame.len = %+v, want 60", n)
@@ -199,7 +200,7 @@ func TestBuildTruncatedFrame(t *testing.T) {
 }
 
 func TestBuildWithoutLayers(t *testing.T) {
-	root := Build(nil, model.Frame{Seq: 1}, nil)
+	root := Build(nil, model.Frame{Seq: 1}, nil, nil)
 	if root.Name != "Frame" || len(root.Children) != 4 {
 		t.Errorf("tree of an undecoded frame = %s with %d children, want Frame with only its 4 fields", root.Name, len(root.Children))
 	}

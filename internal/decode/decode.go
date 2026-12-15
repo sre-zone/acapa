@@ -76,7 +76,7 @@ func Packet(data []byte, linkType layers.LinkType, frame model.Frame) (res Resul
 	pkt.Layers = layerAbbrs(ls)
 	pkt.Protocol = protocolOf(ls, LinkTypeName(linkType))
 	pkt.Info = infoOf(ls, pkt.Protocol)
-	res.Tree = prototree.Build(data, frame, ls)
+	res.Tree = prototree.Build(data, frame, ls, nil)
 	return res
 }
 

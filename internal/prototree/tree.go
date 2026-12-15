@@ -26,29 +26,43 @@ import (
 	"fmt"
 	"reflect"
 	"strconv"
+	"strings"
 
 	"github.com/gopacket/gopacket"
+	"github.com/gopacket/gopacket/layers"
 
 	"github.com/sre-zone/acapa/internal/model"
 )
 
 const nanoLayout = "2006-01-02T15:04:05.000000000Z07:00"
 
-// Build assembles the protocol tree of one packet: a frame root, then one node per decoded layer in order.
-func Build(data []byte, frame model.Frame, ls []gopacket.Layer) *model.Node {
+// Build assembles the protocol tree of one packet: a frame root, then one node per decoded layer in order. describe,
+// when given, returns the summary line of the layer at an index; a layer without one keeps an empty show.
+func Build(data []byte, frame model.Frame, ls []gopacket.Layer, describe func(ls []gopacket.Layer, i int) string) *model.Node {
 	root := frameNode(frame)
 	offset := 0
-	for _, l := range ls {
-		root.Children = append(root.Children, layerNode(l, data, offset))
+	for i := 0; i < len(ls); i++ {
+		l, header := ls[i], i
+		contents := l.LayerContents()
+		// The message body and data that gopacket lists as layers after an ICMP header belong to the same node.
+		if extra := withHeader(ls, i); extra > 0 {
+			i += extra
+			contents = data[offset:min(offset+len(contents)+len(l.LayerPayload()), len(data))]
+		}
+		node := layerNode(l, contents, data, offset)
+		if describe != nil && node.Abbr != "data" && node.Abbr != "malformed" {
+			node.Show = describe(ls, header)
+		}
+		root.Children = append(root.Children, node)
 		if _, failed := l.(*gopacket.DecodeFailure); failed {
 			// Nothing follows a decode failure.
 			return root
 		}
-		contents, payload := len(l.LayerContents()), len(l.LayerPayload())
-		next := offset + contents
+		headerLen, payloadLen := len(l.LayerContents()), len(l.LayerPayload())
+		next := offset + len(contents)
 		// A payload too long to lie behind the layer's header inside the frame lies within the header itself (802.11
 		// information elements), so the next layers start there.
-		if inside := offset + contents - payload; contents+payload > len(data)-offset && inside > offset {
+		if inside := offset + headerLen - payloadLen; headerLen+payloadLen > len(data)-offset && inside > offset {
 			next = inside
 		}
 		offset = min(next, len(data))
@@ -86,22 +100,46 @@ func frameNode(frame model.Frame) *model.Node {
 	return root
 }
 
-func layerNode(l gopacket.Layer, data []byte, offset int) *model.Node {
+// withHeader returns how many layers after the one at index i are part of the same protocol node: gopacket splits an
+// ICMPv6 message into a header and a body layer, and leaves the data of both ICMP versions in a Payload layer.
+func withHeader(ls []gopacket.Layer, i int) int {
+	switch ls[i].(type) {
+	case *layers.ICMPv4, *layers.ICMPv6:
+	default:
+		return 0
+	}
+	v6 := ls[i].LayerType() == layers.LayerTypeICMPv6
+	n := 0
+	for i+n+1 < len(ls) {
+		next := ls[i+n+1]
+		if _, payload := next.(*gopacket.Payload); !payload && !(v6 && strings.HasPrefix(next.LayerType().String(), "ICMPv6")) {
+			break
+		}
+		n++
+	}
+	return n
+}
+
+func layerNode(l gopacket.Layer, contents, data []byte, offset int) *model.Node {
 	switch v := l.(type) {
 	case *gopacket.Payload, *gopacket.Fragment:
-		return dataNode(l.LayerContents(), offset)
+		return dataNode(contents, offset)
 	case *gopacket.DecodeFailure:
 		// Decoding stops here, so the failure stands for every byte that is left.
 		return &model.Node{Name: "Malformed Packet", Abbr: "malformed", Show: "Malformed Packet: " + v.Error().Error(),
 			Offset: offset, Length: max(len(data)-offset, 0)}
 	}
-	node := &model.Node{Name: DisplayName(l.LayerType()), Abbr: Abbr(l.LayerType()), Offset: min(offset, len(data))}
-	node.Length = min(len(l.LayerContents()), len(data)-node.Offset)
-	if node.Length > 0 {
+	b := newBuilder(&model.Node{Name: DisplayName(l.LayerType()), Abbr: Abbr(l.LayerType())}, data, offset, contents)
+	if b.node.Length == 0 {
 		// A layer gopacket listed but failed to decode has no header bytes, so its fields are all zero.
-		node.Children = structFields(reflect.ValueOf(l), node.Abbr)
+		return b.node
 	}
-	return node
+	if decode := decoders[l.LayerType()]; decode != nil {
+		decode(b)
+		return b.finish()
+	}
+	b.node.Children = structFields(reflect.ValueOf(l), b.node.Abbr)
+	return b.node
 }
 
 func dataNode(b []byte, offset int) *model.Node {

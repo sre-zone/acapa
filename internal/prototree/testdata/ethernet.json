@@ -1,0 +1,40 @@
+{
+  "Ethernet II": {"name":"Ethernet II","abbr":"eth","offset":0,"length":14,"children":[
+    {"name":"Destination","show":"Destination: aa:bb:cc:dd:ee:ff","field":"eth.dst","value":"aa:bb:cc:dd:ee:ff","offset":0,"length":6},
+    {"name":"Source","show":"Source: b8:27:eb:11:22:33","field":"eth.src","value":"b8:27:eb:11:22:33","offset":6,"length":6},
+    {"name":"Type","show":"Type: IPv4 (0x0800)","field":"eth.type","value":"0x0800","offset":12,"length":2}
+  ]},
+  "IEEE 802.3, length instead of type": {"name":"Ethernet II","abbr":"eth","offset":0,"length":14,"children":[
+    {"name":"Destination","show":"Destination: aa:bb:cc:dd:ee:ff","field":"eth.dst","value":"aa:bb:cc:dd:ee:ff","offset":0,"length":6},
+    {"name":"Source","show":"Source: b8:27:eb:11:22:33","field":"eth.src","value":"b8:27:eb:11:22:33","offset":6,"length":6},
+    {"name":"Length","show":"Length: 46","field":"eth.len","value":"46","offset":12,"length":2}
+  ]},
+  "unknown type": {"name":"Ethernet II","abbr":"eth","offset":0,"length":14,"children":[
+    {"name":"Destination","show":"Destination: aa:bb:cc:dd:ee:ff","field":"eth.dst","value":"aa:bb:cc:dd:ee:ff","offset":0,"length":6},
+    {"name":"Source","show":"Source: b8:27:eb:11:22:33","field":"eth.src","value":"b8:27:eb:11:22:33","offset":6,"length":6},
+    {"name":"Type","show":"Type: Unknown (0x88b5)","field":"eth.type","value":"0x88b5","offset":12,"length":2}
+  ]},
+  "neither a length nor a type": {"name":"Ethernet II","abbr":"eth","offset":0,"length":14,"children":[
+    {"name":"Destination","show":"Destination: aa:bb:cc:dd:ee:ff","field":"eth.dst","value":"aa:bb:cc:dd:ee:ff","offset":0,"length":6},
+    {"name":"Source","show":"Source: b8:27:eb:11:22:33","field":"eth.src","value":"b8:27:eb:11:22:33","offset":6,"length":6},
+    {"name":"Invalid length/type","show":"Invalid length/type: 0x05dd (1501)","field":"eth.invalid_lentype","value":"0x05dd","offset":12,"length":2}
+  ]},
+  "802.1Q tag": {"name":"802.1Q Virtual LAN","abbr":"vlan","offset":14,"length":4,"children":[
+    {"name":"Priority","show":"Priority: Critical Applications (3)","field":"vlan.priority","value":"3","offset":14,"length":2},
+    {"name":"DEI","show":"DEI: Eligible","field":"vlan.dei","value":"1","offset":14,"length":2},
+    {"name":"ID","show":"ID: 100","field":"vlan.id","value":"100","offset":14,"length":2},
+    {"name":"Type","show":"Type: IPv4 (0x0800)","field":"vlan.etype","value":"0x0800","offset":16,"length":2}
+  ]},
+  "802.1ad outer tag": {"name":"802.1Q Virtual LAN","abbr":"vlan","offset":14,"length":4,"children":[
+    {"name":"Priority","show":"Priority: Voice, < 10ms latency and jitter (5)","field":"vlan.priority","value":"5","offset":14,"length":2},
+    {"name":"DEI","show":"DEI: Ineligible","field":"vlan.dei","value":"0","offset":14,"length":2},
+    {"name":"ID","show":"ID: 200","field":"vlan.id","value":"200","offset":14,"length":2},
+    {"name":"Type","show":"Type: 802.1ad Provider Bridge (Q-in-Q) (0x88a8)","field":"vlan.etype","value":"0x88a8","offset":16,"length":2}
+  ]},
+  "802.1ad inner tag": {"name":"802.1Q Virtual LAN","abbr":"vlan","offset":18,"length":4,"children":[
+    {"name":"Priority","show":"Priority: Best Effort (default) (0)","field":"vlan.priority","value":"0","offset":18,"length":2},
+    {"name":"DEI","show":"DEI: Ineligible","field":"vlan.dei","value":"0","offset":18,"length":2},
+    {"name":"ID","show":"ID: 100","field":"vlan.id","value":"100","offset":18,"length":2},
+    {"name":"Type","show":"Type: IPv4 (0x0800)","field":"vlan.etype","value":"0x0800","offset":20,"length":2}
+  ]}
+}
