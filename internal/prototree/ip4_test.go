@@ -36,6 +36,8 @@ func TestIPv4(t *testing.T) {
 	}
 	alert := testpackets.IPv4(layers.IPProtocolTCP)
 	alert.Options = []layers.IPv4Option{{OptionType: 1, OptionLength: 1}, {OptionType: 20, OptionLength: 4, OptionData: []byte{0, 0}}}
+	doesNotFit := append([]byte{}, with(alert)...)
+	doesNotFit[36] = 12
 	// gopacket reads the options of the header it serializes; the other option lists go in by hand.
 	unknown := testpackets.IPv4(layers.IPProtocolUDP)
 	unknown.Options = []layers.IPv4Option{{OptionType: 0x9a, OptionLength: 4, OptionData: []byte{0xaa, 0xbb}}, {OptionType: 1}}
@@ -49,5 +51,6 @@ func TestIPv4(t *testing.T) {
 		{"Fragment other than the first", with(fragment), layers.LinkTypeEthernet, "ipv4", 0},
 		{"Options: a NOP and a Router Alert", with(alert), layers.LinkTypeEthernet, "ipv4", 0},
 		{"Options: an unknown one and a NOP", with(unknown), layers.LinkTypeEthernet, "ipv4", 0},
+		{"Option that does not fit into the header", doesNotFit, layers.LinkTypeEthernet, "ipv4", 0},
 	})
 }

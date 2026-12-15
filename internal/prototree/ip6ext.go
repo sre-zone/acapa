@@ -95,7 +95,7 @@ func ipv6Options(b *builder, n *model.Node, from, end int) {
 			b.fail(at, "option 0x%02x is %d bytes long, which does not fit into the %d bytes left", kind, length+2, end-at)
 			return
 		}
-		o := b.add(n, &model.Node{Name: ipv6OptionName(kind), Field: "ipv6.opt"}, at, 2+length)
+		o := b.add(n, &model.Node{Name: ipv6OptionName(kind)}, at, 2+length)
 		t := b.field(o, at, 1, "Type", "ipv6.opt.type", hexOf(kind, 2), ipv6OptionShow(kind))
 		action := kind >> 6
 		b.field(t, at, 1, "Action", "ipv6.opt.type.action", dec(action), ipv6OptionActions[action]+" ("+dec(action)+")")
@@ -191,6 +191,10 @@ func decodeRouting(b *builder) {
 		for i := 0; i <= int(last) && 8+(i+1)*16 <= len(b.buf); i++ {
 			address := net.IP(b.buf[8+i*16 : 8+(i+1)*16]).String()
 			b.field(n, 8+i*16, 16, "Address", "ipv6.routing.srh.addr", address, address)
+		}
+		// The list holds last + 1 addresses; a header that ends earlier is reported.
+		if 8+(int(last)+1)*16 > len(b.buf) {
+			b.fail(8, "a segment list of %d byte(s) does not fit into the %d bytes left", (int(last)+1)*16, max(len(b.buf)-8, 0))
 		}
 	default:
 		if data := b.bytes(4, len(b.buf)-4); len(data) > 0 {

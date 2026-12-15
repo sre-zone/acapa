@@ -84,6 +84,13 @@ func TestTCP(t *testing.T) {
 	cut.Options = withOptions
 	truncated := build(cut)[:34+30] // the capture ends two bytes into the timestamp option
 
+	between := testpackets.TCP(40000, 40001)
+	between.SYN = true
+	between.Options = []layers.TCPOption{{OptionType: 2, OptionData: []byte{5, 0xb4}}, {OptionType: 1}, {OptionType: 3, OptionData: []byte{7}}}
+	tfo := testpackets.TCP(40000, 40001)
+	tfo.SYN = true
+	tfo.Options = []layers.TCPOption{{OptionType: 34, OptionData: []byte{1, 2, 3, 4}}}
+
 	checkGolden(t, "tcp.json", []goldenCase{
 		{"Data segment without options", build(plain), layers.LinkTypeEthernet, "tcp", 0},
 		{"SYN with options ending in EOL and padding", build(syn), layers.LinkTypeEthernet, "tcp", 0},
@@ -91,5 +98,7 @@ func TestTCP(t *testing.T) {
 		{"Every flag set (reserved bits patched in)", allFlags, layers.LinkTypeEthernet, "tcp", 0},
 		{"Option length past the data offset (length byte patched)", badLength, layers.LinkTypeEthernet, "tcp", 0},
 		{"Frame cut inside the options (truncated)", truncated, layers.LinkTypeEthernet, "tcp", 0},
+		{"Capture cut between two options", build(between)[:34+24], layers.LinkTypeEthernet, "tcp", 0},
+		{"Fast Open cookie", build(tfo), layers.LinkTypeEthernet, "tcp", 0},
 	})
 }

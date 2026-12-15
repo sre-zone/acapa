@@ -43,6 +43,8 @@ func TestICMPv4(t *testing.T) {
 	binary.BigEndian.PutUint32(stamps[4:], 36000500)
 	binary.BigEndian.PutUint32(stamps[8:], 36001000)
 	entries := []byte{10, 0, 0, 1, 0, 0, 0, 5, 10, 0, 0, 2, 0xff, 0xff, 0xff, 0xfb}
+	alertHeader := testpackets.IPv4(layers.IPProtocolTCP)
+	alertHeader.Options = []layers.IPv4Option{{OptionType: 1, OptionLength: 1}, {OptionType: 20, OptionLength: 4, OptionData: []byte{0, 0}}}
 	checkGolden(t, "icmp.json", []goldenCase{
 		{"Echo request", message(8, 0, 0x47ad, 1, 47, []byte("data!!data!!")), layers.LinkTypeEthernet, "icmp", 0},
 		{"Echo reply", message(0, 0, 0xf4ad, 1, 47, []byte("reply!!")), layers.LinkTypeEthernet, "icmp", 0},
@@ -56,8 +58,10 @@ func TestICMPv4(t *testing.T) {
 		{"Timestamp request", message(13, 0, 0x3512, 1, 5, stamps), layers.LinkTypeEthernet, "icmp", 0},
 		{"Router advertisement", message(9, 0, 0x71a2, 0x0202, 1800, entries), layers.LinkTypeEthernet, "icmp", 0},
 		{"Address mask reply", message(18, 0, 0x6cf1, 1, 2, []byte{255, 255, 255, 0, 0, 0}), layers.LinkTypeEthernet, "icmp", 0},
+		{"Address mask reply cut inside the mask", message(18, 0, 0x6cf1, 1, 2, []byte{255, 255}), layers.LinkTypeEthernet, "icmp", 0},
 		{"Type without a described payload", message(6, 0, 0x62f7, 0, 0, []byte{1, 2, 3, 4, 5, 6}), layers.LinkTypeEthernet, "icmp", 0},
 		{"Unknown type", message(200, 0, 0x38c4, 0, 0, []byte{1, 2, 3, 4}), layers.LinkTypeEthernet, "icmp", 0},
 		{"Cut embedded IP header", message(3, 3, 0x8c7e, 0, 0, embedded[:8]), layers.LinkTypeEthernet, "icmp", 0},
+		{"Embedded IPv4 header cut inside its options", message(3, 3, 0x8c7e, 0, 0, testpackets.Build(alertHeader)[:21]), layers.LinkTypeEthernet, "icmp", 0},
 	})
 }

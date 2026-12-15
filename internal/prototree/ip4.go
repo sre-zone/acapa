@@ -107,9 +107,6 @@ func ipv4Fields(b *builder, n *model.Node) {
 		b.fail(0, "header length %d words is below the minimum of 5", ihl)
 		return
 	}
-	if !b.has(0, ihl*4) {
-		return
-	}
 	version := b.u8(0) >> 4
 	b.field(n, 0, 1, "Version", "ip.version", dec(version), dec(version))
 	b.field(n, 0, 1, "Header Length", "ip.hdr_len", dec(ihl*4), fmt.Sprintf("%d bytes (%d)", ihl*4, ihl))
@@ -149,13 +146,16 @@ func ipv4Fields(b *builder, n *model.Node) {
 	b.field(n, 12, 4, "Source Address", "ip.src", net.IP(b.buf[12:16]).String(), net.IP(b.buf[12:16]).String())
 	b.field(n, 16, 4, "Destination Address", "ip.dst", net.IP(b.buf[16:20]).String(), net.IP(b.buf[16:20]).String())
 	if ihl > 5 {
-		ipv4Options(b, n, ihl*4)
+		ipv4Options(b, n, min(ihl*4, len(b.buf)), ihl*4)
 	}
+	// A capture that ends inside the header keeps the fields that fit; the rest is reported as unread.
+	b.has(len(b.buf), max(ihl*4-len(b.buf), 0))
 }
 
-// ipv4Options adds the options between the end of the fixed header and at, the end of the header.
-func ipv4Options(b *builder, n *model.Node, end int) {
-	options := b.group(n, 20, end-20, "Options", fmt.Sprintf("(%d bytes)", end-20))
+// ipv4Options adds the options between the end of the fixed header and at, the end of the captured header; the Options
+// node covers what the header claims, which a cut capture can fall short of.
+func ipv4Options(b *builder, n *model.Node, end, claimed int) {
+	options := b.group(n, 20, claimed-20, "Options", fmt.Sprintf("(%d bytes)", claimed-20))
 	var listed []string
 	for at := 20; at < end; {
 		kind := b.u8(at)

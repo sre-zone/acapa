@@ -81,6 +81,7 @@ func TestIPv6Routing(t *testing.T) {
 	checkGolden(t, "ipv6routing.json", []goldenCase{
 		{"type 2 with a home address", behindExtension(layers.IPProtocolIPv6Routing, append([]byte{59, 2, 2, 1, 0, 0, 0, 0}, home...), nil), layers.LinkTypeEthernet, "ipv6_routing", 0},
 		{"segment routing with two segments", behindExtension(layers.IPProtocolIPv6Routing, append(append([]byte{59, 4, 4, 1, 1, 0, 0, 0}, home...), away...), nil), layers.LinkTypeEthernet, "ipv6_routing", 0},
+		{"segment routing whose last entry runs past the header", behindExtension(layers.IPProtocolIPv6Routing, append([]byte{59, 2, 4, 1, 5, 0, 0, 0}, home...), nil), layers.LinkTypeEthernet, "ipv6_routing", 0},
 		{"a type without a decoder", behindExtension(layers.IPProtocolIPv6Routing, []byte{59, 1, 99, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}, nil), layers.LinkTypeEthernet, "ipv6_routing", 0},
 	})
 }

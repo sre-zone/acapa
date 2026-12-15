@@ -145,6 +145,9 @@ func tcpOptions(b *builder, n *model.Node, hlen int) {
 		names = append(names, tcpOption(b, options, at, length, kind))
 		at += length
 	}
+	if end < hlen*4 {
+		b.fail(end, "the header claims %d more option byte(s) than the capture holds", hlen*4-end)
+	}
 	if len(names) > 0 {
 		options.Show = fmt.Sprintf("Options: (%d bytes), %s", hlen*4-20, strings.Join(names, ", "))
 	}
@@ -204,8 +207,8 @@ func tcpOption(b *builder, options *model.Node, at, length int, kind uint8) stri
 		if length == 2 {
 			b.group(o, at, 2, "Fast Open Cookie Request", "")
 		} else if length > 2 {
-			cookie := b.bytes(at+2, length-2)
-			b.field(o, at+2, length-2, "Fast Open Cookie", "tcp.options.tfo.cookie", dec(len(cookie)), fmt.Sprintf("%d bytes", len(cookie)))
+			cookie := colonHex(b.bytes(at+2, length-2))
+			b.field(o, at+2, length-2, "Fast Open Cookie", "tcp.options.tfo.cookie", cookie, cookie)
 		}
 		return o.Name
 	}

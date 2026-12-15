@@ -227,5 +227,74 @@
       ]}
     ]},
     {"name":"[Malformed]","show":"[Malformed: option 8 is 10 bytes long, which does not fit into the 2 bytes left]","offset":62,"length":2}
+  ]},
+  "Capture cut between two options": {"name":"Transmission Control Protocol","abbr":"tcp","offset":34,"length":24,"children":[
+    {"name":"Source Port","show":"Source Port: 40000","field":"tcp.srcport","value":"40000","offset":34,"length":2},
+    {"name":"Destination Port","show":"Destination Port: 40001","field":"tcp.dstport","value":"40001","offset":36,"length":2},
+    {"name":"Sequence Number","show":"Sequence Number: 0","field":"tcp.seq","value":"0","offset":38,"length":4},
+    {"name":"Sequence Number (raw)","show":"Sequence Number (raw): 0","field":"tcp.seq_raw","value":"0","offset":38,"length":4},
+    {"name":"Acknowledgment Number","show":"Acknowledgment Number: 0","field":"tcp.ack","value":"0","offset":42,"length":4},
+    {"name":"Acknowledgment number (raw)","show":"Acknowledgment number (raw): 0","field":"tcp.ack_raw","value":"0","offset":42,"length":4},
+    {"name":"Header Length","show":"Header Length: 28 bytes (7)","field":"tcp.hdr_len","value":"28","offset":46,"length":1},
+    {"name":"Flags","show":"Flags: 0x002 (SYN)","field":"tcp.flags","value":"0x002","offset":46,"length":2,"children":[
+      {"name":"Reserved","show":"Reserved: Not set","field":"tcp.flags.res","value":"0","offset":46,"length":1},
+      {"name":"Accurate ECN","show":"Accurate ECN: Not set","field":"tcp.flags.ae","value":"0","offset":46,"length":1},
+      {"name":"Congestion Window Reduced","show":"Congestion Window Reduced: Not set","field":"tcp.flags.cwr","value":"0","offset":47,"length":1},
+      {"name":"ECN-Echo","show":"ECN-Echo: Not set","field":"tcp.flags.ece","value":"0","offset":47,"length":1},
+      {"name":"Urgent","show":"Urgent: Not set","field":"tcp.flags.urg","value":"0","offset":47,"length":1},
+      {"name":"Acknowledgment","show":"Acknowledgment: Not set","field":"tcp.flags.ack","value":"0","offset":47,"length":1},
+      {"name":"Push","show":"Push: Not set","field":"tcp.flags.push","value":"0","offset":47,"length":1},
+      {"name":"Reset","show":"Reset: Not set","field":"tcp.flags.reset","value":"0","offset":47,"length":1},
+      {"name":"Syn","show":"Syn: Set","field":"tcp.flags.syn","value":"1","offset":47,"length":1},
+      {"name":"Fin","show":"Fin: Not set","field":"tcp.flags.fin","value":"0","offset":47,"length":1}
+    ]},
+    {"name":"Window","show":"Window: 65535","field":"tcp.window_size_value","value":"65535","offset":48,"length":2},
+    {"name":"Checksum","show":"Checksum: 0x0000","field":"tcp.checksum","value":"0x0000","offset":50,"length":2},
+    {"name":"Urgent Pointer","show":"Urgent Pointer: 0","field":"tcp.urgent_pointer","value":"0","offset":52,"length":2},
+    {"name":"Options","show":"Options: (8 bytes), Maximum segment size","offset":54,"length":4,"children":[
+      {"name":"Maximum segment size","show":"Maximum segment size: 1460 bytes","offset":54,"length":4,"children":[
+        {"name":"Kind","show":"Kind: Maximum Segment Size (2)","field":"tcp.option_kind","value":"2","offset":54,"length":1},
+        {"name":"Length","show":"Length: 4","field":"tcp.option_len","value":"4","offset":55,"length":1},
+        {"name":"MSS Value","show":"MSS Value: 1460","field":"tcp.options.mss_val","value":"1460","offset":56,"length":2}
+      ]}
+    ]},
+    {"name":"[Malformed]","show":"[Malformed: the header claims 4 more option byte(s) than the capture holds]","offset":58,"length":0}
+  ]},
+  "Fast Open cookie": {"name":"Transmission Control Protocol","abbr":"tcp","offset":34,"length":28,"children":[
+    {"name":"Source Port","show":"Source Port: 40000","field":"tcp.srcport","value":"40000","offset":34,"length":2},
+    {"name":"Destination Port","show":"Destination Port: 40001","field":"tcp.dstport","value":"40001","offset":36,"length":2},
+    {"name":"Sequence Number","show":"Sequence Number: 0","field":"tcp.seq","value":"0","offset":38,"length":4},
+    {"name":"Sequence Number (raw)","show":"Sequence Number (raw): 0","field":"tcp.seq_raw","value":"0","offset":38,"length":4},
+    {"name":"Acknowledgment Number","show":"Acknowledgment Number: 0","field":"tcp.ack","value":"0","offset":42,"length":4},
+    {"name":"Acknowledgment number (raw)","show":"Acknowledgment number (raw): 0","field":"tcp.ack_raw","value":"0","offset":42,"length":4},
+    {"name":"Header Length","show":"Header Length: 28 bytes (7)","field":"tcp.hdr_len","value":"28","offset":46,"length":1},
+    {"name":"Flags","show":"Flags: 0x002 (SYN)","field":"tcp.flags","value":"0x002","offset":46,"length":2,"children":[
+      {"name":"Reserved","show":"Reserved: Not set","field":"tcp.flags.res","value":"0","offset":46,"length":1},
+      {"name":"Accurate ECN","show":"Accurate ECN: Not set","field":"tcp.flags.ae","value":"0","offset":46,"length":1},
+      {"name":"Congestion Window Reduced","show":"Congestion Window Reduced: Not set","field":"tcp.flags.cwr","value":"0","offset":47,"length":1},
+      {"name":"ECN-Echo","show":"ECN-Echo: Not set","field":"tcp.flags.ece","value":"0","offset":47,"length":1},
+      {"name":"Urgent","show":"Urgent: Not set","field":"tcp.flags.urg","value":"0","offset":47,"length":1},
+      {"name":"Acknowledgment","show":"Acknowledgment: Not set","field":"tcp.flags.ack","value":"0","offset":47,"length":1},
+      {"name":"Push","show":"Push: Not set","field":"tcp.flags.push","value":"0","offset":47,"length":1},
+      {"name":"Reset","show":"Reset: Not set","field":"tcp.flags.reset","value":"0","offset":47,"length":1},
+      {"name":"Syn","show":"Syn: Set","field":"tcp.flags.syn","value":"1","offset":47,"length":1},
+      {"name":"Fin","show":"Fin: Not set","field":"tcp.flags.fin","value":"0","offset":47,"length":1}
+    ]},
+    {"name":"Window","show":"Window: 65535","field":"tcp.window_size_value","value":"65535","offset":48,"length":2},
+    {"name":"Checksum","show":"Checksum: 0x0000","field":"tcp.checksum","value":"0x0000","offset":50,"length":2},
+    {"name":"Urgent Pointer","show":"Urgent Pointer: 0","field":"tcp.urgent_pointer","value":"0","offset":52,"length":2},
+    {"name":"Options","show":"Options: (8 bytes), TCP Fast Open, End of Option List (EOL), End of Option List (EOL)","offset":54,"length":8,"children":[
+      {"name":"TCP Fast Open","offset":54,"length":6,"children":[
+        {"name":"Kind","show":"Kind: TCP Fast Open Cookie (34)","field":"tcp.option_kind","value":"34","offset":54,"length":1},
+        {"name":"Length","show":"Length: 6","field":"tcp.option_len","value":"6","offset":55,"length":1},
+        {"name":"Fast Open Cookie","show":"Fast Open Cookie: 01:02:03:04","field":"tcp.options.tfo.cookie","value":"01:02:03:04","offset":56,"length":4}
+      ]},
+      {"name":"End of Option List (EOL)","offset":60,"length":1,"children":[
+        {"name":"Kind","show":"Kind: End of Option List (0)","field":"tcp.option_kind","value":"0","offset":60,"length":1}
+      ]},
+      {"name":"End of Option List (EOL)","offset":61,"length":1,"children":[
+        {"name":"Kind","show":"Kind: End of Option List (0)","field":"tcp.option_kind","value":"0","offset":61,"length":1}
+      ]}
+    ]}
   ]}
 }

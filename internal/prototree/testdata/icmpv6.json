@@ -142,8 +142,8 @@
         {"name":"DHCPv6-PD Preferred Flag (P)","show":"DHCPv6-PD Preferred Flag (P): Not set","field":"icmpv6.opt.prefix.flag.p","value":"0","offset":73,"length":1},
         {"name":"Reserved","show":"Reserved: 0","field":"icmpv6.opt.prefix.flag.reserved","value":"0","offset":73,"length":1}
       ]},
-      {"name":"Valid Lifetime","show":"Valid Lifetime: Infinity","field":"icmpv6.opt.prefix.valid_lifetime","value":"Infinity","offset":74,"length":4},
-      {"name":"Preferred Lifetime","show":"Preferred Lifetime: 3600 (1 hour)","field":"icmpv6.opt.prefix.preferred_lifetime","value":"3600 (1 hour)","offset":78,"length":4},
+      {"name":"Valid Lifetime","show":"Valid Lifetime: Infinity","field":"icmpv6.opt.prefix.valid_lifetime","value":"4294967295","offset":74,"length":4},
+      {"name":"Preferred Lifetime","show":"Preferred Lifetime: 3600 (1 hour)","field":"icmpv6.opt.prefix.preferred_lifetime","value":"3600","offset":78,"length":4},
       {"name":"Reserved","offset":82,"length":4},
       {"name":"Prefix","show":"Prefix: 2001:db8:1::","field":"icmpv6.opt.prefix","value":"2001:db8:1::","offset":86,"length":16}
     ]},
@@ -191,7 +191,7 @@
         {"name":"Route Preference","show":"Route Preference: High (1)","field":"icmpv6.opt.route_info.flag.route_preference","value":"1","offset":73,"length":1},
         {"name":"Reserved","show":"Reserved: 0","field":"icmpv6.opt.route_info.flag.reserved","value":"0","offset":73,"length":1}
       ]},
-      {"name":"Route Lifetime","show":"Route Lifetime: Infinity","field":"icmpv6.opt.route_lifetime","value":"Infinity","offset":74,"length":4},
+      {"name":"Route Lifetime","show":"Route Lifetime: Infinity","field":"icmpv6.opt.route_lifetime","value":"4294967295","offset":74,"length":4},
       {"name":"Prefix","show":"Prefix: ::","field":"icmpv6.opt.prefix","value":"::","offset":78,"length":8}
     ]},
     {"name":"ICMPv6 Option","show":"ICMPv6 Option (Route Information : Low 2001:db8::/32)","offset":86,"length":24,"children":[
@@ -202,14 +202,14 @@
         {"name":"Route Preference","show":"Route Preference: Low (3)","field":"icmpv6.opt.route_info.flag.route_preference","value":"3","offset":89,"length":1},
         {"name":"Reserved","show":"Reserved: 0","field":"icmpv6.opt.route_info.flag.reserved","value":"0","offset":89,"length":1}
       ]},
-      {"name":"Route Lifetime","show":"Route Lifetime: 1800 (30 minutes)","field":"icmpv6.opt.route_lifetime","value":"1800 (30 minutes)","offset":90,"length":4},
+      {"name":"Route Lifetime","show":"Route Lifetime: 1800 (30 minutes)","field":"icmpv6.opt.route_lifetime","value":"1800","offset":90,"length":4},
       {"name":"Prefix","show":"Prefix: 2001:db8::","field":"icmpv6.opt.prefix","value":"2001:db8::","offset":94,"length":16}
     ]},
     {"name":"ICMPv6 Option","show":"ICMPv6 Option (Recursive DNS Server 2001:db8::53)","offset":110,"length":24,"children":[
       {"name":"Type","show":"Type: Recursive DNS Server (25)","field":"icmpv6.opt.type","value":"25","offset":110,"length":1},
       {"name":"Length","show":"Length: 3 (24 bytes)","field":"icmpv6.opt.length","value":"3","offset":111,"length":1},
       {"name":"Reserved","offset":112,"length":2},
-      {"name":"Lifetime","show":"Lifetime: 3600 (1 hour)","field":"icmpv6.opt.rdnss.lifetime","value":"3600 (1 hour)","offset":114,"length":4},
+      {"name":"Lifetime","show":"Lifetime: 3600 (1 hour)","field":"icmpv6.opt.rdnss.lifetime","value":"3600","offset":114,"length":4},
       {"name":"Recursive DNS Servers","show":"Recursive DNS Servers: 2001:db8::53","field":"icmpv6.opt.rdnss","value":"2001:db8::53","offset":118,"length":16}
     ]}
   ]},
@@ -249,6 +249,48 @@
       {"name":"Type","show":"Type: Target link-layer address (2)","field":"icmpv6.opt.type","value":"2","offset":94,"length":1},
       {"name":"Length","show":"Length: 1 (8 bytes)","field":"icmpv6.opt.length","value":"1","offset":95,"length":1},
       {"name":"Link-layer address","show":"Link-layer address: b8:27:eb:11:22:33","field":"icmpv6.opt.linkaddr","value":"b8:27:eb:11:22:33","offset":96,"length":6}
+    ]}
+  ]},
+  "Redirect carrying a redirected IPv6 header": {"name":"Internet Control Message Protocol v6","abbr":"icmpv6","offset":54,"length":88,"children":[
+    {"name":"Type","show":"Type: Redirect (137)","field":"icmpv6.type","value":"137","offset":54,"length":1},
+    {"name":"Code","show":"Code: 0","field":"icmpv6.code","value":"0","offset":55,"length":1},
+    {"name":"Checksum","show":"Checksum: 0x5b5b","field":"icmpv6.checksum","value":"0x5b5b","offset":56,"length":2},
+    {"name":"Reserved","show":"Reserved: 00:00:00:00","field":"icmpv6.reserved","value":"00:00:00:00","offset":58,"length":4},
+    {"name":"Target Address","show":"Target Address: fe80::9","field":"icmpv6.nd.rd.target_address","value":"fe80::9","offset":62,"length":16},
+    {"name":"Destination Address","show":"Destination Address: 2001:db8::9","field":"icmpv6.nd.rd.destination_address","value":"2001:db8::9","offset":78,"length":16},
+    {"name":"ICMPv6 Option","show":"ICMPv6 Option (Redirected header)","offset":94,"length":48,"children":[
+      {"name":"Type","show":"Type: Redirected header (4)","field":"icmpv6.opt.type","value":"4","offset":94,"length":1},
+      {"name":"Length","show":"Length: 6 (48 bytes)","field":"icmpv6.opt.length","value":"6","offset":95,"length":1},
+      {"name":"Reserved","offset":96,"length":6},
+      {"name":"Redirected Packet","offset":102,"length":40},
+      {"name":"Embedded IPv6 packet","offset":102,"length":40,"children":[
+        {"name":"Version","show":"Version: 6","field":"ipv6.version","value":"6","offset":102,"length":1},
+        {"name":"Traffic Class","show":"Traffic Class: 0x00000000 (DSCP: CS0, ECN: Not-ECT)","field":"ipv6.tclass","value":"0x00000000","offset":102,"length":4,"children":[
+          {"name":"Differentiated Services Codepoint","show":"Differentiated Services Codepoint: Default (0)","field":"ipv6.tclass.dscp","value":"0","offset":102,"length":4},
+          {"name":"Explicit Congestion Notification","show":"Explicit Congestion Notification: Not ECN-Capable Transport (0)","field":"ipv6.tclass.ecn","value":"0","offset":102,"length":4}
+        ]},
+        {"name":"Flow Label","show":"Flow Label: 0x00000","field":"ipv6.flow","value":"0x00000","offset":102,"length":4},
+        {"name":"Payload Length","show":"Payload Length: 8","field":"ipv6.plen","value":"8","offset":106,"length":2},
+        {"name":"Next Header","show":"Next Header: UDP (17)","field":"ipv6.nxt","value":"17","offset":108,"length":1},
+        {"name":"Hop Limit","show":"Hop Limit: 64","field":"ipv6.hlim","value":"64","offset":109,"length":1},
+        {"name":"Source Address","show":"Source Address: 2001:db8::1","field":"ipv6.src","value":"2001:db8::1","offset":110,"length":16},
+        {"name":"Destination Address","show":"Destination Address: 2001:db8::2","field":"ipv6.dst","value":"2001:db8::2","offset":126,"length":16}
+      ]}
+    ]}
+  ]},
+  "Redirect carrying a redirected packet that is not IPv6": {"name":"Internet Control Message Protocol v6","abbr":"icmpv6","offset":54,"length":56,"children":[
+    {"name":"Type","show":"Type: Redirect (137)","field":"icmpv6.type","value":"137","offset":54,"length":1},
+    {"name":"Code","show":"Code: 0","field":"icmpv6.code","value":"0","offset":55,"length":1},
+    {"name":"Checksum","show":"Checksum: 0x5c5c","field":"icmpv6.checksum","value":"0x5c5c","offset":56,"length":2},
+    {"name":"Reserved","show":"Reserved: 00:00:00:00","field":"icmpv6.reserved","value":"00:00:00:00","offset":58,"length":4},
+    {"name":"Target Address","show":"Target Address: fe80::9","field":"icmpv6.nd.rd.target_address","value":"fe80::9","offset":62,"length":16},
+    {"name":"Destination Address","show":"Destination Address: 2001:db8::9","field":"icmpv6.nd.rd.destination_address","value":"2001:db8::9","offset":78,"length":16},
+    {"name":"ICMPv6 Option","show":"ICMPv6 Option (Redirected header)","offset":94,"length":16,"children":[
+      {"name":"Type","show":"Type: Redirected header (4)","field":"icmpv6.opt.type","value":"4","offset":94,"length":1},
+      {"name":"Length","show":"Length: 2 (16 bytes)","field":"icmpv6.opt.length","value":"2","offset":95,"length":1},
+      {"name":"Reserved","offset":96,"length":6},
+      {"name":"Redirected Packet","offset":102,"length":8},
+      {"name":"Data","show":"Data: 8 bytes","field":"icmpv6.data","value":"8","offset":102,"length":8}
     ]}
   ]},
   "Unknown type": {"name":"Internet Control Message Protocol v6","abbr":"icmpv6","offset":54,"length":8,"children":[

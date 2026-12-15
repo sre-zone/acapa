@@ -408,7 +408,7 @@ func icmpv6OptionBody(b *builder, o *model.Node, at, length int) {
 	case 25:
 		b.group(o, at+2, 2, "Reserved", "")
 		lifetime := b.u32(at + 4)
-		b.field(o, at+4, 4, "Lifetime", "icmpv6.opt.rdnss.lifetime", lifetimeShow(lifetime), lifetimeShow(lifetime))
+		b.field(o, at+4, 4, "Lifetime", "icmpv6.opt.rdnss.lifetime", dec(lifetime), lifetimeShow(lifetime))
 		for p := at + 8; p+16 <= at+length; p += 16 {
 			addr := net.IP(b.buf[p : p+16]).String()
 			b.field(o, p, 16, "Recursive DNS Servers", "icmpv6.opt.rdnss", addr, addr)
@@ -458,8 +458,8 @@ func icmpv6PrefixInfo(b *builder, o *model.Node, at, length int) {
 	rsv := flags & 0x0f
 	b.field(f, at+3, 1, "Reserved", "icmpv6.opt.prefix.flag.reserved", dec(rsv), dec(rsv))
 	valid, preferred := b.u32(at+4), b.u32(at+8)
-	b.field(o, at+4, 4, "Valid Lifetime", "icmpv6.opt.prefix.valid_lifetime", lifetimeShow(valid), lifetimeShow(valid))
-	b.field(o, at+8, 4, "Preferred Lifetime", "icmpv6.opt.prefix.preferred_lifetime", lifetimeShow(preferred), lifetimeShow(preferred))
+	b.field(o, at+4, 4, "Valid Lifetime", "icmpv6.opt.prefix.valid_lifetime", dec(valid), lifetimeShow(valid))
+	b.field(o, at+8, 4, "Preferred Lifetime", "icmpv6.opt.prefix.preferred_lifetime", dec(preferred), lifetimeShow(preferred))
 	b.group(o, at+12, 4, "Reserved", "")
 	prefix := net.IP(b.buf[at+16 : at+32]).String()
 	b.field(o, at+16, 16, "Prefix", "icmpv6.opt.prefix", prefix, prefix)
@@ -477,7 +477,7 @@ func icmpv6RouteInfo(b *builder, o *model.Node, at, length int) {
 	rsv := flags & 0xe7
 	b.field(f, at+3, 1, "Reserved", "icmpv6.opt.route_info.flag.reserved", dec(rsv), dec(rsv))
 	lifetime := b.u32(at + 4)
-	b.field(o, at+4, 4, "Route Lifetime", "icmpv6.opt.route_lifetime", lifetimeShow(lifetime), lifetimeShow(lifetime))
+	b.field(o, at+4, 4, "Route Lifetime", "icmpv6.opt.route_lifetime", dec(lifetime), lifetimeShow(lifetime))
 	switch {
 	case length == 8:
 	case length == 16 || length == 24:

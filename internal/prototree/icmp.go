@@ -96,8 +96,9 @@ func decodeICMPv4(b *builder) {
 		icmpData(b, n, 8)
 	case 17, 18:
 		icmpIdentSeq(b, n)
-		mask := net.IP(b.bytes(8, 4)).String()
-		b.field(n, 8, 4, "Address Mask", "icmp.address_mask", mask, mask)
+		if mask := b.bytes(8, 4); mask != nil {
+			b.field(n, 8, 4, "Address Mask", "icmp.address_mask", net.IP(mask).String(), net.IP(mask).String())
+		}
 		icmpData(b, n, 12)
 	case 13, 14:
 		icmpIdentSeq(b, n)

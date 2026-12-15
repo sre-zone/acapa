@@ -218,6 +218,16 @@
     {"name":"Address Mask","show":"Address Mask: 255.255.255.0","field":"icmp.address_mask","value":"255.255.255.0","offset":42,"length":4},
     {"name":"ICMP Data","show":"ICMP Data: 2 bytes","field":"icmp.data","value":"2","offset":46,"length":2}
   ]},
+  "Address mask reply cut inside the mask": {"name":"Internet Control Message Protocol","abbr":"icmp","offset":34,"length":10,"children":[
+    {"name":"Type","show":"Type: Address mask reply (18)","field":"icmp.type","value":"18","offset":34,"length":1},
+    {"name":"Code","show":"Code: 0","field":"icmp.code","value":"0","offset":35,"length":1},
+    {"name":"Checksum","show":"Checksum: 0x6cf1","field":"icmp.checksum","value":"0x6cf1","offset":36,"length":2},
+    {"name":"Identifier (BE)","show":"Identifier (BE): 1 (0x0001)","field":"icmp.ident","value":"1","offset":38,"length":2},
+    {"name":"Identifier (LE)","show":"Identifier (LE): 256 (0x0100)","field":"icmp.ident_le","value":"256","offset":38,"length":2},
+    {"name":"Sequence Number (BE)","show":"Sequence Number (BE): 2 (0x0002)","field":"icmp.seq","value":"2","offset":40,"length":2},
+    {"name":"Sequence Number (LE)","show":"Sequence Number (LE): 512 (0x0200)","field":"icmp.seq_le","value":"512","offset":40,"length":2},
+    {"name":"[Malformed]","show":"[Malformed: 4 byte(s) at 8 lie beyond the 10-byte header]","offset":42,"length":2}
+  ]},
   "Type without a described payload": {"name":"Internet Control Message Protocol","abbr":"icmp","offset":34,"length":14,"children":[
     {"name":"Type","show":"Type: Alternate host address (6)","field":"icmp.type","value":"6","offset":34,"length":1},
     {"name":"Code","show":"Code: 0","field":"icmp.code","value":"0","offset":35,"length":1},
@@ -237,5 +247,38 @@
     {"name":"Unused","show":"Unused: 00:00:00:00","field":"icmp.unused","value":"00:00:00:00","offset":38,"length":4},
     {"name":"Embedded IPv4 packet","offset":42,"length":8},
     {"name":"[Malformed]","show":"[Malformed: 20 byte(s) at 0 lie beyond the 8-byte header]","offset":42,"length":8}
+  ]},
+  "Embedded IPv4 header cut inside its options": {"name":"Internet Control Message Protocol","abbr":"icmp","offset":34,"length":29,"children":[
+    {"name":"Type","show":"Type: Destination unreachable (3)","field":"icmp.type","value":"3","offset":34,"length":1},
+    {"name":"Code","show":"Code: 3 (Port unreachable)","field":"icmp.code","value":"3","offset":35,"length":1},
+    {"name":"Checksum","show":"Checksum: 0x8c7e","field":"icmp.checksum","value":"0x8c7e","offset":36,"length":2},
+    {"name":"Unused","show":"Unused: 00:00:00:00","field":"icmp.unused","value":"00:00:00:00","offset":38,"length":4},
+    {"name":"Embedded IPv4 packet","offset":42,"length":21,"children":[
+      {"name":"Version","show":"Version: 4","field":"ip.version","value":"4","offset":42,"length":1},
+      {"name":"Header Length","show":"Header Length: 28 bytes (7)","field":"ip.hdr_len","value":"28","offset":42,"length":1},
+      {"name":"Differentiated Services Field","show":"Differentiated Services Field: 0x00 (DSCP: CS0, ECN: Not-ECT)","field":"ip.dsfield","value":"0x00","offset":43,"length":1,"children":[
+        {"name":"Differentiated Services Codepoint","show":"Differentiated Services Codepoint: Default (0)","field":"ip.dsfield.dscp","value":"0","offset":43,"length":1},
+        {"name":"Explicit Congestion Notification","show":"Explicit Congestion Notification: Not ECN-Capable Transport (0)","field":"ip.dsfield.ecn","value":"0","offset":43,"length":1}
+      ]},
+      {"name":"Total Length","show":"Total Length: 28","field":"ip.len","value":"28","offset":44,"length":2},
+      {"name":"Identification","show":"Identification: 0x0000 (0)","field":"ip.id","value":"0x0000","offset":46,"length":2},
+      {"name":"Flags","show":"Flags: 0x00","field":"ip.flags","value":"0x00","offset":48,"length":1},
+      {"name":"Fragment Offset","show":"Fragment Offset: 0","field":"ip.frag_offset","value":"0","offset":48,"length":2},
+      {"name":"Time to Live","show":"Time to Live: 64","field":"ip.ttl","value":"64","offset":50,"length":1},
+      {"name":"Protocol","show":"Protocol: TCP (6)","field":"ip.proto","value":"6","offset":51,"length":1},
+      {"name":"Header Checksum","show":"Header Checksum: 0x0000","field":"ip.checksum","value":"0x0000","offset":52,"length":2},
+      {"name":"Source Address","show":"Source Address: 10.0.0.1","field":"ip.src","value":"10.0.0.1","offset":54,"length":4},
+      {"name":"Destination Address","show":"Destination Address: 10.0.0.2","field":"ip.dst","value":"10.0.0.2","offset":58,"length":4},
+      {"name":"Options","show":"Options: (8 bytes)","offset":62,"length":1,"children":[
+        {"name":"No Operation (NOP)","offset":62,"length":1,"children":[
+          {"name":"Type","show":"Type: 1","field":"ip.opt.type","value":"1","offset":62,"length":1,"children":[
+            {"name":"Copy on fragmentation","show":"Copy on fragmentation: No","field":"ip.opt.type.copy","value":"0","offset":62,"length":1},
+            {"name":"Class","show":"Class: Control (0)","field":"ip.opt.type.class","value":"0","offset":62,"length":1},
+            {"name":"Number","show":"Number: No-Operation (NOP) (1)","field":"ip.opt.type.number","value":"1","offset":62,"length":1}
+          ]}
+        ]}
+      ]}
+    ]},
+    {"name":"[Malformed]","show":"[Malformed: 7 byte(s) at 21 lie beyond the 21-byte header]","offset":63,"length":0}
   ]}
 }
