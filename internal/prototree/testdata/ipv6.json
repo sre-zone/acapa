@@ -1,0 +1,28 @@
+{
+  "IPv6 header": {"name":"Internet Protocol Version 6","abbr":"ipv6","offset":14,"length":40,"children":[
+    {"name":"Version","show":"Version: 6","field":"ipv6.version","value":"6","offset":14,"length":1},
+    {"name":"Traffic Class","show":"Traffic Class: 0x00000000 (DSCP: CS0, ECN: Not-ECT)","field":"ipv6.tclass","value":"0x00000000","offset":14,"length":4,"children":[
+      {"name":"Differentiated Services Codepoint","show":"Differentiated Services Codepoint: Default (0)","field":"ipv6.tclass.dscp","value":"0","offset":14,"length":4},
+      {"name":"Explicit Congestion Notification","show":"Explicit Congestion Notification: Not ECN-Capable Transport (0)","field":"ipv6.tclass.ecn","value":"0","offset":14,"length":4}
+    ]},
+    {"name":"Flow Label","show":"Flow Label: 0x00000","field":"ipv6.flow","value":"0x00000","offset":14,"length":4},
+    {"name":"Payload Length","show":"Payload Length: 8","field":"ipv6.plen","value":"8","offset":18,"length":2},
+    {"name":"Next Header","show":"Next Header: UDP (17)","field":"ipv6.nxt","value":"17","offset":20,"length":1},
+    {"name":"Hop Limit","show":"Hop Limit: 64","field":"ipv6.hlim","value":"64","offset":21,"length":1},
+    {"name":"Source Address","show":"Source Address: 2001:db8::1","field":"ipv6.src","value":"2001:db8::1","offset":22,"length":16},
+    {"name":"Destination Address","show":"Destination Address: 2001:db8::2","field":"ipv6.dst","value":"2001:db8::2","offset":38,"length":16}
+  ]},
+  "Traffic class and flow label": {"name":"Internet Protocol Version 6","abbr":"ipv6","offset":14,"length":40,"children":[
+    {"name":"Version","show":"Version: 6","field":"ipv6.version","value":"6","offset":14,"length":1},
+    {"name":"Traffic Class","show":"Traffic Class: 0x000000a2 (DSCP: CS5, ECN: ECT(0))","field":"ipv6.tclass","value":"0x000000a2","offset":14,"length":4,"children":[
+      {"name":"Differentiated Services Codepoint","show":"Differentiated Services Codepoint: Class Selector 5 (40)","field":"ipv6.tclass.dscp","value":"40","offset":14,"length":4},
+      {"name":"Explicit Congestion Notification","show":"Explicit Congestion Notification: ECN-Capable Transport codepoint '10' (2)","field":"ipv6.tclass.ecn","value":"2","offset":14,"length":4}
+    ]},
+    {"name":"Flow Label","show":"Flow Label: 0x12345","field":"ipv6.flow","value":"0x12345","offset":14,"length":4},
+    {"name":"Payload Length","show":"Payload Length: 8","field":"ipv6.plen","value":"8","offset":18,"length":2},
+    {"name":"Next Header","show":"Next Header: UDP (17)","field":"ipv6.nxt","value":"17","offset":20,"length":1},
+    {"name":"Hop Limit","show":"Hop Limit: 1","field":"ipv6.hlim","value":"1","offset":21,"length":1},
+    {"name":"Source Address","show":"Source Address: 2001:db8::1","field":"ipv6.src","value":"2001:db8::1","offset":22,"length":16},
+    {"name":"Destination Address","show":"Destination Address: 2001:db8::2","field":"ipv6.dst","value":"2001:db8::2","offset":38,"length":16}
+  ]}
+}
