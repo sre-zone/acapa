@@ -3441,3 +3441,55 @@ go mod tidy && gofmt -l . && go vet ./... && go test ./...
 ```
 
 Expected: `gofmt` 和 `go vet` 无输出，`go test ./...` 每个包都是 `ok`。
+
+---
+
+## 执行后修订（2026-12-15）
+
+计划于 2026-12-15 按 Subagent-driven 执行完毕：8 个任务、整分支终审和随后的修复，最终 128 个测试，外加 `FuzzPacket` 的种子运行。下面是执行结果与计划文字不一致的地方，以这里为准；各任务里的代码块保持计划原文。
+
+### 代码与计划不同的地方
+
+1. **截断提示节点没有字段标识符**（任务 5）。spec 7.1 写的是“一个不对应字段的子节点”，计划里的代码设了 `field: "frame.truncated"`。已按 spec 去掉，消费者按名称 `Packet is truncated` 识别它。测试辅助函数 `outline` 改为跳过所有没有协议缩写的节点，`TestBuildTruncatedFrame` 按名称查找提示节点。
+2. **pcapng 的链路类型在读完第一个包之前就能取到**（终审）。gopacket 只在读包时登记接口，计划里的 `Reader.LinkType()` 在那之前返回 0。现在 `open()` 直接读文件里的第一个接口描述块（字节序取自节头块里的字节序魔数）并存入 `Reader`；没有接口描述块的文件仍退回 `Interface(0)`。接口描述块不紧跟节头块的少见布局，要到读完第一个包才准。
+3. **协议节点的字节范围**（终审）。802.11 管理帧的信息元素是位于管理层自己内容里的兄弟层，按累计偏移会把它们放到帧外。`Build` 现在在载荷放不进层头后面、又装得进层头里面时，把后面的层放到载荷在层内的位置；每个节点都限制在帧内；遇到 `DecodeFailure` 就结束。`FuzzPacket` 断言每个节点的范围都在帧内，种子链路类型加了 radiotap（127）和 802.11（105）；`testpackets.Beacon()` 构造信标帧。
+4. **`layers` 列保留 QinQ 的两层标签**（终审）。`layerAbbrs` 只合并一条 ICMPv6 消息的两层。
+5. **`frame.len`、`frame.cap_len` 的 `value` 是原始数字**（终审，spec 7.1），如 `"60"`；`show` 是 `Frame Length: 60`。
+6. **`Read` 出错之后读取器耗尽**（终审）。`Reader` 记住第一个 `io.EOF` 以外的错误，之后的 `Read` 一律返回 `io.EOF`。文件中途损坏时 gopacket 会跳到下一个块，pcap 格式还会错位，继续读会拿到不属于文件的包。新增 `TestOpenStopsAfterADamagedPacket`。
+7. 其他：`value()` 最后的兜底也经过 `printable`；新增 `TestOpenReadsBigEndianPcapng`（手写的大端文件，`pcapgo` 的 writer 只会写小端）。
+
+### 计划文字不准确的地方
+
+- 任务 1 步骤 5：这里的 `go mod tidy` 只加入 gopacket 自己的条目；`golang.org/x/net` 等间接依赖到任务 2 用到 `pcapgo` 时才写入（go.mod 里多了 `golang.org/x/net v0.55.0` 这个间接依赖，`golang.org/x/text` 升到 v0.37.0）。
+- 任务 2 步骤 2：失败的原因是 go.sum 里缺少 `pcapgo` 依赖的条目（`[setup failed]`），不是 `no non-test Go files`。
+- 测试数：最终是 128 个测试，再加 `FuzzPacket` 的种子运行。
+
+### 与 spec 相关、需要知道的
+
+- `src_mac` 也取自 Linux SLL/SLL2 抓包的源地址（spec 第 5 节只写了 Ethernet）。
+- spec 6.5 里 ICMP 的 `seq={seq}/256` 和“ICMPv6 只显示类型名”的写法没有改，实现以本计划“与 spec 的出入”一节为准（ARP 应答的写法已在 spec 里修正）。
+- VXLAN/Geneve 封装的包，端口列是外层 UDP，Info 是内层传输层，同一行会出现两对端口；是否统一留给“解析引擎（二）”。
+
+### 留给入库管线
+
+- `pcapfile.Reader.Read` 返回的 `Data` 只在下一次 `Read` 之前有效；`decode.Result` 不保留它，入库时只需要为 `packet_details.raw` 拷贝这一份。
+- 读到 `io.EOF` 以外的错误就停止；之后的 `Read` 只会返回 `io.EOF`，管线不要重试。
+- `BytesRead()` 领先真实位置最多 4 KiB（gopacket 的读取器带缓冲），小于约 4 KiB 的文件在第一批写入前进度就是 100%。
+- `LinkTypeName(0)` 是 `"Null"`，与“没有设置”无法区分；`Reader.LinkType()` 现在打开文件后立即可用。
+- `decode.Packet` 不返回错误、不 panic；spec 6.3 要求的循环级 `recover` 是给管线自己的代码用的。
+- gopacket 的 radiotap 解码器在驱动设置 datapad 标志时，会在 `NoCopy` 模式下原地挪动传入缓冲里的字节。这类抓包少见，但没有验证过：写管线时对 radiotap 抓包（链路类型 127）核对存下的原始字节与文件是否一致。
+- 解码耗时参考值（单线程）：TCP 约 16 微秒/包，TLS 约 30 微秒/包，ARP 约 10 微秒/包。
+
+### 留给解析引擎（二）
+
+- 802.11 不在专用解码器的清单里，一直走通用树，`Build` 里的范围计算要保留。
+- 一条 ICMPv6 消息在树里是两个 `abbr` 都是 `icmpv6` 的节点，前端按 `abbr` 索引时要允许重复。
+- TCP、UDP 的 Info 载荷长度来自 `dataLen`（IP 头声明的长度），改写时保留。
+- 通用树里的噪音（`eth.length` 恒为 0、`cipher_suits` 的拼写等）会随专用解码器消失。
+
+### 搁置的次要问题（评审裁定可以等）
+
+- `firstInterface` 只认紧跟节头块的接口描述块；带 FCS 且信息元素不超过 4 字节的管理帧，元素节点的偏移不对但在帧内；链路类型 0 与“未读取”共用一个值。
+- `structFields`/`fieldNode` 没有环检测。gopacket v1.8.1 没有自引用的层结构体，但栈溢出是 `recover` 接不住的，升级 gopacket 时要复查。
+- `words()` 把 `TCPv4` 拆成 "TC Pv4"；浮点字段一律按 float64 格式化；字段全空的嵌套结构体留下一个空分组节点。
+- 测试里的小问题：`TestOpenStopsAfterADamagedPacket` 损坏的是每个文件的第一个记录而不是中间的记录（锁存与位置无关）；`TestOpenReadsBigEndianPcap` 失败时的提示会取 `got[0]`，测试失败时 panic 而不是报告；`TestOpenReportsDamagedFiles` 在循环里 `defer r.Close()`；`TestBuildTCPPacket` 里 `found == nil` 的判断永远不会触发；`icmpv6Info` 的默认 `kind` 不可达；没有测试覆盖回显体不足 4 字节的 ICMPv6。
