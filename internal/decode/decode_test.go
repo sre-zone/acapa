@@ -89,6 +89,8 @@ func TestPacketColumns(t *testing.T) {
 			want{"2001:db8::1", "2001:db8::2", testpackets.SrcMAC, testpackets.DstMAC, "2001:db8::1", "2001:db8::2", 0, 0, "IPv6", "ICMPv6", "ICMPv6", []string{"eth", "ipv6", "icmpv6"}}},
 		{"VLAN tagged TCP", testpackets.Build(testpackets.Ethernet(layers.EthernetTypeDot1Q), &layers.Dot1Q{VLANIdentifier: 20, Type: layers.EthernetTypeIPv4}, testpackets.IPv4(layers.IPProtocolTCP), testpackets.TCP(40000, 40001)), layers.LinkTypeEthernet,
 			want{"10.0.0.1", "10.0.0.2", testpackets.SrcMAC, testpackets.DstMAC, "10.0.0.1", "10.0.0.2", 40000, 40001, "IPv4", "TCP", "TCP", []string{"eth", "vlan", "ipv4", "tcp"}}},
+		{"QinQ tagged TCP", testpackets.Build(testpackets.Ethernet(layers.EthernetTypeQinQ), &layers.Dot1Q{VLANIdentifier: 10, Type: layers.EthernetTypeQinQ}, &layers.Dot1Q{VLANIdentifier: 20, Type: layers.EthernetTypeIPv4}, testpackets.IPv4(layers.IPProtocolTCP), testpackets.TCP(40000, 40001)), layers.LinkTypeEthernet,
+			want{"10.0.0.1", "10.0.0.2", testpackets.SrcMAC, testpackets.DstMAC, "10.0.0.1", "10.0.0.2", 40000, 40001, "IPv4", "TCP", "TCP", []string{"eth", "vlan", "vlan", "ipv4", "tcp"}}},
 		{"raw IP link type", rawIP, layers.LinkType(101),
 			want{"10.0.0.1", "10.0.0.2", "", "", "10.0.0.1", "10.0.0.2", 1, 2, "IPv4", "TCP", "TCP", []string{"ipv4", "tcp"}}},
 		{"BSD loopback link type", testpackets.Loopback(2, rawIP), layers.LinkType(0),

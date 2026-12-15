@@ -45,11 +45,11 @@ func decode(data []byte, linkType layers.LinkType) []gopacket.Layer {
 	return gopacket.NewPacket(data, linkType, gopacket.DecodeOptions{NoCopy: true, DecodeStreamsAsDatagrams: true}).Layers()
 }
 
-// outline lists the layer nodes of a tree, skipping the frame's own fields and notices, as abbr@offset+length.
+// outline lists the layer nodes of a tree, skipping the frame's own fields, as abbr@offset+length.
 func outline(root *model.Node) []string {
 	var out []string
 	for _, n := range root.Children {
-		if n.Abbr != "" {
+		if !strings.HasPrefix(n.Field, "frame.") {
 			out = append(out, fmt.Sprintf("%s@%d+%d", n.Abbr, n.Offset, n.Length))
 		}
 	}
@@ -78,8 +78,8 @@ func TestBuildTCPPacket(t *testing.T) {
 	}
 	wantHead := `[{"name":"Frame Number","show":"Frame Number: 7","field":"frame.number","value":"7","offset":0,"length":0},` +
 		`{"name":"Arrival Time","show":"Arrival Time: 2026-07-29T11:58:42.123456789Z","field":"frame.time","value":"2026-07-29T11:58:42.123456789Z","offset":0,"length":0},` +
-		`{"name":"Frame Length","show":"Frame Length: 60 bytes","field":"frame.len","value":"60 bytes","offset":0,"length":0},` +
-		`{"name":"Capture Length","show":"Capture Length: 60 bytes","field":"frame.cap_len","value":"60 bytes","offset":0,"length":0}]`
+		`{"name":"Frame Length","show":"Frame Length: 60","field":"frame.len","value":"60","offset":0,"length":0},` +
+		`{"name":"Capture Length","show":"Capture Length: 60","field":"frame.cap_len","value":"60","offset":0,"length":0}]`
 	if got := marshal(t, root.Children[:4]); got != wantHead {
 		t.Errorf("frame fields\n got %s\nwant %s", got, wantHead)
 	}
@@ -144,6 +144,10 @@ func TestBuildLayersGopacketCannotDecode(t *testing.T) {
 		{"Ethernet type without a decoder", unknownEtherType, layers.LinkTypeEthernet, "eth@0+14 malformed@14+46", "Unable to decode EthernetType"},
 		{"frame shorter than an Ethernet header", []byte{1, 2, 3}, layers.LinkTypeEthernet, "malformed@0+3", "Ethernet packet too small"},
 		{"link type without a decoder", garbage, layers.LinkType(999), "malformed@0+45", "Unable to decode LinkType 999"},
+		{"802.11 beacon with information elements", testpackets.Beacon(), layers.LinkType(127),
+			"radiotap@0+8 wlan@8+24 dot11mgmtbeacon@32+26 dot11informationelement@44+5 dot11informationelement@49+6 dot11informationelement@55+3", ""},
+		{"802.11 beacon captured without radiotap", testpackets.Beacon()[8:], layers.LinkType(105),
+			"wlan@0+24 dot11mgmtbeacon@24+22 dot11informationelement@36+5 malformed@41+9", ""},
 	}
 	for _, c := range cases {
 		root := Build(c.data, frameOf(c.data), decode(c.data, c.link))
@@ -159,6 +163,9 @@ func TestBuildLayersGopacketCannotDecode(t *testing.T) {
 			t.Errorf("%s: malformed node says %q, want it to mention %q", c.name, last.Show, c.error)
 		}
 		for _, n := range root.Children {
+			if n.Abbr != "" && (n.Offset < 0 || n.Offset+n.Length > len(c.data)) {
+				t.Errorf("%s: node %s covers %d+%d of a %d-byte frame", c.name, n.Abbr, n.Offset, n.Length, len(c.data))
+			}
 			if n.Length == 0 && len(n.Children) > 0 {
 				t.Errorf("%s: node %s covers no bytes yet lists %d fields, which would all be zero", c.name, n.Abbr, len(n.Children))
 			}
@@ -171,20 +178,14 @@ func TestBuildTruncatedFrame(t *testing.T) {
 	frame := model.Frame{Seq: 7, Timestamp: captured, CapLen: 40, WireLen: 60}
 	root := Build(data[:40], frame, decode(data[:40], layers.LinkTypeEthernet))
 
-	if n := field(root, "frame.len"); n == nil || n.Value != "60 bytes" {
-		t.Errorf("frame.len = %+v, want 60 bytes", n)
+	if n := field(root, "frame.len"); n == nil || n.Value != "60" {
+		t.Errorf("frame.len = %+v, want 60", n)
 	}
-	if n := field(root, "frame.cap_len"); n == nil || n.Value != "40 bytes" {
-		t.Errorf("frame.cap_len = %+v, want 40 bytes", n)
+	if n := field(root, "frame.cap_len"); n == nil || n.Value != "40" {
+		t.Errorf("frame.cap_len = %+v, want 40", n)
 	}
-	var notice *model.Node
-	for _, n := range root.Children {
-		if n.Name == "Packet is truncated" {
-			notice = n
-		}
-	}
-	if notice == nil || notice.Show != "Packet is truncated" || notice.Field != "" {
-		t.Errorf("truncation notice = %+v, want the node Packet is truncated without a field identifier", notice)
+	if n := field(root, "frame.truncated"); n == nil || n.Name != "Packet is truncated" || n.Show != "Packet is truncated" {
+		t.Errorf("truncation notice = %+v, want the node Packet is truncated", n)
 	}
 	if got, want := strings.Join(outline(root), " "), "eth@0+14 ipv4@14+20 tcp@34+0 malformed@34+6"; got != want {
 		t.Errorf("layer nodes = %s, want %s", got, want)

@@ -121,6 +121,15 @@ func ARPReply() *layers.ARP {
 		DstHwAddress: parseMAC(SrcMAC), DstProtAddress: []byte{10, 0, 0, 1}}
 }
 
+// Beacon returns an 802.11 beacon frame with three information elements, behind an 8-byte radiotap header.
+func Beacon() []byte {
+	radiotap := []byte{0, 0, 8, 0, 0, 0, 0, 0}
+	header := []byte{0x80, 0x00, 0, 0, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xb8, 0x27, 0xeb, 0x11, 0x22, 0x33, 0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xff, 0, 0}
+	fixed := make([]byte, 12)
+	ies := []byte{0, 3, 'a', 'b', 'c', 1, 4, 0x82, 0x84, 0x8b, 0x96, 3, 1, 6}
+	return append(append(append(append([]byte{}, radiotap...), header...), fixed...), ies...)
+}
+
 // TLSClientHello returns one TLS handshake record carrying a minimal Client Hello without extensions.
 func TLSClientHello() []byte {
 	hello := []byte{0x03, 0x03}

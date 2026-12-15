@@ -42,8 +42,9 @@ func FuzzPacket(f *testing.F) {
 		ethernet(testpackets.IPv4(layers.IPProtocolTCP), testpackets.TCP(40000, 443), gopacket.Payload(testpackets.TLSClientHello())),
 		testpackets.Build(testpackets.Ethernet(layers.EthernetTypeARP), testpackets.ARPRequest()),
 		testpackets.Build(testpackets.Ethernet(layers.EthernetTypeIPv6), testpackets.IPv6(layers.IPProtocolICMPv6), &layers.ICMPv6{TypeCode: 128 << 8}, gopacket.Payload([]byte{0, 1, 0, 2})),
+		testpackets.Beacon(),
 	}
-	for _, linkType := range []uint32{0, 1, 101, 113, 276, 999} {
+	for _, linkType := range []uint32{0, 1, 101, 105, 113, 127, 276, 999} {
 		for _, seed := range seeds {
 			f.Add(seed, linkType)
 		}
@@ -55,6 +56,7 @@ func FuzzPacket(f *testing.F) {
 		if res.Tree == nil {
 			t.Fatal("no tree")
 		}
+		checkRanges(t, res.Tree, len(data))
 		if _, err := json.Marshal(res.Tree); err != nil {
 			t.Fatalf("the tree does not serialize: %v", err)
 		}
@@ -62,6 +64,17 @@ func FuzzPacket(f *testing.F) {
 			t.Fatalf("the columns do not serialize: %v", err)
 		}
 	})
+}
+
+// checkRanges fails when a node claims bytes outside the captured frame, which would break the hex view.
+func checkRanges(t *testing.T, n *model.Node, size int) {
+	t.Helper()
+	if n.Offset < 0 || n.Offset+n.Length > size {
+		t.Fatalf("node %s covers %d+%d of a %d-byte frame", n.Abbr, n.Offset, n.Length, size)
+	}
+	for _, c := range n.Children {
+		checkRanges(t, c, size)
+	}
 }
 
 func BenchmarkPacket(b *testing.B) {

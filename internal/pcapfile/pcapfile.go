@@ -75,13 +75,14 @@ type Packet struct {
 
 // Reader reads the packets of a capture file in order.
 type Reader struct {
-	file    *os.File
-	counter *countingReader
-	format  Format
-	size    int64
-	pcap    *pcapgo.Reader
-	pcapng  *pcapgo.NgReader
-	seq     int64
+	file     *os.File
+	counter  *countingReader
+	format   Format
+	size     int64
+	linkType layers.LinkType
+	pcap     *pcapgo.Reader
+	pcapng   *pcapgo.NgReader
+	seq      int64
 }
 
 // Open opens a capture file, identifies its format and positions it at the first packet.
@@ -122,7 +123,14 @@ func open(f *os.File) (*Reader, error) {
 	case PCAP:
 		r.pcap, err = pcapgo.NewReader(r.counter)
 	case PCAPNG:
-		r.pcapng, err = pcapgo.NewNgReader(r.counter, pcapgo.NgReaderOptions{WantMixedLinkType: true})
+		// gopacket learns the interfaces only as it reads, so the first one is read here, before the file is rewound.
+		r.linkType, err = firstInterface(f)
+		if err == nil {
+			_, err = f.Seek(0, io.SeekStart)
+		}
+		if err == nil {
+			r.pcapng, err = pcapgo.NewNgReader(r.counter, pcapgo.NgReaderOptions{WantMixedLinkType: true})
+		}
 	}
 	if err != nil {
 		return nil, fmt.Errorf("read %s header: %w", format, err)
@@ -139,6 +147,9 @@ func (r *Reader) Format() Format {
 func (r *Reader) LinkType() layers.LinkType {
 	if r.pcap != nil {
 		return r.pcap.LinkType()
+	}
+	if r.linkType != 0 {
+		return r.linkType
 	}
 	// With mixed link types allowed, the pcapng reader leaves its own link type unset; ask the interface instead.
 	iface, err := r.pcapng.Interface(0)
@@ -158,7 +169,33 @@ func (r *Reader) BytesRead() int64 {
 	return r.counter.n
 }
 
-// Read returns the next packet. It returns io.EOF after the last one, and another error when the file is damaged.
+// firstInterface reads the link type of the first interface a pcapng file describes, which gopacket knows only after reading; no interface yields 0.
+func firstInterface(f *os.File) (layers.LinkType, error) {
+	head := make([]byte, 12)
+	if _, err := io.ReadFull(f, head); err != nil {
+		return 0, fmt.Errorf("section header: %w", err)
+	}
+	var order binary.ByteOrder = binary.BigEndian
+	if binary.BigEndian.Uint32(head[8:12]) != 0x1a2b3c4d {
+		order = binary.LittleEndian
+	}
+	block := make([]byte, 12)
+	if _, err := f.Seek(int64(order.Uint32(head[4:8])), io.SeekStart); err != nil {
+		return 0, fmt.Errorf("section header: %w", err)
+	}
+	if _, err := io.ReadFull(f, block); err != nil {
+		if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+			return 0, nil
+		}
+		return 0, fmt.Errorf("interface description: %w", err)
+	}
+	if order.Uint32(block[:4]) != 1 {
+		return 0, nil
+	}
+	return layers.LinkType(order.Uint16(block[8:10])), nil
+}
+
+// Read returns the next packet. It returns io.EOF after the last one, another error when the file is damaged, and io.EOF again after such an error: the reader is exhausted.
 func (r *Reader) Read() (*Packet, error) {
 	p := new(Packet)
 	var ci gopacket.CaptureInfo

@@ -41,10 +41,17 @@ func Build(data []byte, frame model.Frame, ls []gopacket.Layer) *model.Node {
 	for _, l := range ls {
 		root.Children = append(root.Children, layerNode(l, data, offset))
 		if _, failed := l.(*gopacket.DecodeFailure); failed {
-			offset = len(data)
-			continue
+			// Nothing follows a decode failure.
+			return root
 		}
-		offset += len(l.LayerContents())
+		contents, payload := len(l.LayerContents()), len(l.LayerPayload())
+		next := offset + contents
+		// A payload too long to lie behind the layer's header inside the frame lies within the header itself (802.11
+		// information elements), so the next layers start there.
+		if inside := offset + contents - payload; contents+payload > len(data)-offset && inside > offset {
+			next = inside
+		}
+		offset = min(next, len(data))
 	}
 	if offset < len(data) {
 		root.Children = append(root.Children, dataNode(data[offset:], offset))
@@ -70,11 +77,11 @@ func frameNode(frame model.Frame) *model.Node {
 	root := &model.Node{Name: "Frame", Abbr: "frame", Children: []*model.Node{
 		leaf("Frame Number", "frame.number", strconv.FormatInt(frame.Seq, 10)),
 		leaf("Arrival Time", "frame.time", frame.Timestamp.UTC().Format(nanoLayout)),
-		leaf("Frame Length", "frame.len", fmt.Sprintf("%d bytes", frame.WireLen)),
-		leaf("Capture Length", "frame.cap_len", fmt.Sprintf("%d bytes", frame.CapLen)),
+		leaf("Frame Length", "frame.len", strconv.Itoa(frame.WireLen)),
+		leaf("Capture Length", "frame.cap_len", strconv.Itoa(frame.CapLen)),
 	}}
 	if frame.WireLen > frame.CapLen {
-		root.Children = append(root.Children, &model.Node{Name: "Packet is truncated", Show: "Packet is truncated"})
+		root.Children = append(root.Children, &model.Node{Name: "Packet is truncated", Field: "frame.truncated", Show: "Packet is truncated"})
 	}
 	return root
 }
@@ -88,7 +95,8 @@ func layerNode(l gopacket.Layer, data []byte, offset int) *model.Node {
 		return &model.Node{Name: "Malformed Packet", Abbr: "malformed", Show: "Malformed Packet: " + v.Error().Error(),
 			Offset: offset, Length: max(len(data)-offset, 0)}
 	}
-	node := &model.Node{Name: DisplayName(l.LayerType()), Abbr: Abbr(l.LayerType()), Offset: offset, Length: len(l.LayerContents())}
+	node := &model.Node{Name: DisplayName(l.LayerType()), Abbr: Abbr(l.LayerType()), Offset: min(offset, len(data))}
+	node.Length = min(len(l.LayerContents()), len(data)-node.Offset)
 	if node.Length > 0 {
 		// A layer gopacket listed but failed to decode has no header bytes, so its fields are all zero.
 		node.Children = structFields(reflect.ValueOf(l), node.Abbr)

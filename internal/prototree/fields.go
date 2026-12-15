@@ -176,7 +176,7 @@ func value(v reflect.Value) string {
 	case reflect.Float32, reflect.Float64:
 		return strconv.FormatFloat(v.Float(), 'f', -1, 64)
 	}
-	return fmt.Sprint(v.Interface())
+	return printable(fmt.Sprint(v.Interface()))
 }
 
 // printable replaces control characters with dots and caps the length, so packet bytes cannot garble the tree.

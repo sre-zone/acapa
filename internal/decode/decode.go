@@ -25,6 +25,7 @@ package decode
 import (
 	"fmt"
 	"net"
+	"strings"
 
 	"github.com/gopacket/gopacket"
 	"github.com/gopacket/gopacket/layers"
@@ -212,9 +213,12 @@ func firstOf(values ...string) string {
 // layerAbbrs lists the packet's protocols in order, without layers that only hold undecoded bytes and without the second layer of an ICMPv6 message.
 func layerAbbrs(ls []gopacket.Layer) []string {
 	abbrs := []string{}
-	for _, l := range ls {
+	for i, l := range ls {
 		abbr := prototree.Abbr(l.LayerType())
-		if prototree.IsData(l.LayerType()) || (len(abbrs) > 0 && abbrs[len(abbrs)-1] == abbr) {
+		if prototree.IsData(l.LayerType()) {
+			continue
+		}
+		if i > 0 && ls[i-1].LayerType() == layers.LayerTypeICMPv6 && strings.HasPrefix(l.LayerType().String(), "ICMPv6") {
 			continue
 		}
 		abbrs = append(abbrs, abbr)

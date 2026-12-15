@@ -173,6 +173,64 @@ func TestOpenReportsDamagedFiles(t *testing.T) {
 		if err == nil || errors.Is(err, io.EOF) {
 			t.Errorf("%s: reading the cut-off third packet = %v, want an error other than io.EOF", name, err)
 		}
+		if _, err := r.Read(); !errors.Is(err, io.EOF) {
+			t.Errorf("%s: Read after the error = %v, want io.EOF: the reader is exhausted", name, err)
+		}
+	}
+}
+
+func TestOpenKnowsThePcapngLinkTypeBeforeReading(t *testing.T) {
+	packets := samples()
+	infos := make([]gopacket.CaptureInfo, len(packets))
+	for i, data := range packets {
+		infos[i] = captureInfo(i, data)
+	}
+	for name, path := range map[string]string{
+		"with packets":    writePcapng(t, infos, packets),
+		"without packets": writePcapng(t, nil, nil),
+	} {
+		r, err := Open(path)
+		if err != nil {
+			t.Fatalf("%s: Open: %v", name, err)
+		}
+		t.Cleanup(func() { r.Close() })
+		if r.LinkType() != layers.LinkTypeEthernet {
+			t.Errorf("%s: LinkType() before the first Read = %d, want Ethernet", name, r.LinkType())
+		}
+	}
+}
+
+func TestOpenReadsBigEndianPcapng(t *testing.T) {
+	// pcapgo's writer only produces little-endian files, so this one is written by hand.
+	var b bytes.Buffer
+	for _, v := range []uint32{0x0a0d0d0a, 28, 0x1a2b3c4d} { // section header block: type, total length, byte-order magic
+		binary.Write(&b, binary.BigEndian, v)
+	}
+	binary.Write(&b, binary.BigEndian, []uint16{1, 0}) // version 1.0
+	binary.Write(&b, binary.BigEndian, ^uint64(0))     // section length: not specified
+	binary.Write(&b, binary.BigEndian, uint32(28))     // total length, again
+	for _, v := range []uint32{1, 20} {                // interface description block: type, total length
+		binary.Write(&b, binary.BigEndian, v)
+	}
+	binary.Write(&b, binary.BigEndian, uint16(layers.LinkTypeEthernet))
+	binary.Write(&b, binary.BigEndian, uint16(0))     // reserved
+	binary.Write(&b, binary.BigEndian, uint32(65535)) // snaplen
+	binary.Write(&b, binary.BigEndian, uint32(20))    // total length, again
+	path := filepath.Join(t.TempDir(), "big-endian.pcapng")
+	if err := os.WriteFile(path, b.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	r, err := Open(path)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer r.Close()
+	if r.Format() != PCAPNG || r.LinkType() != layers.LinkTypeEthernet {
+		t.Errorf("format = %q, link type = %d; want pcapng and Ethernet", r.Format(), r.LinkType())
+	}
+	if _, err := r.Read(); !errors.Is(err, io.EOF) {
+		t.Errorf("Read = %v, want io.EOF", err)
 	}
 }
 
