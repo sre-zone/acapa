@@ -1,0 +1,14 @@
+{
+  "Plain header": {"name":"User Datagram Protocol","abbr":"udp","offset":34,"length":8,"children":[
+    {"name":"Source Port","show":"Source Port: 5353","field":"udp.srcport","value":"5353","offset":34,"length":2},
+    {"name":"Destination Port","show":"Destination Port: 5353","field":"udp.dstport","value":"5353","offset":36,"length":2},
+    {"name":"Length","show":"Length: 42","field":"udp.length","value":"42","offset":38,"length":2},
+    {"name":"Checksum","show":"Checksum: 0x1088","field":"udp.checksum","value":"0x1088","offset":40,"length":2}
+  ]},
+  "Bogus length": {"name":"User Datagram Protocol","abbr":"udp","offset":34,"length":8,"children":[
+    {"name":"Source Port","show":"Source Port: 5353","field":"udp.srcport","value":"5353","offset":34,"length":2},
+    {"name":"Destination Port","show":"Destination Port: 5353","field":"udp.dstport","value":"5353","offset":36,"length":2},
+    {"name":"Length","show":"Length: 0 (bogus, must be >= 8)","field":"udp.length","value":"0","offset":38,"length":2},
+    {"name":"Checksum","show":"Checksum: 0x1088","field":"udp.checksum","value":"0x1088","offset":40,"length":2}
+  ]}
+}
