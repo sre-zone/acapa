@@ -4,7 +4,7 @@
 |---|---|
 | 日期 | 2026-12-14 |
 | 模块 | `github.com/sre-zone/acapa` |
-| 状态 | 已评审；2026-12-15 按解析引擎（一）的实现同步修订 |
+| 状态 | 已评审；2026-12-15 按解析引擎（一）的实现和解析引擎（二）确认的取舍同步修订 |
 | 参考体验 | [PacketLens](https://zread.ai/ddosi/PacketLens)（纯前端 pcap 分析工作台） |
 
 ## 1. 背景与目标
@@ -309,8 +309,8 @@ CREATE TABLE packet_details (
 | `name` | 显示名。协议节点写协议全名，字段节点写字段名 |
 | `abbr` | 协议缩写，只有协议节点有 |
 | `show` | 展示文本。协议节点写方括号里的摘要；字段节点写 `字段名: 值` |
-| `field` | 字段标识符，形如 `tcp.srcport`，只有字段节点有 |
-| `value` | 字段的原始值，以字符串表示 |
+| `field` | 字段标识符，形如 `tcp.srcport`，只有字段节点有；分组节点没有 |
+| `value` | 字段的原始值，以字符串表示：取 Wireshark 该字段的值，数值用十进制，Wireshark 用十六进制显示的写成 `0x` 形式（如 `0x0800`），布尔写 `1` 或 `0`，字节串用冒号分隔的十六进制，地址写成通常的点分或冒号形式 |
 | `offset` / `length` | 该节点对应的字节范围 `[offset, offset+length)`，相对整个数据包。`length` 为 0 表示不对应具体字节 |
 | `children` | 子节点，没有时省略 |
 
@@ -319,7 +319,8 @@ CREATE TABLE packet_details (
 - **根节点**是 `frame`（显示名 `Frame`），不对应字节。它的直接子节点先放 4 个元数据字段（`frame.number` 包序号、`frame.time` 采集时间、`frame.cap_len`、`frame.len`），然后是各层协议节点。包被截断时追加一个不对应字段的子节点 `Packet is truncated`。
 - **协议节点**的字节范围覆盖该协议头的全部字节；它的 `children` 是字段节点。
 - **分组节点**是中间节点，用来组织可重复或可变长的内容（TCP 选项、DNS 记录、TLS 扩展、HTTP 头），有自己的字节范围和子节点。
-- **字节范围不越界**：任何节点的 `[offset, offset+length)` 都落在捕获到的字节之内。
+- **协议节点的摘要**：Ethernet、IPv4、IPv6 写 `Src: {源}, Dst: {目的}`；VLAN 写 `PRI: {优先级}, DEI: {0 或 1}, ID: {VLAN ID}`；ARP、TCP、UDP、ICMP、ICMPv6 和两种分片写 6.5 的 Info 文本；其余层暂不写，留给各自的专用解码器。gopacket 没能读出头的层不写。
+- **字节范围不越界**：任何节点的 `[offset, offset+length)` 都落在捕获到的字节之内，`length` 不为负，子节点的范围落在父节点之内。
 - 专用树解码器生成的字段，其字节范围必须是真实偏移，以便和十六进制视图联动。
 
 ### 7.2 专用树解码器
@@ -340,7 +341,21 @@ CREATE TABLE packet_details (
 | HTTP | 请求行或状态行、头部；正文作为 `File Data` 节点，只标注范围不解析 |
 | TLS | 记录头；握手消息：Client Hello（含扩展：server_name、ALPN、supported_versions、supported_groups、key_share、extensions）、Server Hello、Certificate；Alert；Change Cipher Spec；Application Data |
 
-解码器遇到数据不足或内容不合法时，已经解析出的部分照常输出，并在该节点下追加一个 `[Malformed]` 子节点说明原因，不返回错误。
+解码器遇到数据不足或内容不合法时，已经解析出的部分照常输出，并在该节点下追加一个 `[Malformed]` 子节点说明原因，不返回错误。抓包设了 snaplen、帧在一个协议头中间就断了的时候同样处理：能读到的字段照常输出。
+
+字段和显示的规则（以 Wireshark 现行版本为准）：
+
+- 只输出 Wireshark 默认可见的字段。生成的字段不输出：校验和状态、相对序号、按窗口扩大因子算出的窗口、TCP 段长度、下一个序号、流编号、重传分析。
+- 不校验校验和。IPv4 头、UDP、TCP、ICMP 的校验和只显示抓到的值。
+- 名称表的字段：已知的值写 `名称 (数值)`，未知的写 `Unknown (数值)`。名称表只收录常见条目。
+- TCP 的序号和确认号是绝对值：`tcp.seq`、`tcp.ack`，另有取值相同的 `tcp.seq_raw`、`tcp.ack_raw`。
+- 分片偏移的 `value` 是头里的 8 字节块数，`show` 是字节数。头长度（`ip.hdr_len`、`tcp.hdr_len`）的 `value` 是字节数。
+- 位域的子字段只给名称和数值，不带 Wireshark 的掩码后缀。
+- IPv4 的标志位只列出置位的；其他布尔字段都列出，文字按 Wireshark 各字段的写法（`Set` / `Not set`、`Yes` / `No`）。
+- 802.1ad 的两层标签是两个 `802.1Q Virtual LAN` 节点。IPv4 的协议节点缩写是 `ipv4`，它的字段标识符按 Wireshark 用 `ip.` 前缀。
+- ICMP 的节点覆盖头、消息体和数据。Echo 等消息的数据是字段 `icmp.data` / `icmpv6.data`，不单独生成 `Data` 节点。错误消息里内嵌的原 IP 头是一个分组节点（`Embedded IPv4 packet` / `Embedded IPv6 packet`），只解出 IP 头。
+- ICMPv6 的 `Code` 字段带代码名（如 `Code: 4 (Port unreachable)`），与 ICMP 一致。
+- 有些内容只按字节给出，不解析：TCP 里已登记但没有专用解析的选项（Echo、MD5、MPTCP 等）；IPv4 选项里除 Router Alert 外的选项；ICMP 的扩展结构和 Mobile-IP 扩展；ICMPv6 里 MLD、RPL 等类型的载荷和没有解析的邻居发现选项；SRH 的 TLV；Redirected Header 选项里的内嵌包（只解 IPv6 头）。
 
 ### 7.3 通用回退树
 
@@ -367,6 +382,8 @@ CREATE TABLE packet_details (
 ### 7.4 解码失败
 
 gopacket 记录了 `DecodeFailure` 的位置，协议树里放一个 `Malformed Packet` 节点，`show` 写失败原因，字节范围是从该位置到包尾。
+
+gopacket 自己拒绝的输入到不了专用解码器，只按这条处理，例如放不下选项的 Hop-by-Hop 头、头长度或总长度不合法的 IPv4 头。ICMPv6 消息体里的选项长度不对时，gopacket 丢弃消息体层，树里是 4 字节的 ICMPv6 头加一个 `[Malformed]` 子节点，后面跟 `Malformed Packet` 节点。
 
 ## 8. 解析入库管线
 
@@ -730,7 +747,7 @@ web/
 | pcap/pcapng 读取 | 测试里用 `pcapgo` 的 writer 生成文件，覆盖两种格式和多种链路类型 |
 | 摘要列与协议列 | 构造包覆盖 Ethernet/ARP/IPv4/IPv6/TCP/UDP/ICMP/DNS/HTTP/TLS 及截断、畸形包 |
 | Info 列 | 表驱动测试，逐协议覆盖 6.5 的格式 |
-| 专用树解码器 | 每个协议一个表驱动测试，加 golden JSON 比对；每个解码器有 fuzz 目标，CI 之外在本地跑 |
+| 专用树解码器 | 每个协议一个 golden 测试（每个节点一行 JSON，比对整棵子树）；一个覆盖整张解码器表的 fuzz 目标 `FuzzDecoders`，断言没有节点越出头、`length` 不为负、子节点不超出父节点；CI 之外在本地跑 |
 | 通用回退树 | 用若干非专用协议的层验证字段生成和截断规则 |
 | 仓储 | 用临时文件 SQLite 实测，不 mock；覆盖筛选组合、分页、统计、级联删除 |
 | API | `httptest` 覆盖每个接口的正常和错误路径，校验 JSON 结构和状态码 |
