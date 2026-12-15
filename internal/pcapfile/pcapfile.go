@@ -83,6 +83,7 @@ type Reader struct {
 	pcap     *pcapgo.Reader
 	pcapng   *pcapgo.NgReader
 	seq      int64
+	failed   error
 }
 
 // Open opens a capture file, identifies its format and positions it at the first packet.
@@ -195,8 +196,11 @@ func firstInterface(f *os.File) (layers.LinkType, error) {
 	return layers.LinkType(order.Uint16(block[8:10])), nil
 }
 
-// Read returns the next packet. It returns io.EOF after the last one, another error when the file is damaged, and io.EOF again after such an error: the reader is exhausted.
+// Read returns the next packet. It returns io.EOF after the last one, and another error when the file is damaged; after that the reader is exhausted and returns io.EOF.
 func (r *Reader) Read() (*Packet, error) {
+	if r.failed != nil {
+		return nil, io.EOF
+	}
 	p := new(Packet)
 	var ci gopacket.CaptureInfo
 	var err error
@@ -217,7 +221,8 @@ func (r *Reader) Read() (*Packet, error) {
 		return nil, io.EOF
 	}
 	if err != nil {
-		return nil, fmt.Errorf("read packet %d: %w", r.seq+1, err)
+		r.failed = fmt.Errorf("read packet %d: %w", r.seq+1, err)
+		return nil, r.failed
 	}
 	r.seq++
 	p.Seq = r.seq

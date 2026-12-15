@@ -234,6 +234,59 @@ func TestOpenReadsBigEndianPcapng(t *testing.T) {
 	}
 }
 
+func TestOpenStopsAfterADamagedPacket(t *testing.T) {
+	packets := samples()
+	infos := make([]gopacket.CaptureInfo, len(packets))
+	for i, data := range packets {
+		infos[i] = captureInfo(i, data)
+	}
+	dir := t.TempDir()
+
+	// A pcap record that claims more bytes than the snaplen allows is rejected before its data is consumed.
+	pcapBytes, err := os.ReadFile(writePcap(t, pcapgo.NewWriter, packets))
+	if err != nil {
+		t.Fatal(err)
+	}
+	binary.LittleEndian.PutUint32(pcapBytes[24+8:24+12], 300000)
+	pcapPath := filepath.Join(dir, "damaged.pcap")
+	if err := os.WriteFile(pcapPath, pcapBytes, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// A pcapng packet block that claims more bytes than it holds is skipped for the next block.
+	pcapngBytes, err := os.ReadFile(writePcapng(t, infos, packets))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for offset := 0; offset+8 <= len(pcapngBytes); {
+		if binary.LittleEndian.Uint32(pcapngBytes[offset:]) == 6 { // enhanced packet block: its captured length is the seventh field
+			binary.LittleEndian.PutUint32(pcapngBytes[offset+20:offset+24], 100)
+			break
+		}
+		offset += int(binary.LittleEndian.Uint32(pcapngBytes[offset+4:]))
+	}
+	pcapngPath := filepath.Join(dir, "damaged.pcapng")
+	if err := os.WriteFile(pcapngPath, pcapngBytes, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	for name, path := range map[string]string{"pcap": pcapPath, "pcapng": pcapngPath} {
+		r, err := Open(path)
+		if err != nil {
+			t.Fatalf("%s: Open of the damaged file: %v", name, err)
+		}
+		t.Cleanup(func() { r.Close() })
+		if _, err := r.Read(); err == nil || errors.Is(err, io.EOF) {
+			t.Errorf("%s: reading the damaged first packet = %v, want an error other than io.EOF", name, err)
+		}
+		for i := 2; i <= 3; i++ {
+			if p, err := r.Read(); !errors.Is(err, io.EOF) || p != nil {
+				t.Errorf("%s: Read %d after the error = packet %v, %v; want io.EOF: the reader is exhausted", name, i, p, err)
+			}
+		}
+	}
+}
+
 func TestOpenReportsBadPcapHeader(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "version0.pcap")
 	if err := os.WriteFile(path, append([]byte{0xa1, 0xb2, 0xc3, 0xd4}, make([]byte, 20)...), 0o644); err != nil {
