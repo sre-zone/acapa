@@ -259,7 +259,7 @@ func TestOpenStopsAfterADamagedPacket(t *testing.T) {
 		t.Fatal(err)
 	}
 	for offset := 0; offset+8 <= len(pcapngBytes); {
-		if binary.LittleEndian.Uint32(pcapngBytes[offset:]) == 6 { // enhanced packet block: its captured length is the seventh field
+		if binary.LittleEndian.Uint32(pcapngBytes[offset:]) == 6 { // enhanced packet block: its captured length is the sixth 32-bit word
 			binary.LittleEndian.PutUint32(pcapngBytes[offset+20:offset+24], 100)
 			break
 		}
