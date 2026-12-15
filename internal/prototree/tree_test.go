@@ -45,11 +45,11 @@ func decode(data []byte, linkType layers.LinkType) []gopacket.Layer {
 	return gopacket.NewPacket(data, linkType, gopacket.DecodeOptions{NoCopy: true, DecodeStreamsAsDatagrams: true}).Layers()
 }
 
-// outline lists the layer nodes of a tree, skipping the frame's own fields, as abbr@offset+length.
+// outline lists the layer nodes of a tree, skipping the frame's own fields and notices, as abbr@offset+length.
 func outline(root *model.Node) []string {
 	var out []string
 	for _, n := range root.Children {
-		if !strings.HasPrefix(n.Field, "frame.") {
+		if n.Abbr != "" {
 			out = append(out, fmt.Sprintf("%s@%d+%d", n.Abbr, n.Offset, n.Length))
 		}
 	}
@@ -177,8 +177,14 @@ func TestBuildTruncatedFrame(t *testing.T) {
 	if n := field(root, "frame.cap_len"); n == nil || n.Value != "40 bytes" {
 		t.Errorf("frame.cap_len = %+v, want 40 bytes", n)
 	}
-	if n := field(root, "frame.truncated"); n == nil || n.Name != "Packet is truncated" || n.Show != "Packet is truncated" {
-		t.Errorf("truncation notice = %+v, want the node Packet is truncated", n)
+	var notice *model.Node
+	for _, n := range root.Children {
+		if n.Name == "Packet is truncated" {
+			notice = n
+		}
+	}
+	if notice == nil || notice.Show != "Packet is truncated" || notice.Field != "" {
+		t.Errorf("truncation notice = %+v, want the node Packet is truncated without a field identifier", notice)
 	}
 	if got, want := strings.Join(outline(root), " "), "eth@0+14 ipv4@14+20 tcp@34+0 malformed@34+6"; got != want {
 		t.Errorf("layer nodes = %s, want %s", got, want)
