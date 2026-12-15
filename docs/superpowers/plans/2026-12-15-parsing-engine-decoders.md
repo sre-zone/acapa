@@ -5268,3 +5268,57 @@ Expected: 都无输出。
 git add internal/prototree/fuzz_test.go
 git commit -m "test: fuzz the protocol decoders"
 ```
+
+---
+
+## 执行后修订（2026-12-15）
+
+计划于 2026-12-15 按 Subagent-driven 执行完毕：10 个任务各过一次独立评审，整分支终审和随后的一轮修复，最终 148 个测试，外加 `FuzzDecoders` 的种子运行。下面是执行结果与计划文字不一致的地方，以这里为准；各任务里的代码保持计划写作时的原样。
+
+### 代码与计划不同的地方
+
+1. **`[Malformed]` 节点的 `length` 不为负**（任务 1 的评审）。读不到的位置超出头尾时，`builder.finish` 原来会算出负的 `length`；现在大小钳位到不小于 0，节点落在头尾、长度为 0。新增 `TestMalformedNodeWhenTheFailureLiesBeyondTheHeader`。
+2. **Home Address 选项检查自己的长度**（任务 5 的评审）。`ipv6OptionValue` 的 0xC9 分支原来只看头里有没有 16 个字节，一个刻意构造的短选项会让字段越过后面的选项；现在要求 `length >= 16`，不够时像同类选项一样显示 `Data`。golden 新增用例 “destination options with a Home Address option that is too short”。
+3. **未解码的邻居发现选项的 `Data` 不再越过选项**（任务 8 的评审）。`icmpv6Data` 多一个 `size` 参数（四个调用点），未解码的选项只覆盖自己的字节。golden 新增用例 “Router solicitation with an option that has no decoder of its own, then a source link-layer address option”。
+4. **`withinFrame` 更严**（任务 10）。除了节点不越出头，还断言 `length` 不为负、子节点的范围落在父节点之内。任务 5、8 的两处缺陷都属于后一类。
+5. **终审后的修复**（一轮，提交 `10bb4ae`）：
+   - ICMP 的 Address Mask 只在 4 个字节都在时输出；被截断时原来显示 `<nil>`。
+   - IPv4 头被截断在选项里时输出能读到的字段（原来一个字段都不出）：`ipv4Options(b, n, end, claimed)`，`end` 是捕获到的末尾，`claimed` 是头声明的末尾；之后记录读不到的部分。
+   - TCP 头声明的选项比捕获到的多、截断又正好落在两个选项之间时，给出 `[Malformed: the header claims N more option byte(s) than the capture holds]`。
+   - TCP Fast Open 的 cookie 按字节显示（`01:02:03:04`），不再是字节数。
+   - Segment Routing 的 Last Entry 指向头之外时给出 `[Malformed: a segment list of N byte(s) does not fit into the M bytes left]`。
+   - IPv6 选项的分组节点不再带 `field`（spec 7.1：只有字段节点有）。
+   - ICMPv6 生命周期字段的 `value` 是数字（`1800`，全 1 时是 `4294967295`），`show` 仍是 `1800 (30 minutes)`、`Infinity`。
+   - 新增 golden 用例：`icmp.json` 3 个、`ipv4.json` 1 个、`tcp.json` 2 个、`ipv6routing.json` 1 个、`icmpv6.json` 2 个（含 Redirected Header 选项的两个分支）。
+
+### 计划文字不准确的地方
+
+- 测试数：各任务“确认通过”里的数字都少 1（任务 1 的评审新增了一个测试），最终是 148 个。
+- 全局约束“测试里的 TCP/UDP 端口用 40000、40001 这类中性端口”，本意是不用会让 gopacket 去解应用层的端口（53、67、68、123、443、546、547 这类）。计划自带的测试里还用了 1、2（不触发任何解码器）和 50123、443（不带载荷），符合本意，没有改。
+- 任务 4 的说明“长度超过 8 时显示前 8 字节”：gopacket v1.8.1 会拒绝地址长度超过 8 的 SLL 头（`Linux SLL invalid address length N`），这个分支只有模糊测试能走到。
+
+### 与 spec 相关、需要知道的
+
+- spec 已按本计划的“取舍与出入”同步：7.1（`value`、分组节点、协议节点摘要）、7.2（字段和显示的规则）、7.4（gopacket 自己拒绝的输入）、13（模糊测试的写法）。
+- 名称表只收录常见条目。真实抓包里的 GOOSE（0x88B8）、PROFINET（0x8892）等 EtherType 显示为 `Type: Unknown (0x88b8)`。
+
+### 留给应用层协议
+
+- DNS、HTTP、TLS 的解码器在自己的 `init()` 里登记到 `internal/prototree` 的 `decoders` 表；协议节点的摘要加在 `internal/decode/summary.go` 的 `layerSummary` 里（`Build` 的 `describe` 回调），Info 文本继续用 `info.go` 里的函数。`FuzzDecoders` 的种子来自样例包的每一层，新解码器登记后自动纳入。
+- 抓包被截断在 ICMPv6 消息体里时，gopacket 丢弃消息体层，树里只有 4 字节的头加 `[Malformed]`。要保留能读到的固定字段，得把头层的 `LayerPayload()` 交给解码器（ICMPv4 已经是这样）。
+- 内嵌在 ICMP 错误消息里的原 IP 包只解到 IP 头；要解出内嵌的传输层头时改 `icmpEmbeddedIP`、`icmpv6EmbeddedPacket`。
+- 性能参考值（单线程）：TCP 约 10 微秒/包，TLS 约 23 微秒/包，ARP 约 5 微秒/包；专用解码器之前分别是 14、27、9。
+
+### 留给入库管线
+
+- 节点的 `value`、`show` 都是字符串。`field` 只有字段节点有，分组节点和 `[Malformed]` 子节点按名称识别。
+- ICMP 的节点覆盖头、消息体和数据，`length` 是三者之和。
+
+### 搁置的次要问题（评审裁定可以等）
+
+- TCP 和 IPv4 的选项循环对长度小于 2 的选项说“放不下”（`option 37 is 0 bytes long, which does not fit into the 11 bytes left`），说“太短”更准确。
+- `humanSeconds`、`humanMilliseconds` 的负数分支不可达，调用方都传无符号数。
+- `dec` 对超过 `MaxInt64` 的 `uint64` 会显示成负数；目前没有 64 位的读取。
+- `fuzz_test.go` 用 `uint8` 给解码器编号（13 个，超过 256 个会回绕）；`withinFrame` 的消息对分组节点显示 `node ""`。
+- 这些分支能通过 `Build` 走到，但没有 golden 用例：名称表的 `Unknown` 回退（ARP、SLL）、`sll.gretype`、ARP 的原始协议地址、ICMP 的 `Unknown code`、Tunnel Encapsulation Limit 选项、TCP 的未知选项种类和 EOL 之后的非零字节、SACK 的半块、空消息体的 ICMP 错误。
+- “Malformed Packet” 节点也用于 gopacket 没有解码器的 EtherType（上一份计划的行为）：这类包并没有损坏，只是不认识。
