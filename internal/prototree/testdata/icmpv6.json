@@ -98,6 +98,22 @@
     {"name":"Checksum","show":"Checksum: 0x8c9b","field":"icmpv6.checksum","value":"0x8c9b","offset":56,"length":2},
     {"name":"Reserved","show":"Reserved: 00:00:00:00","field":"icmpv6.reserved","value":"00:00:00:00","offset":58,"length":4}
   ]},
+  "Router solicitation with an option that has no decoder of its own, then a source link-layer address option": {"name":"Internet Control Message Protocol v6","abbr":"icmpv6","offset":54,"length":24,"children":[
+    {"name":"Type","show":"Type: Router Solicitation (133)","field":"icmpv6.type","value":"133","offset":54,"length":1},
+    {"name":"Code","show":"Code: 0","field":"icmpv6.code","value":"0","offset":55,"length":1},
+    {"name":"Checksum","show":"Checksum: 0x8d9b","field":"icmpv6.checksum","value":"0x8d9b","offset":56,"length":2},
+    {"name":"Reserved","show":"Reserved: 00:00:00:00","field":"icmpv6.reserved","value":"00:00:00:00","offset":58,"length":4},
+    {"name":"ICMPv6 Option","show":"ICMPv6 Option (RA Flags Extension)","offset":62,"length":8,"children":[
+      {"name":"Type","show":"Type: RA Flags Extension (26)","field":"icmpv6.opt.type","value":"26","offset":62,"length":1},
+      {"name":"Length","show":"Length: 1 (8 bytes)","field":"icmpv6.opt.length","value":"1","offset":63,"length":1},
+      {"name":"Data","show":"Data: 6 bytes","field":"icmpv6.data","value":"6","offset":64,"length":6}
+    ]},
+    {"name":"ICMPv6 Option","show":"ICMPv6 Option (Source link-layer address : b8:27:eb:11:22:33)","offset":70,"length":8,"children":[
+      {"name":"Type","show":"Type: Source link-layer address (1)","field":"icmpv6.opt.type","value":"1","offset":70,"length":1},
+      {"name":"Length","show":"Length: 1 (8 bytes)","field":"icmpv6.opt.length","value":"1","offset":71,"length":1},
+      {"name":"Link-layer address","show":"Link-layer address: b8:27:eb:11:22:33","field":"icmpv6.opt.linkaddr","value":"b8:27:eb:11:22:33","offset":72,"length":6}
+    ]}
+  ]},
   "Router advertisement with options": {"name":"Internet Control Message Protocol v6","abbr":"icmpv6","offset":54,"length":56,"children":[
     {"name":"Type","show":"Type: Router Advertisement (134)","field":"icmpv6.type","value":"134","offset":54,"length":1},
     {"name":"Code","show":"Code: 0","field":"icmpv6.code","value":"0","offset":55,"length":1},

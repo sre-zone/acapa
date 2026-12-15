@@ -171,7 +171,7 @@ func decodeICMPv6(b *builder) {
 	case 137:
 		icmpv6Redirect(b, n)
 	default:
-		icmpv6Data(b, n, 4)
+		icmpv6Data(b, n, 4, len(b.buf)-4)
 	}
 }
 
@@ -217,10 +217,10 @@ func icmpv6EmbeddedPacket(b *builder, n *model.Node, at int) {
 	ipv6Fields(inner, inner.node)
 }
 
-// icmpv6Data adds one Data field over whatever the message still holds from at.
-func icmpv6Data(b *builder, n *model.Node, at int) {
-	if rest := len(b.buf) - at; rest > 0 {
-		b.field(n, at, rest, "Data", "icmpv6.data", dec(rest), fmt.Sprintf("%d bytes", rest))
+// icmpv6Data adds one Data field over size bytes from at.
+func icmpv6Data(b *builder, n *model.Node, at, size int) {
+	if size > 0 {
+		b.field(n, at, size, "Data", "icmpv6.data", dec(size), fmt.Sprintf("%d bytes", size))
 	}
 }
 
@@ -231,7 +231,7 @@ func icmpv6Echo(b *builder, n *model.Node) {
 	id := b.u16(4)
 	b.field(n, 4, 2, "Identifier", "icmpv6.echo.identifier", hexOf(id, 4), hexOf(id, 4))
 	b.field(n, 6, 2, "Sequence", "icmpv6.echo.sequence_number", dec(b.u16(6)), dec(b.u16(6)))
-	icmpv6Data(b, n, 8)
+	icmpv6Data(b, n, 8, len(b.buf)-8)
 }
 
 func icmpv6RouterSolicitation(b *builder, n *model.Node) {
@@ -417,7 +417,7 @@ func icmpv6OptionBody(b *builder, o *model.Node, at, length int) {
 			b.fail(at, "recursive DNS server option of %d bytes does not hold whole addresses", length)
 		}
 	default:
-		icmpv6Data(b, o, at+2)
+		icmpv6Data(b, o, at+2, length-2)
 	}
 }
 
@@ -501,8 +501,7 @@ func icmpv6RedirectedHeader(b *builder, o *model.Node, at, length int) {
 		ipv6Fields(inner, inner.node)
 		return
 	}
-	data := b.buf[at+8 : at+length]
-	b.field(o, at+8, len(data), "Data", "icmpv6.data", dec(len(data)), fmt.Sprintf("%d bytes", len(data)))
+	icmpv6Data(b, o, at+8, length-8)
 }
 
 // lifetimeShow shows a lifetime the way Wireshark does: Infinity when every bit is set, else the seconds and their

@@ -52,6 +52,7 @@ func TestICMPv6(t *testing.T) {
 		{Type: 24, Data: append([]byte{32, 0x18, 0, 0, 0x07, 0x08}, net.ParseIP("2001:db8::").To16()...)},
 		{Type: 24, Data: append([]byte{64, 0x08, 0xff, 0xff, 0xff, 0xff}, make([]byte, 8)...)},
 	}
+	extension := []layers.ICMPv6Option{{Type: layers.ICMPv6OptSourceAddress, Data: mac}, {Type: 26, Data: make([]byte, 6)}}
 	checkGolden(t, "icmpv6.json", []goldenCase{
 		{"Echo request", testpackets.Build(testpackets.Ethernet(layers.EthernetTypeIPv6), testpackets.IPv6(layers.IPProtocolICMPv6),
 			&layers.ICMPv6{TypeCode: 128 << 8, Checksum: 0x8c9b}, &layers.ICMPv6Echo{Identifier: 1, SeqNumber: 1}, gopacket.Payload([]byte("hello"))), layers.LinkTypeEthernet, "icmpv6", 0},
@@ -67,6 +68,9 @@ func TestICMPv6(t *testing.T) {
 			&layers.ICMPv6{TypeCode: 4 << 8, Checksum: 0x4040}, gopacket.Payload(append([]byte{0, 0, 0, 40}, inner...))), layers.LinkTypeEthernet, "icmpv6", 0},
 		{"Router solicitation", testpackets.Build(testpackets.Ethernet(layers.EthernetTypeIPv6), testpackets.IPv6(layers.IPProtocolICMPv6),
 			&layers.ICMPv6{TypeCode: 133 << 8, Checksum: 0x8c9b}, &layers.ICMPv6RouterSolicitation{}), layers.LinkTypeEthernet, "icmpv6", 0},
+		{"Router solicitation with an option that has no decoder of its own, then a source link-layer address option", testpackets.Build(testpackets.Ethernet(layers.EthernetTypeIPv6),
+			testpackets.IPv6(layers.IPProtocolICMPv6), &layers.ICMPv6{TypeCode: 133 << 8, Checksum: 0x8d9b},
+			&layers.ICMPv6RouterSolicitation{Options: extension}), layers.LinkTypeEthernet, "icmpv6", 0},
 		{"Router advertisement with options", testpackets.Build(testpackets.Ethernet(layers.EthernetTypeIPv6), testpackets.IPv6(layers.IPProtocolICMPv6),
 			&layers.ICMPv6{TypeCode: 134 << 8, Checksum: 0x2f2f}, &layers.ICMPv6RouterAdvertisement{HopLimit: 64, Flags: 0xc8, RouterLifetime: 1800, ReachableTime: 60000, RetransTimer: 0, Options: raOptions}), layers.LinkTypeEthernet, "icmpv6", 0},
 		{"Neighbor solicitation with a source link-layer address option", testpackets.Build(testpackets.Ethernet(layers.EthernetTypeIPv6), testpackets.IPv6(layers.IPProtocolICMPv6),
