@@ -4,7 +4,7 @@
 |---|---|
 | 日期 | 2026-12-14 |
 | 模块 | `github.com/sre-zone/acapa` |
-| 状态 | 设计已在对话中确认，待书面评审 |
+| 状态 | 已评审；2026-12-15 按解析引擎（一）的实现同步修订 |
 | 参考体验 | [PacketLens](https://zread.ai/ddosi/PacketLens)（纯前端 pcap 分析工作台） |
 
 ## 1. 背景与目标
@@ -207,20 +207,20 @@ CREATE TABLE packet_details (
 | `ts_ns` | 采集时间，Unix 纳秒 |
 | `cap_len` / `wire_len` | 实际捕获的字节数 / 线上原始字节数；两者不等说明包被截断 |
 | `src_ip` / `dst_ip` | 最外层网络层的源、目的地址。IPv4 为点分十进制；IPv6 为 RFC 5952 压缩小写形式；ARP 取协议地址；没有网络层时为空字符串 |
-| `src_mac` / `dst_mac` | 最外层 Ethernet 的源、目的 MAC；没有时为空字符串 |
+| `src_mac` / `dst_mac` | 最外层 Ethernet 的源、目的 MAC；Linux SLL/SLL2 抓包只有源地址，写 `src_mac`；没有时为空字符串 |
 | `src` / `dst` | 列表展示用的端点：对应的 `*_ip` 非空时取 IP，否则取 MAC，都没有时为空字符串 |
 | `src_port` / `dst_port` | 最外层 TCP/UDP 的源、目的端口；没有时为 NULL |
 | `network` | 最外层网络层的显示名：`IPv4`、`IPv6`、`ARP`；没有时为空字符串 |
 | `transport` | 最外层传输层的显示名：`TCP`、`UDP`、`ICMP`、`ICMPv6`、`SCTP`；没有时为空字符串 |
 | `protocol` | 协议列，规则见 6.4 |
 | `info` | Info 列摘要，格式见 6.5 |
-| `layers` | JSON 数组，按顺序列出各层的缩写，如 `["eth","ipv4","tcp","tls"]` |
+| `layers` | JSON 数组，按顺序列出各层的缩写，如 `["eth","ipv4","tcp","tls"]`；不含只承载未解码字节的层（填充、载荷、解码失败），一条 ICMPv6 消息只列一次 |
 
 ## 6. 文件读取与解码
 
 ### 6.1 文件格式识别
 
-读取文件头的前 12 个字节判断格式：
+读取文件头的前 4 个字节判断格式（gzip 压缩的 pcap 不支持，按不支持的格式处理）：
 
 | 魔数 | 格式 |
 |---|---|
@@ -236,12 +236,16 @@ CREATE TABLE packet_details (
 - pcapng 开启 `WantMixedLinkType`，每个包取各自的链路类型；其他情况取文件头里的链路类型。
 - 读取经过一个计数包装器，每读完一个包得到已读字节数，用于计算进度：`progress = bytes_read / size`。
 - 零拷贝读取返回的字节只在下一个包读入前有效，解码得到的原始字节必须在攒批时拷贝。
+- 文件的链路类型在打开文件后就能取到：pcap 取文件头里的链路类型，pcapng 取第一个接口描述块。
+- 读到 `io.EOF` 以外的错误后读取器即耗尽，之后的读取一律返回 `io.EOF`。
+- 已读字节数由带缓冲的读取器统计，会领先真实位置最多 4 KiB。
 
 ### 6.3 分层解码
 
 - 用 `gopacket.NewPacket(data, decoder, DecodeOptions{NoCopy: true, DecodeStreamsAsDatagrams: true})`。
 - **必须开启 `DecodeStreamsAsDatagrams`**：gopacket 默认不在单个 TCP 包上解码应用层，不开的话 HTTP、TLS 只会显示成 TCP。
-- **首层解码器**：Ethernet、Linux SLL、Linux SLL2、Raw IP、BSD 回环（Loop/Null）显式映射；其余链路类型查 gopacket 的链路类型解码表；都查不到时整包按未知数据处理，`protocol` 取链路类型名。
+- **首层解码器**：gopacket v1.8.1 的 `layers.LinkType` 本身就是解码器，Ethernet、Linux SLL、Linux SLL2、Raw IP、BSD 回环（Loop/Null）、PPP 等都由它直接解码。没有解码器的链路类型整包按未知数据处理，`protocol` 取链路类型名，gopacket 不认识的写 `LinkType N`。
+- **头不完整的层**：gopacket 仍会列出解码失败的层，它的内容为空、字段全是 0。这样的层只贡献协议名：`network`、`transport`、`protocol`、`layers` 照常写它，地址和端口不取它的，Info 跳过它，协议树里它的节点没有字段。
 - **解码失败**：gopacket 把解码失败和解码器 panic 记录为包内的 `DecodeFailure` 层，不影响后续包。入库循环在最外层再加一次 `recover` 兜底，保证单个包的问题不会终止服务。
 - **已知限制**：TCP 之上应用协议的识别依赖 gopacket 的端口启发式，非标准端口上的 HTTP/TLS 可能只识别到 TCP。首期接受这个限制。
 
@@ -265,15 +269,19 @@ CREATE TABLE packet_details (
 
 | 层 | 格式 |
 |---|---|
-| TCP | `{源端口} → {目的端口} [{标志}] Seq={seq} Ack={ack} Win={win} Len={载荷字节数}`。标志用 `, ` 连接，如 `ACK`、`SYN, ACK`、`PSH, ACK`、`FIN, ACK`、`RST`；没有任何标志时写 `[.]`。序号是绝对值。SYN 包在末尾追加选项摘要，如 ` MSS=1460 SACK_PERM TSval=123 TSecr=0 WS=256` |
+| TCP | `{源端口} → {目的端口} [{标志}] Seq={seq} Ack={ack} Win={win} Len={载荷字节数}`。标志按 NS、CWR、ECE、URG、SYN、FIN、PSH、ACK、RST 的顺序用 `, ` 连接，如 `ACK`、`SYN, ACK`、`PSH, ACK`、`FIN, ACK`、`RST`；没有任何标志时写 `[.]`。序号是绝对值。`Len` 是 IP 头声明的载荷字节数，抓包设了 snaplen 时保留下来的字节更少。SYN 包在末尾追加选项摘要，如 ` MSS=1460 SACK_PERM TSval=123 TSecr=0 WS=256` |
 | UDP | `{源端口} → {目的端口} Len={载荷字节数}` |
 | DNS | 查询：`Standard query 0x{id} {类型} {域名}`，多个问题用 `, ` 连接。响应：`Standard query response 0x{id} {应答摘要}`；响应码非 0 时应答位置写响应码名称，如 `No such name` |
 | HTTP | 请求：`{方法} {URI} {版本}`，如 `GET / HTTP/1.1`。响应：`{版本} {状态码} {状态文本}`，有 `Content-Type` 时追加 ` (text/html)` |
 | TLS | 按记录类型：`Client Hello`（有 SNI 时写成 `Client Hello (SNI=example.com)`）、`Server Hello`、`Certificate`、`Change Cipher Spec`、`Alert (Level: Fatal, Description: Bad Certificate)`、`Application Data`。一个包里有多个记录时用 `, ` 连接 |
-| ARP | 请求：`Who has {目标协议地址}? Tell {发送方协议地址}`。应答：`{发送方协议地址} is at {发送方硬件地址}`。其他操作码：`ARP {操作码名称}` |
-| ICMP | Echo：`Echo ({ping}) {request\|reply} id=0x{id} seq={seq}/256 (ttl={ttl})`。其他类型：类型与代码的名称，如 `Destination unreachable (Port unreachable)` |
-| ICMPv6 | 类型名称，如 `Echo (ping) request`、`Neighbor Solicitation`、`Router Advertisement` |
+| ARP | 请求：`Who has {目标协议地址}? Tell {发送方协议地址}`。应答：`{发送方协议地址} is at {发送方硬件地址}`。其他操作码：3、4、8、9 用 IANA 的名称（`ARP reverse request`、`ARP reverse reply`、`ARP inverse request`、`ARP inverse reply`），其余写 `Unknown ARP opcode 0x1234` |
+| ICMP | Echo：`Echo (ping) {request\|reply} id=0x{id} seq={seq} (ttl={ttl})`，如 `Echo (ping) request id=0x0001 seq=256 (ttl=64)`；`ttl` 取最外层 IPv4 头。其他类型：类型与代码的名称，如 `Destination unreachable (Port unreachable)`；类型有代码表而代码不在表里时写 `Destination unreachable (Code: 99)`，类型不在表里时写 `Type 99 (Code: 7)` |
+| ICMPv6 | Echo：`Echo (ping) {request\|reply} id=0x{id} seq={seq} (hop limit={n})`，跳数限制取最外层 IPv6 头。其他类型：类型名称，如 `Neighbor Solicitation`、`Router Advertisement`；类型带代码时加括号，如 `Destination Unreachable (Port unreachable)` |
+| IPv4 分片 | `Fragmented IP protocol (proto={协议名} {编号}, off={片偏移字节数}, ID=0x{id})`，如 `Fragmented IP protocol (proto=UDP 17, off=1480, ID=0x1a2b)` |
+| IPv6 分片 | `Fragmented IPv6 protocol (proto={下一报头名} {编号}, off={片偏移字节数}, ID=0x{id})`，如 `Fragmented IPv6 protocol (proto=UDP 17, off=1480, ID=0xdeadbeef)` |
 | 其他 | 协议显示名 |
+
+类型和代码的名称按 Wireshark 的写法在代码里维护。
 
 数据来源：TCP、UDP、ARP、ICMP、ICMPv6 的 Info 取自 gopacket 的类型化层；DNS、HTTP、TLS 的 Info 取自第 7 节的专用树解码器，因为这三个解码器为了生成协议树已经完整解析了报文。
 
@@ -311,6 +319,7 @@ CREATE TABLE packet_details (
 - **根节点**是 `frame`（显示名 `Frame`），不对应字节。它的直接子节点先放 4 个元数据字段（`frame.number` 包序号、`frame.time` 采集时间、`frame.cap_len`、`frame.len`），然后是各层协议节点。包被截断时追加一个不对应字段的子节点 `Packet is truncated`。
 - **协议节点**的字节范围覆盖该协议头的全部字节；它的 `children` 是字段节点。
 - **分组节点**是中间节点，用来组织可重复或可变长的内容（TCP 选项、DNS 记录、TLS 扩展、HTTP 头），有自己的字节范围和子节点。
+- **字节范围不越界**：任何节点的 `[offset, offset+length)` 都落在捕获到的字节之内。
 - 专用树解码器生成的字段，其字节范围必须是真实偏移，以便和十六进制视图联动。
 
 ### 7.2 专用树解码器
@@ -344,8 +353,16 @@ CREATE TABLE packet_details (
   - `[]byte` 用十六进制，最多显示 32 字节，超出部分截断并标注总长度。
   - 嵌套的结构体和切片生成中间节点，递归处理。
   - 跳过 `BaseLayer`。
+  - false 的布尔、nil 指针、空的切片和字符串不生成节点，数字的 0 保留；端口只显示数字；切片最多列出 64 个元素。
+  - 字符串里的控制字符和无效 UTF-8 替换成 `.`，超过 200 个字符截断。
 
 层名和缩写的映射：常见层在代码里给出固定映射；没有映射的层，缩写取层名转小写并把非字母数字字符替换成 `_`。
+
+通用树的另外三条规则：
+
+- gopacket 列出但没能解码的层（头不完整，内容为空）只有协议节点，没有字段节点。
+- 各层的偏移按前面各层头长度累计；某一层的载荷位于它自己的头里面时（802.11 管理帧的信息元素），后面的层从载荷的位置算起。
+- 所有节点都限制在帧的范围内。
 
 ### 7.4 解码失败
 
