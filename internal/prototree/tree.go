@@ -81,7 +81,7 @@ func frameNode(frame model.Frame) *model.Node {
 		leaf("Capture Length", "frame.cap_len", strconv.Itoa(frame.CapLen)),
 	}}
 	if frame.WireLen > frame.CapLen {
-		root.Children = append(root.Children, &model.Node{Name: "Packet is truncated", Field: "frame.truncated", Show: "Packet is truncated"})
+		root.Children = append(root.Children, &model.Node{Name: "Packet is truncated", Show: "Packet is truncated"})
 	}
 	return root
 }
