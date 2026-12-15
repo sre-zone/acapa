@@ -3,6 +3,7 @@ module github.com/sre-zone/acapa
 go 1.27.5
 
 require (
+	github.com/gopacket/gopacket v1.8.1
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/pflag v1.0.10
 	github.com/spf13/viper v1.21.0
