@@ -270,7 +270,7 @@ CREATE TABLE packet_details (
 | DNS | 查询：`Standard query 0x{id} {类型} {域名}`，多个问题用 `, ` 连接。响应：`Standard query response 0x{id} {应答摘要}`；响应码非 0 时应答位置写响应码名称，如 `No such name` |
 | HTTP | 请求：`{方法} {URI} {版本}`，如 `GET / HTTP/1.1`。响应：`{版本} {状态码} {状态文本}`，有 `Content-Type` 时追加 ` (text/html)` |
 | TLS | 按记录类型：`Client Hello`（有 SNI 时写成 `Client Hello (SNI=example.com)`）、`Server Hello`、`Certificate`、`Change Cipher Spec`、`Alert (Level: Fatal, Description: Bad Certificate)`、`Application Data`。一个包里有多个记录时用 `, ` 连接 |
-| ARP | 请求：`Who has {目标协议地址}? Tell {发送方协议地址}`。应答：`{目标协议地址} is at {目标硬件地址}`。其他操作码：`ARP {操作码名称}` |
+| ARP | 请求：`Who has {目标协议地址}? Tell {发送方协议地址}`。应答：`{发送方协议地址} is at {发送方硬件地址}`。其他操作码：`ARP {操作码名称}` |
 | ICMP | Echo：`Echo ({ping}) {request\|reply} id=0x{id} seq={seq}/256 (ttl={ttl})`。其他类型：类型与代码的名称，如 `Destination unreachable (Port unreachable)` |
 | ICMPv6 | 类型名称，如 `Echo (ping) request`、`Neighbor Solicitation`、`Router Advertisement` |
 | 其他 | 协议显示名 |
