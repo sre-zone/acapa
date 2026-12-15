@@ -1,0 +1,14 @@
+{
+  "IPv4": {"name":"Null/Loopback","abbr":"null","offset":0,"length":4,"children":[
+    {"name":"Family","show":"Family: IP (2)","field":"null.family","value":"2","offset":0,"length":4}
+  ]},
+  "IPv6 (Linux)": {"name":"Null/Loopback","abbr":"null","offset":0,"length":4,"children":[
+    {"name":"Family","show":"Family: IPv6 (24)","field":"null.family","value":"24","offset":0,"length":4}
+  ]},
+  "IPv6 (FreeBSD)": {"name":"Null/Loopback","abbr":"null","offset":0,"length":4,"children":[
+    {"name":"Family","show":"Family: IPv6 (28)","field":"null.family","value":"28","offset":0,"length":4}
+  ]},
+  "IPv6 (Darwin)": {"name":"Null/Loopback","abbr":"null","offset":0,"length":4,"children":[
+    {"name":"Family","show":"Family: IPv6 (30)","field":"null.family","value":"30","offset":0,"length":4}
+  ]}
+}

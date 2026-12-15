@@ -1,0 +1,46 @@
+{
+  "request": {"name":"Address Resolution Protocol","abbr":"arp","offset":14,"length":28,"children":[
+    {"name":"Hardware type","show":"Hardware type: Ethernet (1)","field":"arp.hw.type","value":"1","offset":14,"length":2},
+    {"name":"Protocol type","show":"Protocol type: IPv4 (0x0800)","field":"arp.proto.type","value":"0x0800","offset":16,"length":2},
+    {"name":"Hardware size","show":"Hardware size: 6","field":"arp.hw.size","value":"6","offset":18,"length":1},
+    {"name":"Protocol size","show":"Protocol size: 4","field":"arp.proto.size","value":"4","offset":19,"length":1},
+    {"name":"Opcode","show":"Opcode: request (1)","field":"arp.opcode","value":"1","offset":20,"length":2},
+    {"name":"Sender MAC address","show":"Sender MAC address: b8:27:eb:11:22:33","field":"arp.src.hw_mac","value":"b8:27:eb:11:22:33","offset":22,"length":6},
+    {"name":"Sender IP address","show":"Sender IP address: 10.0.0.1","field":"arp.src.proto_ipv4","value":"10.0.0.1","offset":28,"length":4},
+    {"name":"Target MAC address","show":"Target MAC address: 00:00:00:00:00:00","field":"arp.dst.hw_mac","value":"00:00:00:00:00:00","offset":32,"length":6},
+    {"name":"Target IP address","show":"Target IP address: 10.0.0.9","field":"arp.dst.proto_ipv4","value":"10.0.0.9","offset":38,"length":4}
+  ]},
+  "reply": {"name":"Address Resolution Protocol","abbr":"arp","offset":14,"length":28,"children":[
+    {"name":"Hardware type","show":"Hardware type: Ethernet (1)","field":"arp.hw.type","value":"1","offset":14,"length":2},
+    {"name":"Protocol type","show":"Protocol type: IPv4 (0x0800)","field":"arp.proto.type","value":"0x0800","offset":16,"length":2},
+    {"name":"Hardware size","show":"Hardware size: 6","field":"arp.hw.size","value":"6","offset":18,"length":1},
+    {"name":"Protocol size","show":"Protocol size: 4","field":"arp.proto.size","value":"4","offset":19,"length":1},
+    {"name":"Opcode","show":"Opcode: reply (2)","field":"arp.opcode","value":"2","offset":20,"length":2},
+    {"name":"Sender MAC address","show":"Sender MAC address: aa:bb:cc:dd:ee:ff","field":"arp.src.hw_mac","value":"aa:bb:cc:dd:ee:ff","offset":22,"length":6},
+    {"name":"Sender IP address","show":"Sender IP address: 10.0.0.9","field":"arp.src.proto_ipv4","value":"10.0.0.9","offset":28,"length":4},
+    {"name":"Target MAC address","show":"Target MAC address: b8:27:eb:11:22:33","field":"arp.dst.hw_mac","value":"b8:27:eb:11:22:33","offset":32,"length":6},
+    {"name":"Target IP address","show":"Target IP address: 10.0.0.1","field":"arp.dst.proto_ipv4","value":"10.0.0.1","offset":38,"length":4}
+  ]},
+  "reverse request": {"name":"Address Resolution Protocol","abbr":"arp","offset":14,"length":28,"children":[
+    {"name":"Hardware type","show":"Hardware type: Ethernet (1)","field":"arp.hw.type","value":"1","offset":14,"length":2},
+    {"name":"Protocol type","show":"Protocol type: IPv4 (0x0800)","field":"arp.proto.type","value":"0x0800","offset":16,"length":2},
+    {"name":"Hardware size","show":"Hardware size: 6","field":"arp.hw.size","value":"6","offset":18,"length":1},
+    {"name":"Protocol size","show":"Protocol size: 4","field":"arp.proto.size","value":"4","offset":19,"length":1},
+    {"name":"Opcode","show":"Opcode: reverse request (3)","field":"arp.opcode","value":"3","offset":20,"length":2},
+    {"name":"Sender MAC address","show":"Sender MAC address: b8:27:eb:11:22:33","field":"arp.src.hw_mac","value":"b8:27:eb:11:22:33","offset":22,"length":6},
+    {"name":"Sender IP address","show":"Sender IP address: 10.0.0.1","field":"arp.src.proto_ipv4","value":"10.0.0.1","offset":28,"length":4},
+    {"name":"Target MAC address","show":"Target MAC address: aa:bb:cc:dd:ee:ff","field":"arp.dst.hw_mac","value":"aa:bb:cc:dd:ee:ff","offset":32,"length":6},
+    {"name":"Target IP address","show":"Target IP address: 10.0.0.2","field":"arp.dst.proto_ipv4","value":"10.0.0.2","offset":38,"length":4}
+  ]},
+  "8-byte hardware addresses": {"name":"Address Resolution Protocol","abbr":"arp","offset":14,"length":32,"children":[
+    {"name":"Hardware type","show":"Hardware type: Ethernet (1)","field":"arp.hw.type","value":"1","offset":14,"length":2},
+    {"name":"Protocol type","show":"Protocol type: IPv4 (0x0800)","field":"arp.proto.type","value":"0x0800","offset":16,"length":2},
+    {"name":"Hardware size","show":"Hardware size: 8","field":"arp.hw.size","value":"8","offset":18,"length":1},
+    {"name":"Protocol size","show":"Protocol size: 4","field":"arp.proto.size","value":"4","offset":19,"length":1},
+    {"name":"Opcode","show":"Opcode: request (1)","field":"arp.opcode","value":"1","offset":20,"length":2},
+    {"name":"Sender hardware address","show":"Sender hardware address: aa:bb:cc:dd:ee:ff:01:02","field":"arp.src.hw","value":"aa:bb:cc:dd:ee:ff:01:02","offset":22,"length":8},
+    {"name":"Sender IP address","show":"Sender IP address: 10.0.0.1","field":"arp.src.proto_ipv4","value":"10.0.0.1","offset":30,"length":4},
+    {"name":"Target hardware address","show":"Target hardware address: b8:27:eb:11:22:33:03:04","field":"arp.dst.hw","value":"b8:27:eb:11:22:33:03:04","offset":34,"length":8},
+    {"name":"Target IP address","show":"Target IP address: 10.0.0.2","field":"arp.dst.proto_ipv4","value":"10.0.0.2","offset":42,"length":4}
+  ]}
+}
