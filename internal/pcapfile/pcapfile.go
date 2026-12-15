@@ -169,6 +169,12 @@ func (r *Reader) Read() (*Packet, error) {
 	} else {
 		p.Data, ci, err = r.pcapng.ZeroCopyReadPacketData()
 		p.LinkType = r.LinkType()
+		// With mixed link types allowed, each packet carries its own link type in the capture info.
+		if len(ci.AncillaryData) > 0 {
+			if lt, ok := ci.AncillaryData[0].(layers.LinkType); ok {
+				p.LinkType = lt
+			}
+		}
 	}
 	if errors.Is(err, io.EOF) {
 		return nil, io.EOF
