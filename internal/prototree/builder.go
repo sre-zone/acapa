@@ -145,7 +145,8 @@ func (b *builder) add(parent, n *model.Node, at, size int) *model.Node {
 // and covers the rest of the header.
 func (b *builder) finish() *model.Node {
 	if b.why != "" {
-		b.add(b.node, &model.Node{Name: "[Malformed]", Show: "[Malformed: " + b.why + "]"}, b.at, len(b.buf)-b.at)
+		// A failure recorded past the header's end maps to no bytes, so the node covers none.
+		b.add(b.node, &model.Node{Name: "[Malformed]", Show: "[Malformed: " + b.why + "]"}, b.at, max(len(b.buf)-b.at, 0))
 	}
 	return b.node
 }

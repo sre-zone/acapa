@@ -48,6 +48,18 @@ func TestMalformedPartOfAHeader(t *testing.T) {
 	}
 }
 
+func TestMalformedNodeWhenTheFailureLiesBeyondTheHeader(t *testing.T) {
+	frame := make([]byte, 22)
+	node := &model.Node{Name: "Example", Abbr: "example"}
+	b := newBuilder(node, frame, 20, frame[20:])
+	b.u16(14)
+	want := `{"name":"Example","abbr":"example","offset":20,"length":2,"children":[` +
+		`{"name":"[Malformed]","show":"[Malformed: 2 byte(s) at 14 lie beyond the 2-byte header]","offset":22,"length":0}]}`
+	if got := marshal(t, b.finish()); got != want {
+		t.Errorf("tree of the header that fails past its end\n got %s\nwant %s", got, want)
+	}
+}
+
 func TestAHeaderCarriedInsideAnother(t *testing.T) {
 	frame := make([]byte, 15)
 	copy(frame[10:], []byte{0, 0, 1, 2, 3})
