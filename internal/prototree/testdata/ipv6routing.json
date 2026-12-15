@@ -1,0 +1,28 @@
+{
+  "type 2 with a home address": {"name":"IPv6 Routing Header","abbr":"ipv6_routing","offset":54,"length":24,"children":[
+    {"name":"Next Header","show":"Next Header: IPv6-NoNxt (59)","field":"ipv6.routing.nxt","value":"59","offset":54,"length":1},
+    {"name":"Length","show":"Length: 2 (24 bytes)","field":"ipv6.routing.len","value":"2","offset":55,"length":1},
+    {"name":"Type","show":"Type: Type 2 Routing (2)","field":"ipv6.routing.type","value":"2","offset":56,"length":1},
+    {"name":"Segments Left","show":"Segments Left: 1","field":"ipv6.routing.segleft","value":"1","offset":57,"length":1},
+    {"name":"Reserved","show":"Reserved: 00:00:00:00","field":"ipv6.routing.mipv6.reserved","value":"00:00:00:00","offset":58,"length":4},
+    {"name":"Home Address","show":"Home Address: 2001:db8::1","field":"ipv6.routing.mipv6.home_address","value":"2001:db8::1","offset":62,"length":16}
+  ]},
+  "segment routing with two segments": {"name":"IPv6 Routing Header","abbr":"ipv6_routing","offset":54,"length":40,"children":[
+    {"name":"Next Header","show":"Next Header: IPv6-NoNxt (59)","field":"ipv6.routing.nxt","value":"59","offset":54,"length":1},
+    {"name":"Length","show":"Length: 4 (40 bytes)","field":"ipv6.routing.len","value":"4","offset":55,"length":1},
+    {"name":"Type","show":"Type: Segment Routing (4)","field":"ipv6.routing.type","value":"4","offset":56,"length":1},
+    {"name":"Segments Left","show":"Segments Left: 1","field":"ipv6.routing.segleft","value":"1","offset":57,"length":1},
+    {"name":"Last Entry","show":"Last Entry: 1","field":"ipv6.routing.srh.last_entry","value":"1","offset":58,"length":1},
+    {"name":"Flags","show":"Flags: 0x00","field":"ipv6.routing.srh.flags","value":"0x00","offset":59,"length":1},
+    {"name":"Tag","show":"Tag: 00:00","field":"ipv6.routing.srh.tag","value":"00:00","offset":60,"length":2},
+    {"name":"Address","show":"Address: 2001:db8::1","field":"ipv6.routing.srh.addr","value":"2001:db8::1","offset":62,"length":16},
+    {"name":"Address","show":"Address: 2001:db8::2","field":"ipv6.routing.srh.addr","value":"2001:db8::2","offset":78,"length":16}
+  ]},
+  "a type without a decoder": {"name":"IPv6 Routing Header","abbr":"ipv6_routing","offset":54,"length":16,"children":[
+    {"name":"Next Header","show":"Next Header: IPv6-NoNxt (59)","field":"ipv6.routing.nxt","value":"59","offset":54,"length":1},
+    {"name":"Length","show":"Length: 1 (16 bytes)","field":"ipv6.routing.len","value":"1","offset":55,"length":1},
+    {"name":"Type","show":"Type: Unknown (99)","field":"ipv6.routing.type","value":"99","offset":56,"length":1},
+    {"name":"Segments Left","show":"Segments Left: 0","field":"ipv6.routing.segleft","value":"0","offset":57,"length":1},
+    {"name":"Type-Specific Data","show":"Type-Specific Data: 01:02:03:04:05:06:07:08:09:0a:0b:0c","field":"ipv6.routing.unknown_data","value":"01:02:03:04:05:06:07:08:09:0a:0b:0c","offset":58,"length":12}
+  ]}
+}

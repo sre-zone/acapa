@@ -1,0 +1,18 @@
+{
+  "first fragment": {"name":"IPv6 Fragment Header","abbr":"ipv6_frag","offset":54,"length":8,"children":[
+    {"name":"Next header","show":"Next header: UDP (17)","field":"ipv6.fraghdr.nxt","value":"17","offset":54,"length":1},
+    {"name":"Reserved octet","show":"Reserved octet: 0x00","field":"ipv6.fraghdr.reserved_octet","value":"0x00","offset":55,"length":1},
+    {"name":"Offset","show":"Offset: 0 (0 bytes)","field":"ipv6.fraghdr.offset","value":"0","offset":56,"length":2},
+    {"name":"Reserved bits","show":"Reserved bits: 0","field":"ipv6.fraghdr.reserved_bits","value":"0","offset":56,"length":2},
+    {"name":"More Fragments","show":"More Fragments: Yes","field":"ipv6.fraghdr.more","value":"1","offset":56,"length":2},
+    {"name":"Identification","show":"Identification: 0x12345678","field":"ipv6.fraghdr.ident","value":"0x12345678","offset":58,"length":4}
+  ]},
+  "later fragment": {"name":"IPv6 Fragment Header","abbr":"ipv6_frag","offset":54,"length":8,"children":[
+    {"name":"Next header","show":"Next header: UDP (17)","field":"ipv6.fraghdr.nxt","value":"17","offset":54,"length":1},
+    {"name":"Reserved octet","show":"Reserved octet: 0x00","field":"ipv6.fraghdr.reserved_octet","value":"0x00","offset":55,"length":1},
+    {"name":"Offset","show":"Offset: 185 (1480 bytes)","field":"ipv6.fraghdr.offset","value":"185","offset":56,"length":2},
+    {"name":"Reserved bits","show":"Reserved bits: 0","field":"ipv6.fraghdr.reserved_bits","value":"0","offset":56,"length":2},
+    {"name":"More Fragments","show":"More Fragments: No","field":"ipv6.fraghdr.more","value":"0","offset":56,"length":2},
+    {"name":"Identification","show":"Identification: 0xdeadbeef","field":"ipv6.fraghdr.ident","value":"0xdeadbeef","offset":58,"length":4}
+  ]}
+}
