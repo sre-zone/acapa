@@ -198,6 +198,28 @@ test('upload, browse, link tree and hex, and delete a capture', async ({ page })
   await expect(page.getByText(/显示主机/)).toBeVisible();
   await expect(page.locator('canvas')).toHaveCount(1, { timeout: 10_000 });
 
+  // Application-layer views: DNS transactions and HTTP transactions.
+  await nav.getByText('DNS 分析', { exact: true }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/app\/dns$/);
+  await expect(page.locator('.ant-card-head-title', { hasText: 'DNS 分析' })).toBeVisible();
+  const appRows = page.locator('.packet-table tbody tr.ant-table-row');
+  await expect(page.getByText('共 35 条')).toBeVisible();
+  await expect(appRows).toHaveCount(35);
+  await expect(page.locator('.packet-table')).toContainText('example.com');
+  await appRows.first().click();
+  await expect(page).toHaveURL(/\/packets\?filter=/);
+  await expect(page.getByText('共 35 个包')).toBeVisible();
+
+  await nav.getByText('HTTP 事务', { exact: true }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/app\/http$/);
+  await expect(page.locator('.ant-card-head-title', { hasText: 'HTTP 事务' })).toBeVisible();
+  await expect(page.getByText('共 35 条')).toBeVisible();
+  await expect(appRows).toHaveCount(35);
+  await expect(page.locator('.packet-table')).toContainText('GET');
+  await appRows.first().click();
+  await expect(page).toHaveURL(/\/packets\?filter=/);
+  await expect(page.getByText('共 1 个包')).toBeVisible();
+
   await nav.getByText('数据包', { exact: true }).click();
   await expect(page).toHaveURL(/\/captures\/\d+\/packets$/);
   await expect(page.getByText('共 105 个包')).toBeVisible();

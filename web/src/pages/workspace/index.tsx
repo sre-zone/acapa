@@ -18,6 +18,13 @@ const NAV_SECTIONS: Array<{ title: string; items: Array<{ path: string; label: s
       { path: 'topology', label: '拓扑' },
     ],
   },
+  {
+    title: '应用层',
+    items: [
+      { path: 'app/dns', label: 'DNS 分析' },
+      { path: 'app/http', label: 'HTTP 事务' },
+    ],
+  },
 ];
 
 export default function Workspace() {
