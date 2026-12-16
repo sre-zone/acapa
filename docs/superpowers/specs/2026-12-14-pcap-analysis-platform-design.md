@@ -247,7 +247,8 @@ CREATE TABLE packet_details (
 - **首层解码器**：gopacket v1.8.1 的 `layers.LinkType` 本身就是解码器，Ethernet、Linux SLL、Linux SLL2、Raw IP、BSD 回环（Loop/Null）、PPP 等都由它直接解码。没有解码器的链路类型整包按未知数据处理，`protocol` 取链路类型名，gopacket 不认识的写 `LinkType N`。
 - **头不完整的层**：gopacket 仍会列出解码失败的层，它的内容为空、字段全是 0。这样的层只贡献协议名：`network`、`transport`、`protocol`、`layers` 照常写它，地址和端口不取它的，Info 跳过它，协议树里它的节点没有字段。
 - **解码失败**：gopacket 把解码失败和解码器 panic 记录为包内的 `DecodeFailure` 层，不影响后续包。入库循环在最外层再加一次 `recover` 兜底，保证单个包的问题不会终止服务。
-- **已知限制**：TCP 之上应用协议的识别依赖 gopacket 的端口启发式，非标准端口上的 HTTP/TLS 可能只识别到 TCP。首期接受这个限制。
+- **应用层识别**：在 gopacket 的层列表上用 `prototree.ApplicationLayers` 按端口和内容改写：UDP 5353 的载荷是 mDNS 层；TCP 80 上以合法请求行或状态行开头的载荷是 HTTP 请求/响应层（请求方法在 Wireshark 的方法表里）；gopacket 的 TLS 端口上的 TCP 载荷不论 gopacket 解得动与否都是 TLS 层（记录被分段切开或根本不是 TLS 的字节也显示成 TLS 节点，记录头能读多少读多少，读不了的部分是 `TLS segment data`）。DNS 沿用 gopacket 的 DNS 层（端口 53）；TCP 上的 2 字节长度前缀计入 DNS 节点的字节范围（`Message Length` 字段）。
+- **已知限制**：TCP 之上应用协议的识别依赖端口（HTTP 80、TLS 为 gopacket 的 TLS 端口表、mDNS 5353）加 HTTP 首行内容，非标准端口上的 HTTP/TLS 只识别到 TCP。首期接受这个限制。
 
 ### 6.4 协议列
 
@@ -255,6 +256,7 @@ CREATE TABLE packet_details (
 
 - `ICMPv4` → `ICMP`
 - `HTTP request`、`HTTP response` → `HTTP`
+- mDNS（显示名 `Multicast Domain Name System`）→ `mDNS`
 - 所有 TLS 子层（如 `TLS Client Hello`）→ `TLS`
 
 没有协议层时（整包都是未知数据）取链路类型名。
@@ -263,7 +265,7 @@ CREATE TABLE packet_details (
 
 选择规则：
 
-1. 最上层的应用层属于 DNS、HTTP、TLS 之一时，用该层的 Info。
+1. 最上层的应用层属于 DNS、mDNS、HTTP、TLS 之一时，用该层协议节点 `show` 里的 Info（由专用解码器写入）。TLS 记录被 TCP 分段切开时节点没有 Info，退回第 2 条。
 2. 否则有 TCP/UDP 层时，用传输层的 Info。
 3. 否则取从后往前第一个在下表中有格式的层；都没有时用协议显示名。
 
@@ -271,9 +273,9 @@ CREATE TABLE packet_details (
 |---|---|
 | TCP | `{源端口} → {目的端口} [{标志}] Seq={seq} Ack={ack} Win={win} Len={载荷字节数}`。标志按 NS、CWR、ECE、URG、SYN、FIN、PSH、ACK、RST 的顺序用 `, ` 连接，如 `ACK`、`SYN, ACK`、`PSH, ACK`、`FIN, ACK`、`RST`；没有任何标志时写 `[.]`。序号是绝对值。`Len` 是 IP 头声明的载荷字节数，抓包设了 snaplen 时保留下来的字节更少。SYN 包在末尾追加选项摘要，如 ` MSS=1460 SACK_PERM TSval=123 TSecr=0 WS=256` |
 | UDP | `{源端口} → {目的端口} Len={载荷字节数}` |
-| DNS | 查询：`Standard query 0x{id} {类型} {域名}`，多个问题用 `, ` 连接。响应：`Standard query response 0x{id} {应答摘要}`；响应码非 0 时应答位置写响应码名称，如 `No such name` |
-| HTTP | 请求：`{方法} {URI} {版本}`，如 `GET / HTTP/1.1`。响应：`{版本} {状态码} {状态文本}`，有 `Content-Type` 时追加 ` (text/html)` |
-| TLS | 按记录类型：`Client Hello`（有 SNI 时写成 `Client Hello (SNI=example.com)`）、`Server Hello`、`Certificate`、`Change Cipher Spec`、`Alert (Level: Fatal, Description: Bad Certificate)`、`Application Data`。一个包里有多个记录时用 `, ` 连接 |
+| DNS | 查询：`{操作码} 0x{id} {问题列表}`，如 `Standard query 0x1a2b A www.example.com`，多个问题用 `, ` 连接，每个问题写 `{类型} {域名}`（mDNS 再追加 `, "QU" question` 或 `, "QM" question`）。有资源记录时按 Wireshark 追加 ` {类型}` 及其值：A/AAAA 是地址，NS/CNAME/PTR/SOA 是名字，MX 是 `{优先级} {名字}`，SRV 是 `{优先级} {权重} {端口} {目标}`，其余只有类型名；mDNS 的记录在类型后写 `, cache flush`。响应在 `0x{id}` 前写 ` response`，响应码非 0 时紧跟 `0x{id}` 写响应码名称（如 `Standard query response 0x1a2c No such name A www.example.com`） |
+| HTTP | 请求：`{方法} {URI} {版本}`，如 `GET / HTTP/1.1`。响应：`{版本} {状态码}[ {状态文本}]`，有 `Content-Type` 时追加 ` ({Content-Type})`，如 `HTTP/1.1 200 OK (text/html; charset=utf-8)` |
+| TLS | 按记录类型和握手消息：`Client Hello`（有 SNI 时写成 `Client Hello (SNI=example.com)`）、`Server Hello`、`Certificate` 等握手消息名；声明的长度超过记录时写 `[{名字} Fragment]`（只在该记录的第一条消息时写）；记录的第一条消息类型未知、声明长度不小于 64 KiB 或记录体不少于 16 字节且前 5 字节为 0 时写 `Encrypted Handshake Message`；`Change Cipher Spec`、`Alert (Level: Fatal, Description: Bad Certificate)`（告警记录长度不为 2 时写 `Encrypted Alert`）、`Application Data`、`Unknown Record`（内容类型不在表里）、`Heartbeat`。一个包里有多个记录时用 `, ` 连接；被 TCP 分段切开的记录不写（退回传输层那一行） |
 | ARP | 请求：`Who has {目标协议地址}? Tell {发送方协议地址}`。应答：`{发送方协议地址} is at {发送方硬件地址}`。其他操作码：3、4、8、9 用 IANA 的名称（`ARP reverse request`、`ARP reverse reply`、`ARP inverse request`、`ARP inverse reply`），其余写 `Unknown ARP opcode 0x1234` |
 | ICMP | Echo：`Echo (ping) {request\|reply} id=0x{id} seq={seq} (ttl={ttl})`，如 `Echo (ping) request id=0x0001 seq=256 (ttl=64)`；`ttl` 取最外层 IPv4 头。其他类型：类型与代码的名称，如 `Destination unreachable (Port unreachable)`；类型有代码表而代码不在表里时写 `Destination unreachable (Code: 99)`，类型不在表里时写 `Type 99 (Code: 7)` |
 | ICMPv6 | Echo：`Echo (ping) {request\|reply} id=0x{id} seq={seq} (hop limit={n})`，跳数限制取最外层 IPv6 头。其他类型：类型名称，如 `Neighbor Solicitation`、`Router Advertisement`；类型带代码时加括号，如 `Destination Unreachable (Port unreachable)` |
@@ -319,7 +321,7 @@ CREATE TABLE packet_details (
 - **根节点**是 `frame`（显示名 `Frame`），不对应字节。它的直接子节点先放 4 个元数据字段（`frame.number` 包序号、`frame.time` 采集时间、`frame.cap_len`、`frame.len`），然后是各层协议节点。包被截断时追加一个不对应字段的子节点 `Packet is truncated`。
 - **协议节点**的字节范围覆盖该协议头的全部字节；它的 `children` 是字段节点。
 - **分组节点**是中间节点，用来组织可重复或可变长的内容（TCP 选项、DNS 记录、TLS 扩展、HTTP 头），有自己的字节范围和子节点。
-- **协议节点的摘要**：Ethernet、IPv4、IPv6 写 `Src: {源}, Dst: {目的}`；VLAN 写 `PRI: {优先级}, DEI: {0 或 1}, ID: {VLAN ID}`；ARP、TCP、UDP、ICMP、ICMPv6 和两种分片写 6.5 的 Info 文本；其余层暂不写，留给各自的专用解码器。gopacket 没能读出头的层不写。
+- **协议节点的摘要**：Ethernet、IPv4、IPv6 写 `Src: {源}, Dst: {目的}`；VLAN 写 `PRI: {优先级}, DEI: {0 或 1}, ID: {VLAN ID}`；ARP、TCP、UDP、ICMP、ICMPv6 和两种分片写 6.5 的 Info 文本；DNS、mDNS、HTTP、TLS 的 `show` 是 6.5 的 Info 文本，由各自的专用解码器写入；其余层暂不写。gopacket 没能读出头的层不写。
 - **字节范围不越界**：任何节点的 `[offset, offset+length)` 都落在捕获到的字节之内，`length` 不为负，子节点的范围落在父节点之内。
 - 专用树解码器生成的字段，其字节范围必须是真实偏移，以便和十六进制视图联动。
 
@@ -337,9 +339,9 @@ CREATE TABLE packet_details (
 | TCP | 含选项：MSS、窗口扩大、SACK 许可、SACK、时间戳、NOP、EOL |
 | UDP | 固定头 |
 | ICMP、ICMPv6 | 固定头，加上 Echo 和常见类型的载荷字段 |
-| DNS | 头、问题区、应答区、授权区、附加区，支持名字压缩 |
-| HTTP | 请求行或状态行、头部；正文作为 `File Data` 节点，只标注范围不解析 |
-| TLS | 记录头；握手消息：Client Hello（含扩展：server_name、ALPN、supported_versions、supported_groups、key_share、extensions）、Server Hello、Certificate；Alert；Change Cipher Spec；Application Data |
+| DNS | 头、问题区、应答区、授权区、附加区，支持名字压缩（同一条消息里每个偏移的名字只解析一次）；动态更新的区段名；A、AAAA、NS、CNAME、PTR、MX、TXT、SOA、SRV 的记录数据，其他类型给 `Data`（长度为 0 时不给）；OPT 记录（`dns.resp.ext_rcode`、`dns.resp.edns0_version`、`dns.resp.z` / `dns.resp.z.do`）；mDNS 的 QU 位与 cache flush；多余字节给 `Extraneous Data` |
+| HTTP | 请求行或状态行、头部（已知的头用 Wireshark 的过滤名，其余用 `http.unknown_header`；折行的头并入上一行）；正文作为 `File Data` 节点，只标注范围不解析；没有冒号的头部行报 `[Malformed]` |
+| TLS | 记录头（内容类型不在表里时剩余字节整体是 `Unknown Record`，被分段切开的记录是记录头加 `TLS segment data`）；握手消息：Client Hello 与 Server Hello（含扩展 server_name、ALPN、supported_groups、supported_versions、key_share，其他扩展给 `Data`；名字表与密码套件表取自 Wireshark，含 GREASE）、Certificate（TLS 1.3 与 TLS 1.2 两种布局按哪种正好填满消息判断）、Alert、Change Cipher Spec、Application Data |
 
 解码器遇到数据不足或内容不合法时，已经解析出的部分照常输出，并在该节点下追加一个 `[Malformed]` 子节点说明原因，不返回错误。抓包设了 snaplen、帧在一个协议头中间就断了的时候同样处理：能读到的字段照常输出。
 
@@ -355,6 +357,7 @@ CREATE TABLE packet_details (
 - 802.1ad 的两层标签是两个 `802.1Q Virtual LAN` 节点。IPv4 的协议节点缩写是 `ipv4`，它的字段标识符按 Wireshark 用 `ip.` 前缀。
 - ICMP 的节点覆盖头、消息体和数据。Echo 等消息的数据是字段 `icmp.data` / `icmpv6.data`，不单独生成 `Data` 节点。错误消息里内嵌的原 IP 头是一个分组节点（`Embedded IPv4 packet` / `Embedded IPv6 packet`），只解出 IP 头。
 - ICMPv6 的 `Code` 字段带代码名（如 `Code: 4 (Port unreachable)`），与 ICMP 一致。
+- 长字节串字段（证书、密钥交换、应用数据、DNS 的记录数据等）最多显示前 128 字节的冒号十六进制，超出部分写成 `… (N bytes)`；证书不解析 X.509。
 - 有些内容只按字节给出，不解析：TCP 里已登记但没有专用解析的选项（Echo、MD5、MPTCP 等）；IPv4 选项里除 Router Alert 外的选项；ICMP 的扩展结构和 Mobile-IP 扩展；ICMPv6 里 MLD、RPL 等类型的载荷和没有解析的邻居发现选项；SRH 的 TLV；Redirected Header 选项里的内嵌包（只解 IPv6 头）。
 
 ### 7.3 通用回退树
