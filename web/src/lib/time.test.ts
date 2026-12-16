@@ -56,4 +56,16 @@ describe('formatLocalDateTime and formatAxisTime', () => {
     const text = formatAxisTime(rfc3339ToNs('2026-07-29T11:58:42Z'));
     expect(text).toMatch(/^\d{2}:\d{2}:\d{2}$/);
   });
+
+  it('handles pre-epoch timestamps with a non-negative fraction', () => {
+    const ns = rfc3339ToNs('1969-12-31T23:59:59.5Z');
+    const date = new Date(Number(ns / 1_000_000n));
+    const expected = `${date.getFullYear()}-${pad(date.getMonth() + 1, 2)}-${pad(date.getDate(), 2)} ${pad(date.getHours(), 2)}:${pad(date.getMinutes(), 2)}:${pad(date.getSeconds(), 2)}.500000`;
+    const formatted = formatAbsoluteNs(ns);
+    expect(formatted).toBe(expected);
+    expect(formatted.endsWith('.500000')).toBe(true);
+    expect(formatAxisTime(ns)).toBe(
+      `${pad(date.getHours(), 2)}:${pad(date.getMinutes(), 2)}:${pad(date.getSeconds(), 2)}`,
+    );
+  });
 });

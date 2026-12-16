@@ -30,10 +30,19 @@ export function formatRelativeNs(ns: bigint, baseNs: bigint): string {
   return `${sign}${seconds}.${pad(Number(frac / 1_000n), 6)}`;
 }
 
+function divModNs(ns: bigint): { sec: bigint; frac: bigint } {
+  let sec = ns / 1_000_000_000n;
+  let frac = ns % 1_000_000_000n;
+  if (frac < 0n) {
+    frac += 1_000_000_000n;
+    sec -= 1n;
+  }
+  return { sec, frac };
+}
+
 export function formatAbsoluteNs(ns: bigint): string {
-  const millis = Number(ns / 1_000_000n);
-  const date = new Date(millis);
-  const frac = ns % 1_000_000_000n;
+  const { sec, frac } = divModNs(ns);
+  const date = new Date(Number(sec) * 1000 + Number(frac / 1_000_000n));
   const micros = Number(frac / 1_000n);
   return `${date.getFullYear()}-${pad(date.getMonth() + 1, 2)}-${pad(date.getDate(), 2)} ${pad(date.getHours(), 2)}:${pad(date.getMinutes(), 2)}:${pad(date.getSeconds(), 2)}.${pad(micros, 6)}`;
 }
@@ -45,6 +54,7 @@ export function formatLocalDateTime(iso: string): string {
 }
 
 export function formatAxisTime(ns: bigint): string {
-  const date = new Date(Number(ns / 1_000_000n));
+  const { sec, frac } = divModNs(ns);
+  const date = new Date(Number(sec) * 1000 + Number(frac / 1_000_000n));
   return `${pad(date.getHours(), 2)}:${pad(date.getMinutes(), 2)}:${pad(date.getSeconds(), 2)}`;
 }

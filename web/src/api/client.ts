@@ -12,17 +12,21 @@ export class ApiError extends Error {
   }
 }
 
-async function parseError(res: Response): Promise<ApiError> {
+export function apiErrorFromBody(status: number, bodyText: string): ApiError {
   let code = 'http_error';
-  let message = `HTTP ${res.status}`;
+  let message = `HTTP ${status}`;
   try {
-    const body = (await res.json()) as ErrorBody;
+    const body = JSON.parse(bodyText) as ErrorBody;
     if (body?.error?.code) code = body.error.code;
     if (body?.error?.message) message = body.error.message;
   } catch {
     // Keep the HTTP status fallback when the body is not JSON.
   }
-  return new ApiError(res.status, code, message);
+  return new ApiError(status, code, message);
+}
+
+async function parseError(res: Response): Promise<ApiError> {
+  return apiErrorFromBody(res.status, await res.text());
 }
 
 export async function apiGet<T>(path: string): Promise<T> {

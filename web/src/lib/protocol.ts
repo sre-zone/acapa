@@ -23,9 +23,9 @@ const FIXED: Record<string, string> = {
   ICMP: '#f87171',
   ICMPV6: '#fb923c',
   ARP: '#22d3ee',
-  IPv4: '#94a3b8',
-  IPv6: '#94a3b8',
-  Ethernet: '#64748b',
+  IPV4: '#94a3b8',
+  IPV6: '#94a3b8',
+  ETHERNET: '#64748b',
   DATA: '#4b5563',
 };
 

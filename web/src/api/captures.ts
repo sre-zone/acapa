@@ -1,4 +1,4 @@
-import { apiDelete, apiGet } from './client';
+import { ApiError, apiDelete, apiErrorFromBody, apiGet } from './client';
 import type { Capture, Page } from './types';
 
 export function listCaptures(): Promise<Page<Capture>> {
@@ -32,19 +32,10 @@ export function uploadCapture(file: File, onProgress: (percent: number) => void)
         }
         return;
       }
-      let code = 'http_error';
-      let message = `HTTP ${xhr.status}`;
-      try {
-        const body = JSON.parse(xhr.responseText) as { error?: { code?: string; message?: string } };
-        if (body.error?.code) code = body.error.code;
-        if (body.error?.message) message = body.error.message;
-      } catch {
-        // Keep the HTTP status fallback when the body is not JSON.
-      }
-      reject(Object.assign(new Error(message), { status: xhr.status, code }));
+      reject(apiErrorFromBody(xhr.status, xhr.responseText));
     };
-    xhr.onerror = () => reject(new Error('network error'));
-    xhr.onabort = () => reject(new Error('upload aborted'));
+    xhr.onerror = () => reject(new ApiError(0, 'network_error', 'network error'));
+    xhr.onabort = () => reject(new ApiError(0, 'aborted', 'upload aborted'));
     const form = new FormData();
     form.append('file', file);
     xhr.send(form);
