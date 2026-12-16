@@ -14,6 +14,85 @@ const timeline: ProtocolTimeline = {
   ],
 };
 
+function pathBox(d: string): { width: number; height: number } {
+  const tokens = d.match(/[a-zA-Z]|-?\d*\.?\d+(?:[eE][-+]?\d+)?/g) ?? [];
+  let index = 0;
+  let command = '';
+  let x = 0;
+  let y = 0;
+  let startX = 0;
+  let startY = 0;
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  const mark = () => {
+    minX = Math.min(minX, x);
+    maxX = Math.max(maxX, x);
+    minY = Math.min(minY, y);
+    maxY = Math.max(maxY, y);
+  };
+  while (index < tokens.length) {
+    const token = tokens[index];
+    if (/^[a-zA-Z]$/.test(token)) {
+      command = token;
+      index += 1;
+      if (command === 'Z' || command === 'z') {
+        x = startX;
+        y = startY;
+        mark();
+      }
+      continue;
+    }
+    if (command === 'M' || command === 'm') {
+      const dx = Number(tokens[index]);
+      const dy = Number(tokens[index + 1]);
+      index += 2;
+      x = command === 'M' ? dx : x + dx;
+      y = command === 'M' ? dy : y + dy;
+      startX = x;
+      startY = y;
+      mark();
+      command = command === 'M' ? 'L' : 'l';
+    } else if (command === 'L' || command === 'l') {
+      const dx = Number(tokens[index]);
+      const dy = Number(tokens[index + 1]);
+      index += 2;
+      x = command === 'L' ? dx : x + dx;
+      y = command === 'L' ? dy : y + dy;
+      mark();
+    } else if (command === 'H' || command === 'h') {
+      const dx = Number(tokens[index]);
+      index += 1;
+      x = command === 'H' ? dx : x + dx;
+      mark();
+    } else if (command === 'V' || command === 'v') {
+      const dy = Number(tokens[index]);
+      index += 1;
+      y = command === 'V' ? dy : y + dy;
+      mark();
+    } else {
+      throw new Error(`unsupported SVG path command ${command}`);
+    }
+  }
+  return { width: maxX - minX, height: maxY - minY };
+}
+
+function chartBars(svg: string) {
+  const tags = svg.match(/<path\b[^>]*>/g) ?? [];
+  return tags
+    .filter((tag) => tag.includes('ecmeta_ssr_type="chart"'))
+    .map((tag) => {
+      const attr = (name: string) => new RegExp(`${name}="([^"]*)"`).exec(tag)?.[1] ?? '';
+      return {
+        series: Number(attr('ecmeta_series_index')),
+        data: Number(attr('ecmeta_data_index')),
+        fill: attr('fill'),
+        ...pathBox(attr('d')),
+      };
+    });
+}
+
 describe('buildProtocolOption', () => {
   it('returns an empty option without data or series', () => {
     expect(buildProtocolOption(undefined, 'bytes', false)).toEqual({});
@@ -35,13 +114,20 @@ describe('buildProtocolOption', () => {
     expect((log.yAxis as { type: string }).type).toBe('log');
   });
 
-  it('renders non-zero bars for every protocol on a log axis', () => {
+  it('renders non-zero bar geometry for every protocol on a log axis', () => {
     const chart = echarts.init(null, null, { renderer: 'svg', ssr: true, width: 600, height: 300 });
     try {
       chart.setOption(buildProtocolOption(timeline, 'bytes', true));
-      const svg = chart.renderToSVGString();
-      expect(svg).toContain(protocolColor('DNS'));
-      expect(svg).toContain(protocolColor('TLS'));
+      const bars = chartBars(chart.renderToSVGString());
+      const dns = bars.find((bar) => bar.series === 0 && bar.data === 0);
+      const tls = bars.find((bar) => bar.series === 1 && bar.data === 1);
+      expect(dns).toMatchObject({ fill: protocolColor('DNS') });
+      expect(tls).toMatchObject({ fill: protocolColor('TLS') });
+      for (const bar of [dns, tls]) {
+        expect(bar).toBeDefined();
+        expect(bar?.width).toBeGreaterThan(0);
+        expect(bar?.height).toBeGreaterThan(20);
+      }
     } finally {
       chart.dispose();
     }
