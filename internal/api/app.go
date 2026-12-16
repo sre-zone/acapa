@@ -23,7 +23,13 @@ THE SOFTWARE.
 package api
 
 import (
+	"errors"
+	"fmt"
 	"net/http"
+	"strconv"
+	"strings"
+
+	"github.com/sre-zone/acapa/internal/store"
 )
 
 func (a *API) appDNS(w http.ResponseWriter, r *http.Request) {
@@ -72,4 +78,94 @@ func (a *API) appHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, report)
+}
+
+func (a *API) appTLS(w http.ResponseWriter, r *http.Request) {
+	captureID, apiErr := pathID(r, "id")
+	if apiErr != nil {
+		writeError(w, r, apiErr)
+		return
+	}
+	limit, apiErr := queryInt(r, "limit", 200, 1, 1000)
+	if apiErr != nil {
+		writeError(w, r, apiErr)
+		return
+	}
+	offset, apiErr := queryInt(r, "offset", 0, 0, 1<<30)
+	if apiErr != nil {
+		writeError(w, r, apiErr)
+		return
+	}
+	report, err := a.store.TLSReport(r.Context(), captureID, limit, offset)
+	if err != nil {
+		writeError(w, r, storeError(err, "capture", captureID))
+		return
+	}
+	writeJSON(w, http.StatusOK, report)
+}
+
+func (a *API) appCerts(w http.ResponseWriter, r *http.Request) {
+	captureID, apiErr := pathID(r, "id")
+	if apiErr != nil {
+		writeError(w, r, apiErr)
+		return
+	}
+	limit, apiErr := queryInt(r, "limit", 200, 1, 1000)
+	if apiErr != nil {
+		writeError(w, r, apiErr)
+		return
+	}
+	offset, apiErr := queryInt(r, "offset", 0, 0, 1<<30)
+	if apiErr != nil {
+		writeError(w, r, apiErr)
+		return
+	}
+	report, err := a.store.CertificateReport(r.Context(), captureID, limit, offset)
+	if err != nil {
+		writeError(w, r, storeError(err, "capture", captureID))
+		return
+	}
+	writeJSON(w, http.StatusOK, report)
+}
+
+func isSHA256Hex(s string) bool {
+	if len(s) != 64 {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f' || c >= 'A' && c <= 'F') {
+			return false
+		}
+	}
+	return true
+}
+
+func (a *API) appCertDownload(w http.ResponseWriter, r *http.Request) {
+	captureID, apiErr := pathID(r, "id")
+	if apiErr != nil {
+		writeError(w, r, apiErr)
+		return
+	}
+	sha := r.PathValue("sha")
+	if !isSHA256Hex(sha) {
+		writeError(w, r, badRequest("invalid sha %q: want 64 hex characters", sha))
+		return
+	}
+	der, err := a.store.CertificateDER(r.Context(), captureID, sha)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			writeError(w, r, &Error{Status: http.StatusNotFound, Code: "not_found",
+				Message: fmt.Sprintf("certificate %s not found in capture %d", strings.ToLower(sha), captureID)})
+			return
+		}
+		writeError(w, r, storeError(err, "capture", captureID))
+		return
+	}
+	filename := "capture-" + strconv.FormatInt(captureID, 10) + "-cert-" + strings.ToLower(sha) + ".der"
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Type", "application/pkix-cert")
+	w.Header().Set("Content-Disposition", `attachment; filename="`+filename+`"`)
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(der)
 }

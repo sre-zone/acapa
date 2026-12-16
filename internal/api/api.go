@@ -65,36 +65,42 @@ func (a *API) Routes() http.Handler {
 	mux.HandleFunc("GET /api/v1/captures/{id}/traffic/topology", a.trafficTopology)
 	mux.HandleFunc("GET /api/v1/captures/{id}/app/dns", a.appDNS)
 	mux.HandleFunc("GET /api/v1/captures/{id}/app/http", a.appHTTP)
+	mux.HandleFunc("GET /api/v1/captures/{id}/app/tls", a.appTLS)
+	mux.HandleFunc("GET /api/v1/captures/{id}/app/certs", a.appCerts)
+	mux.HandleFunc("GET /api/v1/captures/{id}/app/certs/{sha}/download", a.appCertDownload)
 	mux.HandleFunc("GET /api/v1/captures/{id}/hosts", a.hostStats)
 	mux.HandleFunc("GET /api/v1/captures/{id}/hosts/arp", a.hostARP)
 	mux.HandleFunc("GET /api/v1/captures/{id}/hosts/dhcp", a.hostDHCP)
 
 	// Without a method-less twin, a wrong-method request would fall through to the catch-all 404.
 	for path, allow := range map[string]string{
-		"/api/v1/health":                                "GET",
-		"/api/v1/captures":                              "GET, POST",
-		"/api/v1/captures/{id}":                         "GET, DELETE",
-		"/api/v1/captures/{id}/packets":                 "GET",
-		"/api/v1/captures/{id}/packets/export":          "GET",
-		"/api/v1/packets/{id}":                          "GET",
-		"/api/v1/captures/{id}/stats/protocols":         "GET",
-		"/api/v1/captures/{id}/stats/endpoints":         "GET",
-		"/api/v1/captures/{id}/stats/conversations":     "GET",
-		"/api/v1/captures/{id}/stats/timeline":          "GET",
-		"/api/v1/captures/{id}/stats/protocol-timeline": "GET",
-		"/api/v1/captures/{id}/stats/lengths":           "GET",
-		"/api/v1/captures/{id}/stats/tcp-events":        "GET",
-		"/api/v1/captures/{id}/stats/tcp-flags":         "GET",
-		"/api/v1/captures/{id}/stats/layers":            "GET",
-		"/api/v1/captures/{id}/traffic/conversations":   "GET",
-		"/api/v1/captures/{id}/traffic/endpoints":       "GET",
-		"/api/v1/captures/{id}/traffic/services":        "GET",
-		"/api/v1/captures/{id}/traffic/topology":        "GET",
-		"/api/v1/captures/{id}/app/dns":                 "GET",
-		"/api/v1/captures/{id}/app/http":                "GET",
-		"/api/v1/captures/{id}/hosts":                   "GET",
-		"/api/v1/captures/{id}/hosts/arp":               "GET",
-		"/api/v1/captures/{id}/hosts/dhcp":              "GET",
+		"/api/v1/health":                                 "GET",
+		"/api/v1/captures":                               "GET, POST",
+		"/api/v1/captures/{id}":                          "GET, DELETE",
+		"/api/v1/captures/{id}/packets":                  "GET",
+		"/api/v1/captures/{id}/packets/export":           "GET",
+		"/api/v1/packets/{id}":                           "GET",
+		"/api/v1/captures/{id}/stats/protocols":          "GET",
+		"/api/v1/captures/{id}/stats/endpoints":          "GET",
+		"/api/v1/captures/{id}/stats/conversations":      "GET",
+		"/api/v1/captures/{id}/stats/timeline":           "GET",
+		"/api/v1/captures/{id}/stats/protocol-timeline":  "GET",
+		"/api/v1/captures/{id}/stats/lengths":            "GET",
+		"/api/v1/captures/{id}/stats/tcp-events":         "GET",
+		"/api/v1/captures/{id}/stats/tcp-flags":          "GET",
+		"/api/v1/captures/{id}/stats/layers":             "GET",
+		"/api/v1/captures/{id}/traffic/conversations":    "GET",
+		"/api/v1/captures/{id}/traffic/endpoints":        "GET",
+		"/api/v1/captures/{id}/traffic/services":         "GET",
+		"/api/v1/captures/{id}/traffic/topology":         "GET",
+		"/api/v1/captures/{id}/app/dns":                  "GET",
+		"/api/v1/captures/{id}/app/http":                 "GET",
+		"/api/v1/captures/{id}/app/tls":                  "GET",
+		"/api/v1/captures/{id}/app/certs":                "GET",
+		"/api/v1/captures/{id}/app/certs/{sha}/download": "GET",
+		"/api/v1/captures/{id}/hosts":                    "GET",
+		"/api/v1/captures/{id}/hosts/arp":                "GET",
+		"/api/v1/captures/{id}/hosts/dhcp":               "GET",
 	} {
 		mux.HandleFunc(path, methodNotAllowed(allow))
 	}
