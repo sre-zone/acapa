@@ -1,5 +1,5 @@
 import { Alert, Button, Progress, Segmented, Spin, Tag } from 'antd';
-import { Link, Outlet, useNavigate, useParams } from 'react-router';
+import { Link, Outlet, useLocation, useNavigate, useParams } from 'react-router';
 import { errorMessage } from '../../api/client';
 import { isActiveCapture, useCapture } from '../../api/hooks';
 import { formatBytes, formatCount, formatDuration } from '../../lib/format';
@@ -9,6 +9,7 @@ export default function Workspace() {
   const captureId = Number(params.id);
   const query = useCapture(captureId);
   const navigate = useNavigate();
+  const location = useLocation();
 
   if (query.isPending) {
     return (
@@ -36,6 +37,7 @@ export default function Workspace() {
   }
   const capture = query.data;
   const active = isActiveCapture(capture);
+  const view = location.pathname.endsWith('/packets') ? 'packets' : 'overview';
   const percent = Math.round(capture.progress * 100);
 
   return (
@@ -94,9 +96,12 @@ export default function Workspace() {
       )}
       <div className="workspace-view-switch">
         <Segmented
-          value="overview"
-          options={[{ label: '总览', value: 'overview' }]}
-          onChange={() => navigate(`/captures/${captureId}/overview`)}
+          value={view}
+          options={[
+            { label: '总览', value: 'overview' },
+            { label: '数据包', value: 'packets' },
+          ]}
+          onChange={(value) => navigate(`/captures/${captureId}/${value}`)}
         />
       </div>
       <Outlet context={capture} />

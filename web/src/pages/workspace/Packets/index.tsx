@@ -1,0 +1,215 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { Alert, Segmented, Spin, Table } from 'antd';
+import type { TableProps } from 'antd';
+import { useOutletContext, useSearchParams } from 'react-router';
+import { errorMessage } from '../../../api/client';
+import { isActiveStatus } from '../../../api/hooks';
+import { getPacket, listPackets } from '../../../api/packets';
+import type { Capture, Packet } from '../../../api/types';
+import { formatCount } from '../../../lib/format';
+import { PAGE_SIZES, parsePacketQuery, serializePacketQuery, toApiParams, type PacketQuery } from '../../../lib/filters';
+import { protocolColor } from '../../../lib/protocol';
+import { formatAbsoluteNs, formatRelativeNs, rfc3339ToNs } from '../../../lib/time';
+import { FilterBar } from './FilterBar';
+import { PacketDetail } from './PacketDetail';
+
+type TimeMode = 'relative' | 'absolute';
+
+export default function Packets() {
+  const capture = useOutletContext<Capture>();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const query = useMemo(() => parsePacketQuery(searchParams.toString()), [searchParams]);
+  const apiParams = useMemo(() => toApiParams(query).toString(), [query]);
+  const [timeMode, setTimeMode] = useState<TimeMode>('relative');
+
+  const packetsQuery = useQuery({
+    queryKey: ['packets', capture.id, apiParams],
+    queryFn: () => listPackets(capture.id, query),
+    refetchInterval: isActiveStatus(capture.status) ? 1000 : false,
+  });
+  const selectedId = query.packetId;
+  const detailQuery = useQuery({
+    queryKey: ['packet', selectedId],
+    queryFn: () => getPacket(selectedId as number),
+    enabled: selectedId !== null,
+    staleTime: 5 * 60 * 1000,
+  });
+
+  const updateQuery = useCallback(
+    (next: PacketQuery, replace = false) => {
+      setSearchParams(new URLSearchParams(serializePacketQuery(next)), { replace });
+    },
+    [setSearchParams],
+  );
+
+  const items = packetsQuery.data?.items ?? [];
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.isContentEditable ||
+          target.closest('.ant-select'))
+      ) {
+        return;
+      }
+      if (items.length === 0) return;
+      event.preventDefault();
+      const currentIndex = items.findIndex((packet) => packet.id === query.packetId);
+      let nextIndex: number;
+      if (currentIndex === -1) {
+        nextIndex = event.key === 'ArrowDown' ? 0 : items.length - 1;
+      } else {
+        nextIndex = Math.min(
+          items.length - 1,
+          Math.max(0, currentIndex + (event.key === 'ArrowDown' ? 1 : -1)),
+        );
+      }
+      const next = items[nextIndex];
+      if (next.id !== query.packetId) {
+        updateQuery({ ...query, packetId: next.id }, true);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [items, query, updateQuery]);
+
+  let baseNs: bigint | null = null;
+  if (capture.first_ts) {
+    try {
+      baseNs = rfc3339ToNs(capture.first_ts);
+    } catch {
+      baseNs = null;
+    }
+  }
+
+  const formatPacketTime = (packet: Packet): string => {
+    try {
+      const ns = BigInt(packet.ts_ns);
+      if (timeMode === 'absolute') return formatAbsoluteNs(ns);
+      const base = baseNs ?? ns;
+      return formatRelativeNs(ns, base);
+    } catch {
+      return packet.timestamp;
+    }
+  };
+
+  const columns: TableProps<Packet>['columns'] = [
+    { title: '序号', dataIndex: 'seq', width: 80, align: 'right' },
+    {
+      title: '时间',
+      key: 'time',
+      width: 190,
+      render: (_, packet) => <span className="mono">{formatPacketTime(packet)}</span>,
+    },
+    { title: '源', dataIndex: 'src', ellipsis: true },
+    { title: '目的', dataIndex: 'dst', ellipsis: true },
+    {
+      title: '协议',
+      dataIndex: 'protocol',
+      width: 100,
+      render: (value: string) => (
+        <span style={{ color: protocolColor(value), fontWeight: 500 }}>{value || '—'}</span>
+      ),
+    },
+    {
+      title: '长度',
+      dataIndex: 'wire_len',
+      width: 80,
+      align: 'right',
+      render: (value: number) => <span className="mono">{value}</span>,
+    },
+    {
+      title: 'Info',
+      dataIndex: 'info',
+      ellipsis: true,
+      render: (value: string) => <span className="mono">{value}</span>,
+    },
+  ];
+
+  return (
+    <div className="packet-layout">
+      <FilterBar
+        query={query}
+        protocolOptions={(capture.protocols ?? []).map((item) => item.name)}
+        onApply={(filters) => updateQuery({ ...query, ...filters, page: 1, packetId: null })}
+        onReset={() =>
+          updateQuery({
+            protocols: [],
+            ip: '',
+            port: '',
+            q: '',
+            page: 1,
+            pageSize: query.pageSize,
+            packetId: null,
+          })
+        }
+      />
+      {packetsQuery.isError && (
+        <Alert type="error" showIcon message="加载数据包失败" description={errorMessage(packetsQuery.error)} />
+      )}
+      <div className="table-toolbar">
+        <div className="table-toolbar-left">
+          <span style={{ color: '#8b949e', fontSize: 13 }}>时间显示：</span>
+          <Segmented
+            size="small"
+            value={timeMode}
+            options={[
+              { label: '相对时间', value: 'relative' },
+              { label: '绝对时间', value: 'absolute' },
+            ]}
+            onChange={(value) => setTimeMode(value as TimeMode)}
+          />
+        </div>
+        <div className="table-toolbar-right">
+          <span className="page-subtitle">↑ ↓ 键在当前页移动选中行</span>
+        </div>
+      </div>
+      <Table<Packet>
+        rowKey="id"
+        size="small"
+        className="packet-table"
+        columns={columns}
+        dataSource={items}
+        loading={packetsQuery.isPending}
+        onRow={(packet) => ({
+          onClick: () => updateQuery({ ...query, packetId: packet.id }, true),
+          style: { cursor: 'pointer' },
+        })}
+        rowClassName={(packet) => (packet.id === query.packetId ? 'packet-row-selected' : '')}
+        pagination={{
+          current: query.page,
+          pageSize: query.pageSize,
+          total: packetsQuery.data?.total ?? 0,
+          showSizeChanger: true,
+          pageSizeOptions: PAGE_SIZES.map(String),
+          showTotal: (total) => `共 ${formatCount(total)} 个包`,
+          onChange: (page, pageSize) => {
+            if (pageSize !== query.pageSize) {
+              updateQuery({ ...query, page: 1, pageSize, packetId: null });
+            } else {
+              updateQuery({ ...query, page, packetId: null });
+            }
+          },
+        }}
+        scroll={{ x: 1100 }}
+      />
+      {selectedId === null ? (
+        <div className="detail-placeholder">选择数据包查看协议树与十六进制内容</div>
+      ) : detailQuery.isPending ? (
+        <div style={{ textAlign: 'center', padding: 32 }}>
+          <Spin />
+        </div>
+      ) : detailQuery.isError ? (
+        <Alert type="error" showIcon message="加载数据包详情失败" description={errorMessage(detailQuery.error)} />
+      ) : detailQuery.data ? (
+        <PacketDetail detail={detailQuery.data} />
+      ) : null}
+    </div>
+  );
+}

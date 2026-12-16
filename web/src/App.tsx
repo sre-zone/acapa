@@ -5,6 +5,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import CapturesPage from './pages/CapturesPage';
 import Workspace from './pages/workspace';
 import Overview from './pages/workspace/Overview';
+import Packets from './pages/workspace/Packets';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -42,6 +43,7 @@ export function App() {
               <Route path="/captures/:id" element={<Workspace />}>
                 <Route index element={<Navigate to="overview" replace />} />
                 <Route path="overview" element={<Overview />} />
+                <Route path="packets" element={<Packets />} />
               </Route>
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
