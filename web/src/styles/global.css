@@ -623,7 +623,6 @@ a:hover {
 .time-range-bar {
   flex: 1;
   min-width: 1px;
-  max-width: 12px;
   background: #3b82f6;
   opacity: 0.55;
   border-radius: 1px 1px 0 0;

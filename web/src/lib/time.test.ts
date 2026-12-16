@@ -20,6 +20,21 @@ describe('rfc3339ToNs', () => {
   it('rejects malformed timestamps', () => {
     expect(() => rfc3339ToNs('not a time')).toThrow();
   });
+
+  it('rejects calendar-invalid dates and times instead of normalizing them', () => {
+    for (const bad of [
+      '2026-13-01T00:00:00Z',
+      '2026-00-01T00:00:00Z',
+      '2026-01-32T00:00:00Z',
+      '2026-02-30T00:00:00Z',
+      '2026-07-29T24:00:00Z',
+      '2026-07-29T23:60:00Z',
+      '2026-07-29T23:59:60Z',
+      '2026-13-01T00:00:00+08:00',
+    ]) {
+      expect(() => rfc3339ToNs(bad), bad).toThrow();
+    }
+  });
 });
 
 describe('formatRelativeNs', () => {

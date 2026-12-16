@@ -204,7 +204,7 @@ export interface ProtocolSeries {
 }
 
 export interface ProtocolTimeline {
-  start_ts: string;
+  start_ts: string | null;
   bucket_ns: number;
   bucket_count: number;
   series: ProtocolSeries[];
@@ -222,7 +222,7 @@ export interface TCPEventBucket {
 }
 
 export interface TCPEvents {
-  start_ts: string;
+  start_ts: string | null;
   bucket_ns: number;
   items: TCPEventBucket[];
 }

@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { TrafficConversation } from '../api/types';
-import { bandRange, conversationFilter, endpointFilter, isWithinRange, portFilter, timelineLabels } from './traffic';
+import {
+  bandRange,
+  conversationFilter,
+  endpointFilter,
+  formatTableTotal,
+  isWithinRange,
+  portFilter,
+  timelineLabels,
+} from './traffic';
 
 const base: TrafficConversation = {
   a: '10.0.0.1',
@@ -45,17 +53,34 @@ describe('traffic filter expressions', () => {
     expect(conversationFilter('eth', { ...base, a: 'aa:aa:aa:aa:aa:aa', b: 'bb:bb:bb:bb:bb:bb' })).toBe(
       'eth.addr==aa:aa:aa:aa:aa:aa && eth.addr==bb:bb:bb:bb:bb:bb',
     );
+    expect(conversationFilter('ipv6', { ...base, a: '2001:db8::1', b: '2001:db8::2' })).toBe(
+      'ip.addr==2001:db8::1 && ip.addr==2001:db8::2',
+    );
+    expect(
+      conversationFilter('udp', { ...base, a: '2001:db8::1', b: '2001:db8::2', a_port: 53, b_port: 5353 }),
+    ).toBe('udp && ip.addr==2001:db8::1 && ip.addr==2001:db8::2 && udp.port==53 && udp.port==5353');
+    expect(conversationFilter('eth', { ...base, a: '00:11:22:33:44:55', b: '66:77:88:99:aa:bb' })).toBe(
+      'eth.addr==00:11:22:33:44:55 && eth.addr==66:77:88:99:aa:bb',
+    );
     expect(endpointFilter('10.0.0.1')).toBe('ip.addr==10.0.0.1');
     expect(portFilter('TCP', 443)).toBe('tcp && tcp.port==443');
     expect(portFilter('UDP', 53)).toBe('udp && udp.port==53');
   });
 
   it('derives bucket labels from a nanosecond start and bucket width', () => {
+    expect(timelineLabels(null, 1_000_000_000, 3)).toEqual([]);
     expect(timelineLabels('', 1_000_000_000, 3)).toEqual([]);
     expect(timelineLabels('2026-07-29T11:58:42Z', 1_000_000_000, 0)).toEqual([]);
     const labels = timelineLabels('2026-07-29T11:58:42Z', 1_500_000_000, 3);
     expect(labels).toHaveLength(3);
     for (const label of labels) expect(label).toMatch(/^\d{2}:\d{2}:\d{2}$/);
+  });
+
+  it('formats pagination totals for shown, truncated and exact counts', () => {
+    expect(formatTableTotal(5000, 12345)).toBe('显示前 5,000 条，共 12,345 条');
+    expect(formatTableTotal(3, 3)).toBe('共 3 条');
+    expect(formatTableTotal(1000, 1000)).toBe('共 1,000 条');
+    expect(formatTableTotal(10, 8)).toBe('共 8 条');
   });
 
   it('computes inclusive bucket ranges and membership checks', () => {

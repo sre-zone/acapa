@@ -18,7 +18,7 @@ import type { Capture, ServiceStat, TrafficConversation, TrafficEndpoint } from 
 import { formatBytes, formatCount, formatDuration, formatThroughput } from '../../../lib/format';
 import { protocolColor } from '../../../lib/protocol';
 import { formatLocalDateTime } from '../../../lib/time';
-import { conversationFilter, endpointFilter, portFilter } from '../../../lib/traffic';
+import { conversationFilter, endpointFilter, formatTableTotal, portFilter } from '../../../lib/traffic';
 
 const CONVERSATION_TABS: Array<{ key: string; label: string; kind: ConversationKind }> = [
   { key: 'ipv4', label: 'IPv4 会话', kind: 'ipv4' },
@@ -49,7 +49,7 @@ function ConversationTable({ capture, kind }: { capture: Capture; kind: Conversa
   const [order, setOrder] = useState<TrafficOrder>('desc');
   const query = useQuery({
     queryKey: ['traffic', 'conversations', capture.id, kind, sort, order],
-    queryFn: () => getTrafficConversations(capture.id, { kind, sort, order, limit: 500 }),
+    queryFn: () => getTrafficConversations(capture.id, { kind, sort, order, limit: 5000 }),
     refetchInterval: isActiveStatus(capture.status) ? 1000 : false,
   });
   const sortOrderFor = (key: TrafficSort) => (sort === key ? (order === 'asc' ? 'ascend' : 'descend') : null);
@@ -189,7 +189,7 @@ function ConversationTable({ capture, kind }: { capture: Capture; kind: Conversa
         pageSize: 50,
         showSizeChanger: true,
         pageSizeOptions: ['50', '100', '200'],
-        showTotal: (total) => `共 ${formatCount(total)} 条`,
+        showTotal: () => formatTableTotal(items.length, query.data?.total ?? items.length),
       }}
       scroll={{ x: 1150 }}
     />
@@ -202,7 +202,7 @@ function EndpointTable({ capture, family }: { capture: Capture; family: Endpoint
   const [order, setOrder] = useState<TrafficOrder>('desc');
   const query = useQuery({
     queryKey: ['traffic', 'endpoints', capture.id, family, sort, order],
-    queryFn: () => getTrafficEndpoints(capture.id, { family, sort, order, limit: 500 }),
+    queryFn: () => getTrafficEndpoints(capture.id, { family, sort, order, limit: 5000 }),
     refetchInterval: isActiveStatus(capture.status) ? 1000 : false,
   });
   const sortOrderFor = (key: 'bytes' | 'packets') => (sort === key ? (order === 'asc' ? 'ascend' : 'descend') : null);
@@ -317,7 +317,7 @@ function EndpointTable({ capture, family }: { capture: Capture; family: Endpoint
         pageSize: 50,
         showSizeChanger: true,
         pageSizeOptions: ['50', '100', '200'],
-        showTotal: (total) => `共 ${formatCount(total)} 条`,
+        showTotal: () => formatTableTotal(items.length, query.data?.total ?? items.length),
       }}
       scroll={{ x: 1150 }}
     />

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { Button, Spin } from 'antd';
 import type { TimelineBucket } from '../../../api/types';
 import { formatLocalDateTime } from '../../../lib/time';
@@ -28,15 +28,24 @@ export function TimeRangeBrush({
   onChange: (from: string, to: string) => void;
   onClear: () => void;
 }) {
-  const brushRef = useRef<HTMLDivElement>(null);
   const [dragStart, setDragStart] = useState<number | null>(null);
   const [dragEnd, setDragEnd] = useState<number | null>(null);
   const maxPackets = items.reduce((max, item) => Math.max(max, item.packets), 0);
   const timestamps = items.map((item) => item.ts);
   const active = Boolean(from || to);
 
+  const releaseCapture = (event: React.PointerEvent<HTMLDivElement>) => {
+    try {
+      if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+        event.currentTarget.releasePointerCapture(event.pointerId);
+      }
+    } catch {
+      // Pointer capture may already be gone if the browser cancelled the gesture.
+    }
+  };
+
   const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (items.length === 0) return;
+    if (event.button !== 0 || items.length === 0) return;
     const index = indexAt(event.clientX, event.currentTarget, items.length);
     event.currentTarget.setPointerCapture(event.pointerId);
     setDragStart(index);
@@ -49,6 +58,7 @@ export function TimeRangeBrush({
   };
 
   const handlePointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
+    releaseCapture(event);
     if (dragStart === null) return;
     const end = indexAt(event.clientX, event.currentTarget, items.length);
     const start = dragStart;
@@ -56,6 +66,12 @@ export function TimeRangeBrush({
     setDragEnd(null);
     const range = bandRange(timestamps, bucketNs, start, end);
     if (range) onChange(range.from, range.to);
+  };
+
+  const handlePointerCancel = (event: React.PointerEvent<HTMLDivElement>) => {
+    releaseCapture(event);
+    setDragStart(null);
+    setDragEnd(null);
   };
 
   const handleDoubleClick = () => {
@@ -88,10 +104,10 @@ export function TimeRangeBrush({
         <div
           className="time-range-brush"
           data-testid="time-range-brush"
-          ref={brushRef}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
+          onPointerCancel={handlePointerCancel}
           onDoubleClick={handleDoubleClick}
           title="拖动选择时间范围，双击清除"
         >

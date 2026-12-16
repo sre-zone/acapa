@@ -8,10 +8,28 @@ export function rfc3339ToNs(text: string): bigint {
   const match = RFC3339_NANO.exec(text);
   if (!match) throw new Error(`invalid timestamp ${text}`);
   const [, y, mo, d, h, mi, s, frac = ''] = match;
-  const ms = Date.UTC(Number(y), Number(mo) - 1, Number(d), Number(h), Number(mi), Number(s));
+  const year = Number(y);
+  const month = Number(mo);
+  const day = Number(d);
+  const hour = Number(h);
+  const minute = Number(mi);
+  const second = Number(s);
+  const date = new Date(0);
+  date.setUTCFullYear(year, month - 1, day);
+  date.setUTCHours(hour, minute, second, 0);
+  if (
+    date.getUTCFullYear() !== year ||
+    date.getUTCMonth() !== month - 1 ||
+    date.getUTCDate() !== day ||
+    date.getUTCHours() !== hour ||
+    date.getUTCMinutes() !== minute ||
+    date.getUTCSeconds() !== second
+  ) {
+    throw new Error(`invalid calendar timestamp ${text}`);
+  }
   const offset = /[+-]\d{2}:\d{2}$/.test(text) ? parseOffsetMs(text.slice(-6)) : 0;
   const nanos = BigInt(frac.padEnd(9, '0'));
-  return BigInt(ms - offset) * 1_000_000n + nanos;
+  return BigInt(date.getTime() - offset) * 1_000_000n + nanos;
 }
 
 function parseOffsetMs(zone: string): number {

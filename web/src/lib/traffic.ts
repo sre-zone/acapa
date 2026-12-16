@@ -27,7 +27,14 @@ export function portFilter(transport: string, port: number): string {
   return `${proto} && ${proto}.port==${port}`;
 }
 
-export function timelineLabels(startTs: string, bucketNs: number, count: number): string[] {
+export function formatTableTotal(shown: number, total: number): string {
+  if (total > shown) {
+    return `显示前 ${shown.toLocaleString('en-US')} 条，共 ${total.toLocaleString('en-US')} 条`;
+  }
+  return `共 ${total.toLocaleString('en-US')} 条`;
+}
+
+export function timelineLabels(startTs: string | null, bucketNs: number, count: number): string[] {
   if (!startTs || count <= 0) return [];
   const start = rfc3339ToNs(startTs);
   const step = BigInt(bucketNs);

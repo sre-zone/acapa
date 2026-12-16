@@ -186,6 +186,11 @@ test('upload, browse, link tree and hex, and delete a capture', async ({ page })
     await expect(page.locator('.ant-card-head-title', { hasText: title })).toBeVisible();
   }
   await expect(page.locator('canvas')).toHaveCount(5, { timeout: 10_000 });
+  await page.getByRole('button', { name: '对数坐标', exact: true }).click();
+  await expect(page.locator('canvas')).toHaveCount(5, { timeout: 10_000 });
+  await expect(page.locator('.ant-alert-error')).toHaveCount(0);
+  await page.getByRole('button', { name: '对数坐标', exact: true }).click();
+  await expect(page.locator('canvas')).toHaveCount(5, { timeout: 10_000 });
 
   await nav.getByText('拓扑', { exact: true }).click();
   await expect(page).toHaveURL(/\/captures\/\d+\/topology$/);

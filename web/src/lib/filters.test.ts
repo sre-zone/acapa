@@ -67,6 +67,11 @@ describe('parsePacketQuery', () => {
     const bad = parsePacketQuery('from=not-a-time&to=2026-07-29T11%3A58%3A42');
     expect(bad.from).toBe('');
     expect(bad.to).toBe('');
+    const calendarBad = parsePacketQuery(
+      'from=2026-07-29T11%3A58%3A42Z&to=2026-13-01T00%3A00%3A00Z',
+    );
+    expect(calendarBad.from).toBe('2026-07-29T11:58:42Z');
+    expect(calendarBad.to).toBe('');
   });
 });
 

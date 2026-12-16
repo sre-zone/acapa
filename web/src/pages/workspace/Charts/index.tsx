@@ -14,12 +14,15 @@ import {
 } from '../../../api/traffic';
 import type { Capture } from '../../../api/types';
 import { EChart } from '../../../components/EChart';
+import { buildProtocolOption } from '../../../lib/charts';
 import { formatBytes, formatCount } from '../../../lib/format';
 import { protocolColor } from '../../../lib/protocol';
 import { formatTCPFlags } from '../../../lib/tcp';
 import { timelineLabels } from '../../../lib/traffic';
 
 type Metric = 'bytes' | 'packets';
+
+const EVENT_FIELDS = ['syn', 'fin', 'rst', 'retrans', 'dup_ack', 'zero_window', 'gap'] as const;
 
 function ChartFrame({
   title,
@@ -91,35 +94,10 @@ export default function Charts() {
     refetchInterval: interval,
   });
 
-  const protocolOption = useMemo<EChartsOption>(() => {
-    const data = protocolQuery.data;
-    if (!data || data.bucket_count === 0) return {};
-    const labels = timelineLabels(data.start_ts, data.bucket_ns, data.bucket_count);
-    return {
-      grid: { left: 64, right: 16, top: 34, bottom: 36 },
-      tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
-      legend: { top: 0, textStyle: { color: '#8b949e' }, type: 'scroll' },
-      xAxis: {
-        type: 'category',
-        data: labels,
-        axisLabel: { color: '#8b949e', hideOverlap: true },
-        axisLine: { lineStyle: { color: '#2a313a' } },
-      },
-      yAxis: {
-        type: logScale ? 'log' : 'value',
-        axisLabel: { color: '#8b949e' },
-        splitLine: { lineStyle: { color: '#21262d' } },
-      },
-      series: data.series.map((series) => ({
-        name: series.protocol,
-        type: 'bar' as const,
-        stack: 'total',
-        data: series[metric],
-        itemStyle: { color: series.protocol === 'Other' ? '#64748b' : protocolColor(series.protocol) },
-        barMaxWidth: 22,
-      })),
-    };
-  }, [protocolQuery.data, metric, logScale]);
+  const protocolOption = useMemo<EChartsOption>(
+    () => buildProtocolOption(protocolQuery.data, metric, logScale),
+    [protocolQuery.data, metric, logScale],
+  );
 
   const lengthsOption = useMemo<EChartsOption>(() => {
     const items = lengthsQuery.data?.items ?? [];
@@ -148,6 +126,7 @@ export default function Charts() {
   const eventsOption = useMemo<EChartsOption>(() => {
     const data = eventsQuery.data;
     if (!data || data.items.length === 0) return {};
+    if (!data.items.some((bucket) => EVENT_FIELDS.some((key) => bucket[key] !== 0))) return {};
     const labels = timelineLabels(data.start_ts, data.bucket_ns, data.items.length);
     const series: Array<{ key: keyof (typeof data.items)[number]; name: string; color: string }> = [
       { key: 'syn', name: 'SYN', color: '#60a5fa' },
@@ -222,8 +201,10 @@ export default function Charts() {
         {
           name: '字节数',
           type: 'bar',
-          data: items.map((item) => item.bytes),
-          itemStyle: { color: protocolColor(items[0]?.transport ?? 'TCP') },
+          data: items.map((item) => ({
+            value: item.bytes,
+            itemStyle: { color: protocolColor(item.transport) },
+          })),
           barMaxWidth: 20,
         },
       ],
@@ -232,7 +213,9 @@ export default function Charts() {
 
   const protocolData = protocolQuery.data;
   const protocolEmpty = !protocolData || protocolData.series.length === 0;
-  const eventsEmpty = !eventsQuery.data || eventsQuery.data.items.length === 0;
+  const eventsEmpty =
+    !eventsQuery.data ||
+    !eventsQuery.data.items.some((bucket) => EVENT_FIELDS.some((key) => bucket[key] !== 0));
   const flagsItems = flagsQuery.data?.items ?? [];
   const serviceItems = servicesQuery.data?.items ?? [];
   const lengthsItems = lengthsQuery.data?.items ?? [];

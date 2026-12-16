@@ -88,7 +88,7 @@ function tcpFrame(index: number): Buffer {
   const payload = Buffer.from('hello!', 'ascii');
   const src = ipv4(10, 0, 0, 1);
   const dst = ipv4(10, 0, 0, 2);
-  const tcp = tcpHeader(50000 + (index % 1000), 8080, 2000 + index, 0x18);
+  const tcp = tcpHeader(50000 + (index % 1000), 8080, 2000 + index, index === 3 ? 0x19 : 0x18);
   const ip = ipv4Header(6, src, dst, 20 + tcp.length + payload.length, index);
   return ethernet(Buffer.concat([ip, tcp, payload]));
 }
