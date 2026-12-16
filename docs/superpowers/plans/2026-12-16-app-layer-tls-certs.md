@@ -8264,3 +8264,29 @@ git commit -m "feat: add TLS and certificate page"
 
 ---
 
+
+## 执行后修订（2026-12-16）
+
+按 Subagent-driven 方式在 worktree `app-tls-certs` 执行 7 个任务并 fast-forward 合并到本地 `main`。实现提交为 `350a99a`（Task 1）、`2f55b75` + `5854ce2`（Task 2 与解析边界修复）、`3c667e5`（Task 3）、`085276e`（Task 4）、`b986013`（Task 5）、`3650ae4` + `6fe3f23`（Task 6 与类型修复）、`9a99d5d`（Task 7）、`9b4be2f`（终审收尾修复）。整分支终审结论 **Ready to merge**（无 Critical/Important，4 项 Minor），收尾修复后定向复审 Approved / Ready to merge。合并后 `main` 代码提交为 `9b4be2f`。
+
+### 最终验证（合并后 main，`9b4be2f`）
+
+- Go：`gofmt -l internal cmd` 无输出，`go vet ./...` 无输出，`go test -count=1 ./...` 全通过，顶层 `--- PASS` 273 行（起点 261；比计划验证记录的 271 多 2 行，来自 Task 2 修复新增的 `TestJA4IgnoresGREASEOnlySignatureAlgorithms` 与 `TestParseCertificatesRobustness`）；`go.mod`、`go.sum`、`web/pnpm-lock.yaml` 未变化。
+- 前端：`npx tsc --noEmit` 通过；`pnpm test` 13 个文件 61 个测试通过；`pnpm build` 成功；`pnpm e2e` 2 个 Playwright 验收通过（约 14.4 秒）。
+- 任务评审：Task 1–7 均 Spec/Quality Approved（Task 2 与 Task 6 经一轮修复后定向复审 Approved）；最终整分支终审与收尾补丁复审均通过。
+
+### 裁决与修复记录
+
+1. **Task 2 解析边界 Minor（已修复 `5854ce2`）**：初审指出三处与 spec §17.5.2 的细微偏差——仅含 GREASE 的 `signature_algorithms` 仍追加 `_`；证书条数上限只统计成功解析而非检查条目；零长度证书条目中断后续证书解析。裁定立即修复：先过滤 GREASE 算法，仅剩余非 GREASE 算法非空时追加 `_` 与算法串；证书列表跳过零长度条目继续解析；并补 JA4 与证书健壮性测试。后续终审指出“按检查条目计数”会让 32 个零长度坏条目挡掉后续有效证书，最终收尾 `9b4be2f` 改为按成功解析证书数上限 32（每次迭代仍消费 3 字节长度，输入长度保证终止）并补 32 个零长度条目后有效证书用例。
+2. **Task 6 类型缺口 Important（已修复 `6fe3f23`）**：计划 Task 6 的文件块意外遗漏了 `web/src/api/types.ts` 中 `Packet` 的 `tls_sni`/`tls_version` 两字段，评审对照 spec §17.5.1/§17.5.5 与后端 JSON 发现。裁定以后端/spec 为准补齐两字段，tsc/vitest/build 复验通过并定向复审 Approved。
+3. **收尾修复 `9b4be2f`**：除上述证书上限语义外，补充 API 对 64 位非十六进制下载摘要返回 400 `bad_request` 的断言。
+4. **终审 Minor 未改项裁定**：
+   - Worktree 的 `web/node_modules` 符号链接未被 `.gitignore` 的 `/web/node_modules/`（仅匹配目录）忽略：在合并前删除链接并确认未提交；不修改 `.gitignore`，正常主仓库目录仍被忽略。
+   - `TLSReport.total == 0` 时 TLS 分析卡片显示空状态、隐藏证书总数/自签证书 KPI，而证书卡片仍列出证书（证书-only 段场景）：接受为与 DNS/HTTP 页面一致的空状态行为，证书数据仍可见；后续如需可在证书卡片单独加 KPI，记录为扩展项。
+   - `tls.handshake.version` 别名与 `tls.sni`/`tls.version` 运行时查询过滤仅有编译级单测：接受，共享映射与参数化 SQL 路径已由既有过滤器测试覆盖。
+5. **既有 Minor 备注接受**：`CertificateDER` 直接比较 `sql.ErrNoRows`（`database/sql` 返回该哨兵值，行为正确）；合成证书若 `DER` 为 nil 会因 `der BLOB NOT NULL` 插入失败（真实解析器始终设置 DER）；Task 1 时 `batch_facts_test` 的 TLS 消息/证书清空与级联断言因尚未写入而空泛，Task 4 接入 `insertFacts` 后已实际覆盖。
+6. **明确阶段限制（spec §17.5.5）**：仅解析单个 TCP 载荷段内的 TLS 记录与握手消息，不做跨段重组、加密应用数据解密或 TLS 1.3 加密握手消息/证书解析；同一捕获证书冲突保留首次、最多保留 32 张成功解析证书；旧捕获不自动重解析；JA3/JA4 排除 GREASE 且 JA4 另排除 padding，签名算法后缀只含非 GREASE 算法；TLS 报表查询时按连接键 FIFO 全量扫描配对，活动捕获 1 Hz 轮询重复配对，性能优化留待后续。
+
+### 阶段 3b-2 交接
+
+阶段 3b-1 已交付迁移 005、TLS 握手/证书单包解析、包列 `tls_sni`/`tls_version` 与过滤器字段（含 Wireshark 别名）、TLS 会话 FIFO 报表/证书报表/DER 下载 API、前端“TLS / 证书”页面与独立 TLS 夹具验收。阶段 3b-2（第 12 份计划）继续：HTTP 明文凭据/令牌（Basic/Bearer/Cookie/Set-Cookie/表单）与 FTP USER/PASS 提取、HTTP 响应体文件提取（SHA-256、魔数/Content-Type、下载）及对应页面；之后进入阶段 4 流重组/Follow Stream 与主机取证页。清理：worktree、分支、SDD 工作区与 `/tmp/acapa-plan11` 将删除；本计划与 spec 同步提交到仓库。
