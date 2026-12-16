@@ -123,8 +123,38 @@ func tlsOverTCP(sport, dport uint16, records []byte) []byte {
 }
 
 func TestTLS(t *testing.T) {
-	const v12 = 0x0303
+	const v12, v13 = 0x0303, 0x0304
+	name := append(append(be16(14), 0), append(be16(11), "example.com"...)...)
+	shares := append(append(be16(0x001d, 4), 1, 2, 3, 4), append(be16(0x0017, 2), 9, 9)...)
+	certs := append(append(be24(5), 1, 2, 3, 4, 5), append(be24(3), 6, 7, 8)...)
+	entry := append(append(be24(4), 1, 2, 3, 4), be16(0)...)
 	checkGolden(t, "tls.json", []goldenCase{
+		{"Client Hello with extensions", tlsOverTCP(40000, 443, tlsRecord(22, v12, tlsHandshake(1, tlsClientHello(v12, 1700000000, nil,
+			[]uint16{0x1301, 0xc02f, 0x3a3a}, []byte{0}, tlsExtensions(
+				tlsExt(0, name),
+				tlsALPN("h2", "http/1.1"),
+				tlsExt(10, be16(6, 0x001d, 0x0017, 0x3a3a)),
+				tlsExt(43, append([]byte{6}, be16(v13, v12, 0x3a3a)...)),
+				tlsExt(51, append(be16(uint16(len(shares))), shares...)),
+				tlsExt(0x1234, []byte{1, 2, 3}),
+				tlsExt(0x3a3a, nil),
+				tlsExt(13, []byte{4, 3, 8, 4}),
+			))))), layers.LinkTypeEthernet, "tls", 0},
+		{"Client Hello without extensions", tlsOverTCP(40000, 443, testpackets.TLSClientHello()), layers.LinkTypeEthernet, "tls", 0},
+		{"Client Hello in a record of version TLS 1.3", tlsOverTCP(40000, 443, tlsRecord(22, v13, tlsHandshake(1, tlsClientHello(v12, 1700000000, nil,
+			[]uint16{0x1301}, []byte{0}, nil)))), layers.LinkTypeEthernet, "tls", 0},
+		{"Server Hello with extensions", tlsOverTCP(443, 40000, tlsRecord(22, v12, tlsHandshake(2, tlsServerHello(v12, 1700000001, nil, 0x1301, tlsExtensions(
+			tlsExt(43, be16(v13)),
+			tlsExt(51, be16(0x001d, 4, 1, 2, 3, 4)),
+			tlsALPN("h2"),
+			tlsExt(11, []byte{1, 0}),
+			tlsExt(65281, []byte{0}),
+		))))), layers.LinkTypeEthernet, "tls", 0},
+		{"Server Hello with a session ID", tlsOverTCP(443, 40000, tlsRecord(22, v12, tlsHandshake(2, tlsServerHello(v12, 1700000001, []byte{0xaa, 0xbb, 0xcc, 0xdd}, 0xc02f, nil)))),
+			layers.LinkTypeEthernet, "tls", 0},
+		{"Certificate with two certificates", tlsOverTCP(443, 40000, tlsRecord(22, v12, tlsHandshake(11, append(be24(len(certs)), certs...)))), layers.LinkTypeEthernet, "tls", 0},
+		{"Certificate of TLS 1.3 with a request context", tlsOverTCP(443, 40000, tlsRecord(22, v12, tlsHandshake(11,
+			append(append([]byte{3}, 'a', 'b', 'c'), append(be24(len(entry)), entry...)...)))), layers.LinkTypeEthernet, "tls", 0},
 		{"Several handshake messages in one record", tlsOverTCP(443, 40000, tlsRecord(22, v12, append(tlsHandshake(14, nil), tlsHandshake(20, make([]byte, 12))...))),
 			layers.LinkTypeEthernet, "tls", 0},
 		{"Handshake message that goes on in another record", tlsOverTCP(443, 40000, tlsRecord(22, v12, append([]byte{11, 0, 0, 100}, make([]byte, 10)...))),
@@ -143,7 +173,11 @@ func TestTLS(t *testing.T) {
 		{"Record cut by the end of the segment", tlsOverTCP(40000, 443, append([]byte{22, 3, 3, 1, 44}, make([]byte, 10)...)), layers.LinkTypeEthernet, "tls", 0},
 		{"Record of an unknown type", tlsOverTCP(40000, 443, tlsRecord(42, v12, []byte{1, 2, 3})), layers.LinkTypeEthernet, "tls", 0},
 		{"Bytes that are not a record behind a record", tlsOverTCP(40000, 443, append(tlsRecord(20, v12, []byte{1}), 0x30, 0x82, 0x01, 0x1e, 1, 2, 3, 4, 5, 6, 7)), layers.LinkTypeEthernet, "tls", 0},
+		{"Record of a version Wireshark does not know", tlsOverTCP(40000, 443, tlsRecord(22, 0x0305, tlsHandshake(1, tlsClientHello(v12, 1700000000, nil, []uint16{0x1301}, []byte{0}, nil)))),
+			layers.LinkTypeEthernet, "tls", 0},
 		{"Record whose header the segment cuts", tlsOverTCP(40000, 443, append(tlsRecord(20, v12, []byte{1}), 22, 3, 3)), layers.LinkTypeEthernet, "tls", 0},
+		{"Client Hello that ends inside its cipher suites", tlsOverTCP(40000, 443, tlsRecord(22, v12, tlsHandshake(1, tlsClientHello(v12, 1700000000, nil, []uint16{0x1301}, []byte{0}, nil)[:37]))),
+			layers.LinkTypeEthernet, "tls", 0},
 	})
 }
 

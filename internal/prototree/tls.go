@@ -25,6 +25,7 @@ package prototree
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/gopacket/gopacket/layers"
 
@@ -196,11 +197,67 @@ func (r *tlsReader) handshake(rec *model.Node, at, end int, version uint16) stri
 	return "Handshake Protocol: " + label
 }
 
-func (r *tlsReader) clientHello(n *model.Node, at, end int, version uint16) {}
+func (r *tlsReader) clientHello(n *model.Node, at, end int, version uint16) {
+	b := r.b
+	at = r.hello(n, at, end, version)
+	if at < 0 || !r.fits(at, 2, end, "the cipher suites length") {
+		return
+	}
+	size := int(b.u16(at))
+	b.field(n, at, 2, "Cipher Suites Length", "tls.handshake.cipher_suites_length", dec(size), dec(size))
+	at += 2
+	if !r.fits(at, size, end, "the cipher suites") {
+		return
+	}
+	r.cipherSuites(n, at, at+size)
+	at += size
+	if !r.fits(at, 1, end, "the compression methods length") {
+		return
+	}
+	size = int(b.u8(at))
+	b.field(n, at, 1, "Compression Methods Length", "tls.handshake.comp_methods_length", dec(size), dec(size))
+	at++
+	if !r.fits(at, size, end, "the compression methods") {
+		return
+	}
+	r.compressionMethods(n, at, at+size)
+	at += size
+	if at < end {
+		r.extensions(n, at, end, false)
+	}
+}
 
-func (r *tlsReader) serverHello(n *model.Node, at, end int, version uint16) {}
+func (r *tlsReader) serverHello(n *model.Node, at, end int, version uint16) {
+	b := r.b
+	at = r.hello(n, at, end, version)
+	if at < 0 || !r.fits(at, 3, end, "the cipher suite and the compression method") {
+		return
+	}
+	v, c := b.u16(at), b.u8(at+2)
+	b.field(n, at, 2, "Cipher Suite", "tls.handshake.ciphersuite", hexOf(v, 4), named(tlsCipherSuites, v, hexOf(v, 4)))
+	b.field(n, at+2, 1, "Compression Method", "tls.handshake.comp_method", dec(c), compressionMethod(c))
+	at += 3
+	if at < end {
+		r.extensions(n, at, end, true)
+	}
+}
 
-func (r *tlsReader) certificate(n *model.Node, at, end int) {}
+// certificate reads a Certificate message. TLS 1.3 puts a certificate request context in front of the list and
+// extensions behind every certificate. The version of the session is not known here, so the layout that fits the
+// bytes is the one that is read.
+func (r *tlsReader) certificate(n *model.Node, at, end int) {
+	mark := len(n.Children)
+	if r.certificate13(n, at, end) {
+		return
+	}
+	// What the layout that did not fit added to the tree is not part of the message.
+	n.Children = n.Children[:mark]
+	if r.certificate12(n, at, end) {
+		return
+	}
+	n.Children = n.Children[:mark]
+	r.b.fail(at, "the message is not a certificate list")
+}
 
 // alertName is the name Wireshark puts into the Info column for an alert level or description.
 func alertName(names map[uint8]string, v uint8) string {
@@ -240,4 +297,381 @@ func nameOr[V unsigned](names map[V]string, v V, fallback string) string {
 		return name
 	}
 	return fmt.Sprintf(fallback, v)
+}
+
+var tlsServerNameTypes = map[uint8]string{0: "host_name"}
+
+// hello reads what a Client Hello and a Server Hello have in common up to the session ID and returns where the
+// session ID ends, or -1 when the message ends before that.
+func (r *tlsReader) hello(n *model.Node, at, end int, version uint16) int {
+	b := r.b
+	if !r.fits(at, 35, end, "the version, the random and the session ID length") {
+		return -1
+	}
+	v := b.u16(at)
+	b.field(n, at, 2, "Version", "tls.handshake.version", hexOf(v, 4), named(tlsVersions, v, hexOf(v, 4)))
+	r.random(n, at+2, version)
+	at += 34
+	size := int(b.u8(at))
+	b.field(n, at, 1, "Session ID Length", "tls.handshake.session_id_length", dec(size), dec(size))
+	at++
+	if !r.fits(at, size, end, "the session ID") {
+		return -1
+	}
+	if size > 0 {
+		raw := b.buf[at : at+size]
+		b.field(n, at, size, "Session ID", "tls.handshake.session_id", blob(raw), blob(raw))
+	}
+	return at + size
+}
+
+func (r *tlsReader) random(n *model.Node, at int, version uint16) {
+	b := r.b
+	raw := b.buf[at : at+32]
+	f := b.field(n, at, 32, "Random", "tls.handshake.random", blob(raw), blob(raw))
+	if version == 0x0304 {
+		// TLS 1.3 has no time in the random.
+		return
+	}
+	secs := b.u32(at)
+	b.field(f, at, 4, "GMT Unix Time", "tls.handshake.random_time", dec(secs), time.Unix(int64(secs), 0).UTC().Format("Jan 2, 2006 15:04:05 MST"))
+	b.field(f, at+4, 28, "Random Bytes", "tls.handshake.random_bytes", blob(raw[4:]), blob(raw[4:]))
+}
+
+func (r *tlsReader) cipherSuites(n *model.Node, at, end int) {
+	b := r.b
+	count := (end - at) / 2
+	g := r.group(n, at, end-at, "Cipher Suites", "tls.handshake.ciphersuites", fmt.Sprintf("Cipher Suites (%d suite%s)", count, plural(count)))
+	for ; at+2 <= end; at += 2 {
+		v := b.u16(at)
+		b.field(g, at, 2, "Cipher Suite", "tls.handshake.ciphersuite", hexOf(v, 4), named(tlsCipherSuites, v, hexOf(v, 4)))
+	}
+}
+
+func (r *tlsReader) compressionMethods(n *model.Node, at, end int) {
+	b := r.b
+	count := end - at
+	g := r.group(n, at, count, "Compression Methods", "tls.handshake.comp_methods", fmt.Sprintf("Compression Methods (%d method%s)", count, plural(count)))
+	for ; at < end; at++ {
+		v := b.u8(at)
+		b.field(g, at, 1, "Compression Method", "tls.handshake.comp_method", dec(v), compressionMethod(v))
+	}
+}
+
+// compressionMethod is how Wireshark shows a compression method: by number below the reserved range, by range above.
+func compressionMethod(v uint8) string {
+	switch {
+	case v < 64:
+		return dec(v)
+	case v < 193:
+		return fmt.Sprintf("Reserved - to be assigned by IANA (%d)", v)
+	default:
+		return fmt.Sprintf("Private use range (%d)", v)
+	}
+}
+
+// extensions reads the extension list that starts at at and ends at end.
+func (r *tlsReader) extensions(n *model.Node, at, end int, server bool) {
+	b := r.b
+	if !r.fits(at, 2, end, "the extensions length") {
+		return
+	}
+	total := int(b.u16(at))
+	b.field(n, at, 2, "Extensions Length", "tls.handshake.extensions_length", dec(total), dec(total))
+	at += 2
+	if !r.fits(at, total, end, "the extensions") {
+		return
+	}
+	end = at + total
+	for end-at >= 4 {
+		typ, size := b.u16(at), int(b.u16(at+2))
+		ext := b.add(n, &model.Node{Name: "Extension", Field: "tls.handshake.extension",
+			Show: fmt.Sprintf("Extension: %s (len=%d)", nameOr(tlsExtensionTypes, typ, "Unknown (%d)"), size)}, at, min(4+size, end-at))
+		b.field(ext, at, 2, "Type", "tls.handshake.extension.type", dec(typ), named(tlsExtensionTypes, typ, dec(typ)))
+		b.field(ext, at+2, 2, "Length", "tls.handshake.extension.len", dec(size), dec(size))
+		at += 4
+		if !r.fits(at, size, end, "the extension data") {
+			return
+		}
+		// Wireshark appends what some extensions tell to the title of the extension.
+		var more string
+		switch typ {
+		case 0:
+			more = r.serverName(ext, at, at+size)
+		case 16:
+			r.alpn(ext, at, at+size)
+		case 10:
+			r.supportedGroups(ext, at, at+size)
+		case 43:
+			more = r.supportedVersions(ext, at, at+size, server)
+		case 40, 51:
+			more = r.keyShare(ext, at, at+size, server)
+		default:
+			raw := b.buf[at : at+size]
+			b.field(ext, at, size, "Data", "tls.handshake.extension.data", blob(raw), blob(raw))
+		}
+		ext.Show += more
+		at += size
+		if !b.ok() {
+			return
+		}
+	}
+}
+
+// serverName reads the server names of a server_name extension; the first host name goes into the Info column.
+func (r *tlsReader) serverName(ext *model.Node, at, end int) string {
+	b := r.b
+	sub := b.add(ext, &model.Node{Name: "Server Name Indication extension"}, at, end-at)
+	if !r.fits(at, 2, end, "the server name list length") {
+		return ""
+	}
+	total := int(b.u16(at))
+	b.field(sub, at, 2, "Server Name list length", "tls.handshake.extensions_server_name_list_len", dec(total), dec(total))
+	at += 2
+	if !r.fits(at, total, end, "the server name list") {
+		return ""
+	}
+	end = at + total
+	more := ""
+	for at < end {
+		if !r.fits(at, 3, end, "a server name") {
+			return more
+		}
+		typ, size := b.u8(at), int(b.u16(at+1))
+		b.field(sub, at, 1, "Server Name Type", "tls.handshake.extensions_server_name_type", dec(typ), named(tlsServerNameTypes, typ, dec(typ)))
+		b.field(sub, at+1, 2, "Server Name length", "tls.handshake.extensions_server_name_len", dec(size), dec(size))
+		at += 3
+		if !r.fits(at, size, end, "a server name") {
+			return more
+		}
+		name := printable(string(b.buf[at : at+size]))
+		b.field(sub, at, size, "Server Name", "tls.handshake.extensions_server_name", name, name)
+		if typ == 0 {
+			more = " name=" + name
+			r.info[len(r.info)-1] += " (SNI=" + name + ")"
+		}
+		at += size
+	}
+	return more
+}
+
+func (r *tlsReader) alpn(ext *model.Node, at, end int) {
+	b := r.b
+	if !r.fits(at, 2, end, "the ALPN length") {
+		return
+	}
+	total := int(b.u16(at))
+	b.field(ext, at, 2, "ALPN Extension Length", "tls.handshake.extensions_alpn_len", dec(total), dec(total))
+	at += 2
+	if !r.fits(at, total, end, "the ALPN protocols") {
+		return
+	}
+	end = at + total
+	g := r.group(ext, at, total, "ALPN Protocol", "tls.handshake.extensions_alpn_list", "")
+	for at < end {
+		if !r.fits(at, 1, end, "an ALPN protocol") {
+			return
+		}
+		size := int(b.u8(at))
+		b.field(g, at, 1, "ALPN string length", "tls.handshake.extensions_alpn_str_len", dec(size), dec(size))
+		at++
+		if !r.fits(at, size, end, "an ALPN protocol") {
+			return
+		}
+		name := printable(string(b.buf[at : at+size]))
+		b.field(g, at, size, "ALPN Next Protocol", "tls.handshake.extensions_alpn_str", name, name)
+		at += size
+	}
+}
+
+func (r *tlsReader) supportedGroups(ext *model.Node, at, end int) {
+	b := r.b
+	if !r.fits(at, 2, end, "the supported groups length") {
+		return
+	}
+	total := int(b.u16(at))
+	b.field(ext, at, 2, "Supported Groups List Length", "tls.handshake.extensions_supported_groups_length", dec(total), dec(total))
+	at += 2
+	if !r.fits(at, total, end, "the supported groups") {
+		return
+	}
+	end = at + total
+	count := (end - at) / 2
+	g := r.group(ext, at, total, "Supported Groups", "tls.handshake.extensions_supported_groups", fmt.Sprintf("Supported Groups (%d group%s)", count, plural(count)))
+	for ; at+2 <= end; at += 2 {
+		v := b.u16(at)
+		b.field(g, at, 2, "Supported Group", "tls.handshake.extensions_supported_group", dec(v), named(tlsGroups, v, dec(v)))
+	}
+}
+
+// supportedVersions reads a supported_versions extension: a list in a Client Hello, one version in a Server Hello.
+func (r *tlsReader) supportedVersions(ext *model.Node, at, end int, server bool) string {
+	b := r.b
+	var names []string
+	add := func(at int) {
+		v := b.u16(at)
+		b.field(ext, at, 2, "Supported Version", "tls.handshake.extensions.supported_version", hexOf(v, 4), named(tlsVersions, v, hexOf(v, 4)))
+		if !isGREASE(v) {
+			names = append(names, nameOr(tlsVersions, v, "Unknown (0x%04x)"))
+		}
+	}
+	if server {
+		if !r.fits(at, 2, end, "the supported version") {
+			return ""
+		}
+		add(at)
+	} else {
+		if !r.fits(at, 1, end, "the supported versions length") {
+			return ""
+		}
+		total := int(b.u8(at))
+		b.field(ext, at, 1, "Supported Versions length", "tls.handshake.extensions.supported_versions_len", dec(total), dec(total))
+		at++
+		if !r.fits(at, total, end, "the supported versions") {
+			return ""
+		}
+		for end = at + total; at+2 <= end; at += 2 {
+			add(at)
+		}
+	}
+	if len(names) == 0 {
+		return ""
+	}
+	return " " + strings.Join(names, ", ")
+}
+
+// keyShare reads a key_share extension: a list of entries in a Client Hello, one entry in a Server Hello.
+func (r *tlsReader) keyShare(ext *model.Node, at, end int, server bool) string {
+	b := r.b
+	sub := b.add(ext, &model.Node{Name: "Key Share extension"}, at, end-at)
+	var names []string
+	if server {
+		if next, name := r.keyShareEntry(sub, at, end); next > 0 {
+			names = append(names, name)
+		}
+	} else {
+		if !r.fits(at, 2, end, "the client key share length") {
+			return ""
+		}
+		total := int(b.u16(at))
+		b.field(sub, at, 2, "Client Key Share Length", "tls.handshake.extensions_key_share_client_length", dec(total), dec(total))
+		at += 2
+		if !r.fits(at, total, end, "the client key shares") {
+			return ""
+		}
+		for end = at + total; end-at >= 4; {
+			next, name := r.keyShareEntry(sub, at, end)
+			if next < 0 {
+				break
+			}
+			names = append(names, name)
+			at = next
+		}
+	}
+	if len(names) == 0 {
+		return ""
+	}
+	return " " + strings.Join(names, ", ")
+}
+
+// keyShareEntry reads the entry [at, end) and returns where it ends and the name of its group.
+func (r *tlsReader) keyShareEntry(sub *model.Node, at, end int) (int, string) {
+	b := r.b
+	if !r.fits(at, 4, end, "a key share entry") {
+		return -1, ""
+	}
+	group, size := b.u16(at), int(b.u16(at+2))
+	if !r.fits(at+4, size, end, "a key exchange") {
+		return -1, ""
+	}
+	name := nameOr(tlsGroups, group, "Unknown (%d)")
+	e := b.add(sub, &model.Node{Name: "Key Share Entry", Show: fmt.Sprintf("Key Share Entry: Group: %s, Key Exchange length: %d", name, size)}, at, 4+size)
+	b.field(e, at, 2, "Group", "tls.handshake.extensions_key_share_group", dec(group), named(tlsGroups, group, dec(group)))
+	b.field(e, at+2, 2, "Key Exchange Length", "tls.handshake.extensions_key_share_key_exchange_length", dec(size), dec(size))
+	raw := b.buf[at+4 : at+4+size]
+	b.field(e, at+4, size, "Key Exchange", "tls.handshake.extensions_key_share_key_exchange", blob(raw), blob(raw))
+	return at + 4 + size, name
+}
+
+func (r *tlsReader) certificate13(n *model.Node, at, end int) bool {
+	b := r.b
+	if end-at < 4 {
+		return false
+	}
+	size := int(b.u8(at))
+	if at+4+size > end {
+		return false
+	}
+	b.field(n, at, 1, "Certificate Request Context Length", "tls.handshake.certificate_request_context_length", dec(size), dec(size))
+	at++
+	if size > 0 {
+		raw := b.buf[at : at+size]
+		b.field(n, at, size, "Certificate Request Context", "tls.handshake.certificate_request_context", blob(raw), blob(raw))
+	}
+	return r.certificates(n, at+size, end, true)
+}
+
+func (r *tlsReader) certificate12(n *model.Node, at, end int) bool {
+	if end-at < 3 {
+		return false
+	}
+	return r.certificates(n, at, end, false)
+}
+
+// certificates reads the list that starts at at: its length and one entry per certificate. It reports false when
+// the bytes are not such a list.
+func (r *tlsReader) certificates(n *model.Node, at, end int, extensions bool) bool {
+	b := r.b
+	total := r.u24(at)
+	if at+3+total != end {
+		return false
+	}
+	b.field(n, at, 3, "Certificates Length", "tls.handshake.certificates_length", dec(total), dec(total))
+	at += 3
+	var list *model.Node
+	if total > 0 {
+		list = r.group(n, at, total, "Certificates", "tls.handshake.certificates", fmt.Sprintf("Certificates (%d bytes)", total))
+	}
+	for at < end {
+		if end-at < 3 {
+			return false
+		}
+		size := r.u24(at)
+		b.field(list, at, 3, "Certificate Length", "tls.handshake.certificate_length", dec(size), dec(size))
+		at += 3
+		if at+size > end {
+			return false
+		}
+		raw := b.buf[at : at+size]
+		b.field(list, at, size, "Certificate", "tls.handshake.certificate", blob(raw), blob(raw))
+		at += size
+		if extensions {
+			if end-at < 2 || at+2+int(b.u16(at)) > end {
+				return false
+			}
+			size = int(b.u16(at))
+			r.extensions(list, at, at+2+size, false)
+			if !b.ok() {
+				return true
+			}
+			at += 2 + size
+		}
+	}
+	return true
+}
+
+func (r *tlsReader) group(parent *model.Node, at, size int, name, id, show string) *model.Node {
+	return r.b.add(parent, &model.Node{Name: name, Field: id, Show: show}, at, size)
+}
+
+// isGREASE reports whether v is one of the values RFC 8701 reserves for keeping implementations honest.
+func isGREASE(v uint16) bool {
+	return v&0x0f0f == 0x0a0a && v>>8 == v&0xff
+}
+
+func plural(n int) string {
+	if n == 1 {
+		return ""
+	}
+	return "s"
 }
