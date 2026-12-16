@@ -30,6 +30,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gopacket/gopacket/layers"
+
 	"github.com/sre-zone/acapa/internal/model"
 	"github.com/sre-zone/acapa/internal/store"
 )
@@ -75,6 +77,9 @@ func seedQueryAPICapture(t *testing.T, st *store.Store) *model.Capture {
 			Info: "Client Hello", TCPFlags: model.TCPFlagSYN, Service: "tls", AppFlags: model.AppFlagTLSHandshake,
 			Malformed: true, ChecksumBad: true,
 		}, 0x04),
+	}
+	if err := st.StartCapture(ctx, c.ID, "pcap", uint32(layers.LinkTypeEthernet), "Ethernet"); err != nil {
+		t.Fatal(err)
 	}
 	if err := st.InsertPackets(ctx, c.ID, rows, nil); err != nil {
 		t.Fatal(err)

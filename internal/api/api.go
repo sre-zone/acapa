@@ -48,6 +48,7 @@ func (a *API) Routes() http.Handler {
 	mux.HandleFunc("GET /api/v1/captures/{id}", a.getCapture)
 	mux.HandleFunc("DELETE /api/v1/captures/{id}", a.deleteCapture)
 	mux.HandleFunc("GET /api/v1/captures/{id}/packets", a.listPackets)
+	mux.HandleFunc("GET /api/v1/captures/{id}/packets/export", a.exportPackets)
 	mux.HandleFunc("GET /api/v1/packets/{id}", a.getPacket)
 	mux.HandleFunc("GET /api/v1/captures/{id}/stats/protocols", a.protocolStats)
 	mux.HandleFunc("GET /api/v1/captures/{id}/stats/endpoints", a.endpointStats)
@@ -64,6 +65,7 @@ func (a *API) Routes() http.Handler {
 		"/api/v1/captures":                          "GET, POST",
 		"/api/v1/captures/{id}":                     "GET, DELETE",
 		"/api/v1/captures/{id}/packets":             "GET",
+		"/api/v1/captures/{id}/packets/export":      "GET",
 		"/api/v1/packets/{id}":                      "GET",
 		"/api/v1/captures/{id}/stats/protocols":     "GET",
 		"/api/v1/captures/{id}/stats/endpoints":     "GET",
