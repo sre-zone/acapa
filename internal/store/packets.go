@@ -58,7 +58,12 @@ type CaptureProgress struct {
 
 // InsertPackets stores rows in one transaction. When progress is non-nil, the counters are written in the same transaction.
 func (s *Store) InsertPackets(ctx context.Context, captureID int64, rows []PacketRow, progress *CaptureProgress) error {
-	if len(rows) == 0 && progress == nil {
+	return s.InsertBatch(ctx, captureID, rows, progress, nil)
+}
+
+// InsertBatch stores rows, their fact deltas and, when non-nil, the progress counters in one transaction.
+func (s *Store) InsertBatch(ctx context.Context, captureID int64, rows []PacketRow, progress *CaptureProgress, facts *model.BatchFacts) error {
+	if len(rows) == 0 && progress == nil && facts == nil {
 		return nil
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -68,6 +73,11 @@ func (s *Store) InsertPackets(ctx context.Context, captureID int64, rows []Packe
 	defer tx.Rollback()
 	if err := s.insertPacketRows(ctx, tx, captureID, rows); err != nil {
 		return err
+	}
+	if facts != nil {
+		if err := insertFacts(ctx, tx, captureID, facts); err != nil {
+			return err
+		}
 	}
 	if progress != nil {
 		if err := writeProgress(ctx, tx, captureID, *progress); err != nil {

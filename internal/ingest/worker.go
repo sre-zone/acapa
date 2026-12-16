@@ -36,6 +36,7 @@ import (
 	"modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
 
+	"github.com/sre-zone/acapa/internal/analyze"
 	"github.com/sre-zone/acapa/internal/decode"
 	"github.com/sre-zone/acapa/internal/model"
 	"github.com/sre-zone/acapa/internal/pcapfile"
@@ -136,7 +137,8 @@ func (s *Service) process(ctx context.Context, id int64) {
 		return
 	}
 	state := &progress{}
-	result := s.readBatches(ctx, id, r, state)
+	an := analyze.New()
+	result := s.readBatches(ctx, id, r, state, an)
 	if result.cancelled {
 		return
 	}
@@ -169,7 +171,7 @@ type batchOutcome struct {
 }
 
 // readBatches reads the file packet by packet, decoding each into a row and storing rows in batches of at most batchMaxPackets packets or batchMaxBytes raw bytes, whichever comes first, with the progress counters in the same transaction. When the context is cancelled it stores the rows in hand and moves the capture back to queued.
-func (s *Service) readBatches(ctx context.Context, id int64, r *pcapfile.Reader, state *progress) batchOutcome {
+func (s *Service) readBatches(ctx context.Context, id int64, r *pcapfile.Reader, state *progress, an *analyze.Analyzer) batchOutcome {
 	rows := make([]store.PacketRow, 0, batchMaxPackets)
 	size := 0
 	flush := func(c context.Context) error {
@@ -177,7 +179,8 @@ func (s *Service) readBatches(ctx context.Context, id int64, r *pcapfile.Reader,
 			return nil
 		}
 		snapshot := state.snapshot(r.BytesRead())
-		if err := s.withBusy(c, func(c context.Context) error { return s.store.InsertPackets(c, id, rows, &snapshot) }); err != nil {
+		facts := an.Take()
+		if err := s.withBusy(c, func(c context.Context) error { return s.store.InsertBatch(c, id, rows, &snapshot, &facts) }); err != nil {
 			return err
 		}
 		rows = rows[:0]
@@ -220,7 +223,7 @@ func (s *Service) readBatches(ctx context.Context, id int64, r *pcapfile.Reader,
 		if err != nil {
 			return fail(err.Error())
 		}
-		row, err := decodeRow(p)
+		row, err := decodeRow(p, an)
 		if err != nil {
 			return fail(err.Error())
 		}
@@ -238,8 +241,8 @@ func (s *Service) readBatches(ctx context.Context, id int64, r *pcapfile.Reader,
 	}
 }
 
-// decodeRow decodes one captured packet into a row: the tree as JSON and a copy of the raw bytes, which the reader makes valid only until the next packet is read. A panic in the pipeline becomes an error that fails the capture instead of the process.
-func decodeRow(p *pcapfile.Packet) (row store.PacketRow, err error) {
+// decodeRow decodes one captured packet into a row: the tree as JSON and a copy of the raw bytes, which the reader makes valid only until the next packet is read. The analyzer sees the decoded result before the row is stored. A panic in the pipeline becomes an error that fails the capture instead of the process.
+func decodeRow(p *pcapfile.Packet, an *analyze.Analyzer) (row store.PacketRow, err error) {
 	defer func() {
 		if v := recover(); v != nil {
 			err = fmt.Errorf("decode packet %d: panic: %v", p.Seq, v)
@@ -247,6 +250,9 @@ func decodeRow(p *pcapfile.Packet) (row store.PacketRow, err error) {
 	}()
 	frame := model.Frame{Seq: p.Seq, Timestamp: p.Timestamp, CapLen: p.CapLen, WireLen: p.WireLen}
 	res := decodePacket(p.Data, p.LinkType, frame)
+	if an != nil {
+		an.Observe(&res)
+	}
 	tree := model.MarshalNode(res.Tree)
 	raw := append([]byte(nil), p.Data...)
 	return store.PacketRow{Packet: res.Packet, Tree: tree, Raw: raw}, nil
