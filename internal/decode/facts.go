@@ -197,7 +197,10 @@ func treeMalformed(n *model.Node) bool {
 
 func layerSpans(ls []gopacket.Layer, service string) []LayerSpan {
 	spans := make([]LayerSpan, 0, len(ls))
-	for _, l := range ls {
+	for i, l := range ls {
+		if i > 0 && ls[i-1].LayerType() == layers.LayerTypeICMPv6 && strings.HasPrefix(l.LayerType().String(), "ICMPv6") {
+			continue
+		}
 		name := prototree.Abbr(l.LayerType())
 		if prototree.IsData(l.LayerType()) && service != "" {
 			name = service
@@ -248,11 +251,16 @@ func checksumBad(ls []gopacket.Layer, frame model.Frame) bool {
 	}
 	var netLayer gopacket.NetworkLayer
 	fragmented := false
+	ipv4Seen := false
 	for _, l := range ls {
 		switch v := l.(type) {
 		case *layers.IPv4:
 			netLayer = v
 			fragmented = v.Flags&layers.IPv4MoreFragments != 0 || v.FragOffset != 0
+			if ipv4Seen {
+				continue
+			}
+			ipv4Seen = true
 			if len(v.Contents) < int(v.IHL)*4 {
 				continue
 			}
@@ -278,6 +286,12 @@ func checksumBad(ls []gopacket.Layer, frame model.Frame) bool {
 			if fragmented || netLayer == nil {
 				continue
 			}
+			if v.Checksum == 0 {
+				if _, ok := netLayer.(*layers.IPv4); !ok {
+					return true
+				}
+				continue
+			}
 			if err := v.SetNetworkLayerForChecksum(netLayer); err != nil {
 				continue
 			}
@@ -285,11 +299,14 @@ func checksumBad(ls []gopacket.Layer, frame model.Frame) bool {
 				return true
 			}
 		case *layers.ICMPv4:
+			if fragmented {
+				continue
+			}
 			if err, res := v.VerifyChecksum(); err == nil && !res.Valid {
 				return true
 			}
 		case *layers.ICMPv6:
-			if netLayer == nil {
+			if fragmented || netLayer == nil {
 				continue
 			}
 			if err := v.SetNetworkLayerForChecksum(netLayer); err != nil {

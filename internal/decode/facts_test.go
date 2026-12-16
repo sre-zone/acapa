@@ -262,3 +262,86 @@ func TestChecksumBad(t *testing.T) {
 		t.Errorf("truncated capture should not be marked checksum_bad")
 	}
 }
+
+func TestLayerSpansICMPv6(t *testing.T) {
+	data := buildSigned(t, testpackets.Ethernet(layers.EthernetTypeIPv6), testpackets.IPv6(layers.IPProtocolICMPv6), &layers.ICMPv6{TypeCode: 128 << 8}, gopacket.Payload([]byte{0, 1, 0, 2}))
+	res := decodeFrame(t, data, layers.LinkTypeEthernet)
+	var names []string
+	for _, span := range res.Layers {
+		names = append(names, span.Name)
+	}
+	if want := []string{"eth", "ipv6", "icmpv6"}; !reflect.DeepEqual(names, want) {
+		t.Errorf("layer spans = %v, want %v", names, want)
+	}
+	if want := len(data) - 14 - 40; len(res.Layers) != 3 || res.Layers[2].Bytes != want {
+		t.Errorf("layer spans = %+v, want last bytes %d", res.Layers, want)
+	}
+	if res.Packet.ChecksumBad {
+		t.Error("valid ICMPv6 echo has checksum_bad = true")
+	}
+}
+
+func TestZeroUDPChecksum(t *testing.T) {
+	zeroBytes := func(data []byte, at int) []byte {
+		out := append([]byte(nil), data...)
+		out[at], out[at+1] = 0, 0
+		return out
+	}
+	ipv4 := buildSigned(t, testpackets.Ethernet(layers.EthernetTypeIPv4), testpackets.IPv4(layers.IPProtocolUDP), testpackets.UDP(40000, 40001), gopacket.Payload([]byte("hi!")))
+	if decodeFrame(t, zeroBytes(ipv4, 14+20+6), layers.LinkTypeEthernet).Packet.ChecksumBad {
+		t.Error("IPv4 UDP zero checksum reported as bad")
+	}
+	ipv6 := buildSigned(t, testpackets.Ethernet(layers.EthernetTypeIPv6), testpackets.IPv6(layers.IPProtocolUDP), testpackets.UDP(40000, 40001), gopacket.Payload([]byte("hi!")))
+	if !decodeFrame(t, zeroBytes(ipv6, 14+40+6), layers.LinkTypeEthernet).Packet.ChecksumBad {
+		t.Error("IPv6 UDP zero checksum not reported as bad")
+	}
+}
+
+func TestOuterIPv4ChecksumOnly(t *testing.T) {
+	data := buildSigned(t, testpackets.Ethernet(layers.EthernetTypeIPv4), testpackets.IPv4(layers.IPProtocolIPv4), testpackets.IPv4(layers.IPProtocolICMPv4), &layers.ICMPv4{TypeCode: 8 << 8, Id: 1, Seq: 1}, gopacket.Payload([]byte("ping")))
+	corrupt := func(at int) []byte {
+		out := append([]byte(nil), data...)
+		out[at] ^= 0x01
+		return out
+	}
+	if decodeFrame(t, corrupt(14+20+10), layers.LinkTypeEthernet).Packet.ChecksumBad {
+		t.Error("corrupt inner IPv4 header checksum reported as bad")
+	}
+	if !decodeFrame(t, corrupt(14+10), layers.LinkTypeEthernet).Packet.ChecksumBad {
+		t.Error("corrupt outer IPv4 header checksum not reported as bad")
+	}
+	res := decodeFrame(t, corrupt(14+20+10), layers.LinkTypeEthernet)
+	ipv4s := 0
+	for _, span := range res.Layers {
+		if span.Name == "ipv4" {
+			ipv4s++
+		}
+	}
+	if ipv4s != 2 {
+		t.Fatalf("nested packet has %d ipv4 spans, want 2", ipv4s)
+	}
+}
+
+func TestFragmentedICMPv6SkipsChecksum(t *testing.T) {
+	data := buildSigned(t,
+		testpackets.Ethernet(layers.EthernetTypeIPv6),
+		testpackets.IPv6(layers.IPProtocolIPv6Fragment),
+		&layers.IPv6Fragment{NextHeader: layers.IPProtocolICMPv6, Identification: 0x12345678},
+		&layers.ICMPv6{TypeCode: 128 << 8},
+		gopacket.Payload([]byte{0, 1, 0, 2}))
+	corrupt := append([]byte(nil), data...)
+	corrupt[14+40+8+2] ^= 0x01
+	res := decodeFrame(t, corrupt, layers.LinkTypeEthernet)
+	if res.Packet.ChecksumBad {
+		t.Error("fragmented ICMPv6 checksum reported as bad")
+	}
+	fragSpans := 0
+	for _, span := range res.Layers {
+		if span.Name == "ipv6_frag" {
+			fragSpans++
+		}
+	}
+	if fragSpans != 1 {
+		t.Fatalf("fragmented packet has %d ipv6_frag spans, want 1", fragSpans)
+	}
+}
