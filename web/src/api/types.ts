@@ -70,6 +70,8 @@ export interface Packet {
   http_host: string;
   http_uri: string;
   http_status: number;
+  tls_sni: string;
+  tls_version: string;
 }
 
 export interface TreeNode {
