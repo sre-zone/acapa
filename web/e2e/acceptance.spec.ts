@@ -1,0 +1,90 @@
+import { expect, test } from '@playwright/test';
+import { buildDemoPcap } from './fixtures';
+
+test('upload, browse, link tree and hex, and delete a capture', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'acapa' })).toBeVisible();
+
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'not-a-capture.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('this is not a pcap file'),
+  });
+  await expect(page.locator('.ant-message')).toContainText('not-a-capture.txt');
+
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'demo.pcap',
+    mimeType: 'application/vnd.tcpdump.pcap',
+    buffer: buildDemoPcap(105),
+  });
+
+  const row = page.locator('tr', { hasText: 'demo.pcap' });
+  await expect(row).toBeVisible();
+  await expect(row).toContainText('105', { timeout: 15_000 });
+  await expect(row).toContainText('DNS');
+
+  await row.getByRole('button', { name: '打开' }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/overview$/);
+  await expect(page.getByText('TOP 会话')).toBeVisible();
+  await expect(page.getByText('TOP 端点')).toBeVisible();
+  await expect(page.locator('canvas')).toHaveCount(2);
+  await expect(page.locator('.donut-legend')).toContainText('HTTP');
+
+  await page.locator('.workspace-view-switch').getByText('数据包', { exact: true }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/packets$/);
+  const rows = page.locator('.packet-table tbody tr.ant-table-row');
+  await expect(rows).toHaveCount(100);
+  await expect(page.getByText('共 105 个包')).toBeVisible();
+
+  await page.locator('.ant-pagination-next button').click();
+  await expect(page).toHaveURL(/page=2/);
+  await expect(rows).toHaveCount(5);
+
+  await page.locator('.filter-bar .ant-select').click();
+  await page.locator('.ant-select-item-option', { hasText: 'DNS' }).click();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: '应用' }).click();
+  await expect(page).toHaveURL(/protocols=DNS/);
+  await expect(rows).toHaveCount(35);
+  await expect(page.getByText('共 35 个包')).toBeVisible();
+
+  await page.reload();
+  await expect(rows).toHaveCount(35);
+  await expect(page.getByText('共 35 个包')).toBeVisible();
+
+  await page.getByRole('button', { name: '重置' }).click();
+  await expect(rows).toHaveCount(100);
+  await expect(page.getByText('共 105 个包')).toBeVisible();
+
+  await expect(rows.first().locator('td').nth(1)).toHaveText(/^0\.000000$/);
+  await rows.first().click();
+  await expect(page).toHaveURL(/packet=\d+/);
+  const treePanel = page.locator('.tree-panel');
+  const hexPanel = page.locator('.hex-panel');
+  await expect(treePanel.locator('.tree-row').first()).toBeVisible();
+  await expect(hexPanel.locator('.hex-byte').first()).toBeVisible();
+
+  await page.locator('.table-toolbar').getByText('绝对时间', { exact: true }).click();
+  await expect(rows.first().locator('td').nth(1)).toHaveText(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{6}$/);
+
+  const ethernetRow = treePanel.locator('.tree-row', { hasText: 'Ethernet II:' }).first();
+  await ethernetRow.hover();
+  await expect.poll(async () => hexPanel.locator('.hex-byte.highlighted').count()).toBe(14);
+
+  await treePanel.locator('.tree-row', { hasText: 'Destination:' }).first().click();
+  await expect.poll(async () => hexPanel.locator('.hex-byte.highlighted').count()).toBe(6);
+
+  await hexPanel.locator('[data-hex-byte="0"]').click();
+  await expect(treePanel.locator('.tree-row.selected')).toContainText('Destination:');
+
+  await page.keyboard.press('ArrowDown');
+  await expect(page).toHaveURL(/packet=2(?:&|$)/);
+
+  await page.getByRole('link', { name: '← 返回列表' }).click();
+  await expect(page).toHaveURL(/\/$/);
+  const listRow = page.locator('tr', { hasText: 'demo.pcap' });
+  await listRow.getByRole('button', { name: '删除' }).click();
+  await page.locator('.ant-popconfirm').getByRole('button', { name: '删除' }).click();
+  await expect(listRow).toHaveCount(0);
+  await expect(page.getByText('还没有上传任何抓包文件')).toBeVisible();
+});
