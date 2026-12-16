@@ -1,0 +1,157 @@
+{
+  "Several handshake messages in one record": {"name":"Transport Layer Security","abbr":"tls","show":"Server Hello Done, Finished","offset":54,"length":25,"children":[
+    {"name":"Record Layer","show":"TLSv1.2 Record Layer: Handshake Protocol: Multiple Handshake Messages","field":"tls.record","offset":54,"length":25,"children":[
+      {"name":"Content Type","show":"Content Type: Handshake (22)","field":"tls.record.content_type","value":"22","offset":54,"length":1},
+      {"name":"Version","show":"Version: TLS 1.2 (0x0303)","field":"tls.record.version","value":"0x0303","offset":55,"length":2},
+      {"name":"Length","show":"Length: 20","field":"tls.record.length","value":"20","offset":57,"length":2},
+      {"name":"Handshake Protocol","show":"Handshake Protocol: Server Hello Done","field":"tls.handshake","offset":59,"length":4,"children":[
+        {"name":"Handshake Type","show":"Handshake Type: Server Hello Done (14)","field":"tls.handshake.type","value":"14","offset":59,"length":1},
+        {"name":"Length","show":"Length: 0","field":"tls.handshake.length","value":"0","offset":60,"length":3}
+      ]},
+      {"name":"Handshake Protocol","show":"Handshake Protocol: Finished","field":"tls.handshake","offset":63,"length":16,"children":[
+        {"name":"Handshake Type","show":"Handshake Type: Finished (20)","field":"tls.handshake.type","value":"20","offset":63,"length":1},
+        {"name":"Length","show":"Length: 12","field":"tls.handshake.length","value":"12","offset":64,"length":3}
+      ]}
+    ]}
+  ]},
+  "Handshake message that goes on in another record": {"name":"Transport Layer Security","abbr":"tls","show":"[Certificate Fragment]","offset":54,"length":19,"children":[
+    {"name":"Record Layer","show":"TLSv1.2 Record Layer: Handshake Protocol: Certificate (fragment)","field":"tls.record","offset":54,"length":19,"children":[
+      {"name":"Content Type","show":"Content Type: Handshake (22)","field":"tls.record.content_type","value":"22","offset":54,"length":1},
+      {"name":"Version","show":"Version: TLS 1.2 (0x0303)","field":"tls.record.version","value":"0x0303","offset":55,"length":2},
+      {"name":"Length","show":"Length: 14","field":"tls.record.length","value":"14","offset":57,"length":2},
+      {"name":"Handshake Protocol","show":"Handshake Protocol: Certificate (fragment)","field":"tls.handshake","offset":59,"length":14}
+    ]}
+  ]},
+  "Handshake message that goes on behind another one": {"name":"Transport Layer Security","abbr":"tls","show":"Server Hello Done","offset":54,"length":15,"children":[
+    {"name":"Record Layer","show":"TLSv1.2 Record Layer: Handshake Protocol: Multiple Handshake Messages","field":"tls.record","offset":54,"length":15,"children":[
+      {"name":"Content Type","show":"Content Type: Handshake (22)","field":"tls.record.content_type","value":"22","offset":54,"length":1},
+      {"name":"Version","show":"Version: TLS 1.2 (0x0303)","field":"tls.record.version","value":"0x0303","offset":55,"length":2},
+      {"name":"Length","show":"Length: 10","field":"tls.record.length","value":"10","offset":57,"length":2},
+      {"name":"Handshake Protocol","show":"Handshake Protocol: Server Hello Done","field":"tls.handshake","offset":59,"length":4,"children":[
+        {"name":"Handshake Type","show":"Handshake Type: Server Hello Done (14)","field":"tls.handshake.type","value":"14","offset":59,"length":1},
+        {"name":"Length","show":"Length: 0","field":"tls.handshake.length","value":"0","offset":60,"length":3}
+      ]},
+      {"name":"Handshake Protocol","show":"Handshake Protocol: Client Hello (fragment)","field":"tls.handshake","offset":63,"length":6}
+    ]}
+  ]},
+  "Encrypted handshake record": {"name":"Transport Layer Security","abbr":"tls","show":"Encrypted Handshake Message","offset":54,"length":29,"children":[
+    {"name":"Record Layer","show":"TLSv1.2 Record Layer: Handshake Protocol: Encrypted Handshake Message","field":"tls.record","offset":54,"length":29,"children":[
+      {"name":"Content Type","show":"Content Type: Handshake (22)","field":"tls.record.content_type","value":"22","offset":54,"length":1},
+      {"name":"Version","show":"Version: TLS 1.2 (0x0303)","field":"tls.record.version","value":"0x0303","offset":55,"length":2},
+      {"name":"Length","show":"Length: 24","field":"tls.record.length","value":"24","offset":57,"length":2},
+      {"name":"Handshake Protocol","show":"Handshake Protocol: Encrypted Handshake Message","field":"tls.handshake","offset":59,"length":24}
+    ]}
+  ]},
+  "Encrypted handshake record that starts with zero bytes": {"name":"Transport Layer Security","abbr":"tls","show":"Encrypted Handshake Message","offset":54,"length":46,"children":[
+    {"name":"Record Layer","show":"TLSv1.2 Record Layer: Handshake Protocol: Encrypted Handshake Message","field":"tls.record","offset":54,"length":46,"children":[
+      {"name":"Content Type","show":"Content Type: Handshake (22)","field":"tls.record.content_type","value":"22","offset":54,"length":1},
+      {"name":"Version","show":"Version: TLS 1.2 (0x0303)","field":"tls.record.version","value":"0x0303","offset":55,"length":2},
+      {"name":"Length","show":"Length: 41","field":"tls.record.length","value":"41","offset":57,"length":2},
+      {"name":"Handshake Protocol","show":"Handshake Protocol: Encrypted Handshake Message","field":"tls.handshake","offset":59,"length":41}
+    ]}
+  ]},
+  "Change Cipher Spec and an alert": {"name":"Transport Layer Security","abbr":"tls","show":"Change Cipher Spec, Alert (Level: Fatal, Description: Handshake Failure)","offset":54,"length":13,"children":[
+    {"name":"Record Layer","show":"TLSv1.2 Record Layer: Change Cipher Spec Protocol: Change Cipher Spec","field":"tls.record","offset":54,"length":6,"children":[
+      {"name":"Content Type","show":"Content Type: Change Cipher Spec (20)","field":"tls.record.content_type","value":"20","offset":54,"length":1},
+      {"name":"Version","show":"Version: TLS 1.2 (0x0303)","field":"tls.record.version","value":"0x0303","offset":55,"length":2},
+      {"name":"Length","show":"Length: 1","field":"tls.record.length","value":"1","offset":57,"length":2},
+      {"name":"Change Cipher Spec Message","show":"Change Cipher Spec Message: 01","field":"tls.change_cipher_spec","value":"01","offset":59,"length":1}
+    ]},
+    {"name":"Record Layer","show":"TLSv1.2 Record Layer: Alert (Level: Fatal, Description: Handshake Failure)","field":"tls.record","offset":60,"length":7,"children":[
+      {"name":"Content Type","show":"Content Type: Alert (21)","field":"tls.record.content_type","value":"21","offset":60,"length":1},
+      {"name":"Version","show":"Version: TLS 1.2 (0x0303)","field":"tls.record.version","value":"0x0303","offset":61,"length":2},
+      {"name":"Length","show":"Length: 2","field":"tls.record.length","value":"2","offset":63,"length":2},
+      {"name":"Alert Message","field":"tls.alert_message","offset":65,"length":2,"children":[
+        {"name":"Level","show":"Level: Fatal (2)","field":"tls.alert_message.level","value":"2","offset":65,"length":1},
+        {"name":"Description","show":"Description: Handshake Failure (40)","field":"tls.alert_message.desc","value":"40","offset":66,"length":1}
+      ]}
+    ]}
+  ]},
+  "Alert that closes the connection": {"name":"Transport Layer Security","abbr":"tls","show":"Alert (Level: Warning, Description: Close Notify)","offset":54,"length":7,"children":[
+    {"name":"Record Layer","show":"TLSv1.2 Record Layer: Alert (Level: Warning, Description: Close Notify)","field":"tls.record","offset":54,"length":7,"children":[
+      {"name":"Content Type","show":"Content Type: Alert (21)","field":"tls.record.content_type","value":"21","offset":54,"length":1},
+      {"name":"Version","show":"Version: TLS 1.2 (0x0303)","field":"tls.record.version","value":"0x0303","offset":55,"length":2},
+      {"name":"Length","show":"Length: 2","field":"tls.record.length","value":"2","offset":57,"length":2},
+      {"name":"Alert Message","field":"tls.alert_message","offset":59,"length":2,"children":[
+        {"name":"Level","show":"Level: Warning (1)","field":"tls.alert_message.level","value":"1","offset":59,"length":1},
+        {"name":"Description","show":"Description: Close Notify (0)","field":"tls.alert_message.desc","value":"0","offset":60,"length":1}
+      ]}
+    ]}
+  ]},
+  "Alert of a level and a description Wireshark does not know": {"name":"Transport Layer Security","abbr":"tls","show":"Alert (Level: Unknown, Description: Unknown)","offset":54,"length":7,"children":[
+    {"name":"Record Layer","show":"TLSv1.2 Record Layer: Alert (Level: Unknown, Description: Unknown)","field":"tls.record","offset":54,"length":7,"children":[
+      {"name":"Content Type","show":"Content Type: Alert (21)","field":"tls.record.content_type","value":"21","offset":54,"length":1},
+      {"name":"Version","show":"Version: TLS 1.2 (0x0303)","field":"tls.record.version","value":"0x0303","offset":55,"length":2},
+      {"name":"Length","show":"Length: 2","field":"tls.record.length","value":"2","offset":57,"length":2},
+      {"name":"Alert Message","field":"tls.alert_message","offset":59,"length":2,"children":[
+        {"name":"Level","show":"Level: Unknown (7)","field":"tls.alert_message.level","value":"7","offset":59,"length":1},
+        {"name":"Description","show":"Description: Unknown (200)","field":"tls.alert_message.desc","value":"200","offset":60,"length":1}
+      ]}
+    ]}
+  ]},
+  "Encrypted alert": {"name":"Transport Layer Security","abbr":"tls","show":"Encrypted Alert","offset":54,"length":8,"children":[
+    {"name":"Record Layer","show":"TLSv1.2 Record Layer: Encrypted Alert","field":"tls.record","offset":54,"length":8,"children":[
+      {"name":"Content Type","show":"Content Type: Alert (21)","field":"tls.record.content_type","value":"21","offset":54,"length":1},
+      {"name":"Version","show":"Version: TLS 1.2 (0x0303)","field":"tls.record.version","value":"0x0303","offset":55,"length":2},
+      {"name":"Length","show":"Length: 3","field":"tls.record.length","value":"3","offset":57,"length":2},
+      {"name":"Alert Message","show":"Alert Message: Encrypted Alert","field":"tls.alert_message","offset":59,"length":3}
+    ]}
+  ]},
+  "Application Data": {"name":"Transport Layer Security","abbr":"tls","show":"Application Data","offset":54,"length":13,"children":[
+    {"name":"Record Layer","show":"TLSv1.2 Record Layer: Application Data Protocol: Application Data","field":"tls.record","offset":54,"length":13,"children":[
+      {"name":"Content Type","show":"Content Type: Application Data (23)","field":"tls.record.content_type","value":"23","offset":54,"length":1},
+      {"name":"Version","show":"Version: TLS 1.2 (0x0303)","field":"tls.record.version","value":"0x0303","offset":55,"length":2},
+      {"name":"Length","show":"Length: 8","field":"tls.record.length","value":"8","offset":57,"length":2},
+      {"name":"Encrypted Application Data","show":"Encrypted Application Data: 01:02:03:04:05:06:07:08","field":"tls.app_data","value":"01:02:03:04:05:06:07:08","offset":59,"length":8}
+    ]}
+  ]},
+  "Application Data of 140 bytes": {"name":"Transport Layer Security","abbr":"tls","show":"Application Data","offset":54,"length":145,"children":[
+    {"name":"Record Layer","show":"TLSv1.2 Record Layer: Application Data Protocol: Application Data","field":"tls.record","offset":54,"length":145,"children":[
+      {"name":"Content Type","show":"Content Type: Application Data (23)","field":"tls.record.content_type","value":"23","offset":54,"length":1},
+      {"name":"Version","show":"Version: TLS 1.2 (0x0303)","field":"tls.record.version","value":"0x0303","offset":55,"length":2},
+      {"name":"Length","show":"Length: 140","field":"tls.record.length","value":"140","offset":57,"length":2},
+      {"name":"Encrypted Application Data","show":"Encrypted Application Data: 5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a… (140 bytes)","field":"tls.app_data","value":"5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a:5a… (140 bytes)","offset":59,"length":140}
+    ]}
+  ]},
+  "Heartbeat record": {"name":"Transport Layer Security","abbr":"tls","show":"Heartbeat","offset":54,"length":8,"children":[
+    {"name":"Record Layer","show":"TLSv1.2 Record Layer: Heartbeat","field":"tls.record","offset":54,"length":8,"children":[
+      {"name":"Content Type","show":"Content Type: Heartbeat (24)","field":"tls.record.content_type","value":"24","offset":54,"length":1},
+      {"name":"Version","show":"Version: TLS 1.2 (0x0303)","field":"tls.record.version","value":"0x0303","offset":55,"length":2},
+      {"name":"Length","show":"Length: 3","field":"tls.record.length","value":"3","offset":57,"length":2},
+      {"name":"TLS segment data","show":"TLS segment data: 01:00:02","field":"tls.segment.data","value":"01:00:02","offset":59,"length":3}
+    ]}
+  ]},
+  "Record cut by the end of the segment": {"name":"Transport Layer Security","abbr":"tls","offset":54,"length":15,"children":[
+    {"name":"Record Layer","show":"TLSv1.2 Record Layer: Handshake","field":"tls.record","offset":54,"length":15,"children":[
+      {"name":"Content Type","show":"Content Type: Handshake (22)","field":"tls.record.content_type","value":"22","offset":54,"length":1},
+      {"name":"Version","show":"Version: TLS 1.2 (0x0303)","field":"tls.record.version","value":"0x0303","offset":55,"length":2},
+      {"name":"Length","show":"Length: 300","field":"tls.record.length","value":"300","offset":57,"length":2},
+      {"name":"TLS segment data","show":"TLS segment data: 00:00:00:00:00:00:00:00:00:00","field":"tls.segment.data","value":"00:00:00:00:00:00:00:00:00:00","offset":59,"length":10}
+    ]}
+  ]},
+  "Record of an unknown type": {"name":"Transport Layer Security","abbr":"tls","show":"Unknown Record","offset":54,"length":8,"children":[
+    {"name":"Unknown Record","offset":54,"length":8,"children":[
+      {"name":"TLS segment data","show":"TLS segment data: 2a:03:03:00:03:01:02:03","field":"tls.segment.data","value":"2a:03:03:00:03:01:02:03","offset":54,"length":8}
+    ]}
+  ]},
+  "Bytes that are not a record behind a record": {"name":"Transport Layer Security","abbr":"tls","show":"Change Cipher Spec, Unknown Record","offset":54,"length":17,"children":[
+    {"name":"Record Layer","show":"TLSv1.2 Record Layer: Change Cipher Spec Protocol: Change Cipher Spec","field":"tls.record","offset":54,"length":6,"children":[
+      {"name":"Content Type","show":"Content Type: Change Cipher Spec (20)","field":"tls.record.content_type","value":"20","offset":54,"length":1},
+      {"name":"Version","show":"Version: TLS 1.2 (0x0303)","field":"tls.record.version","value":"0x0303","offset":55,"length":2},
+      {"name":"Length","show":"Length: 1","field":"tls.record.length","value":"1","offset":57,"length":2},
+      {"name":"Change Cipher Spec Message","show":"Change Cipher Spec Message: 01","field":"tls.change_cipher_spec","value":"01","offset":59,"length":1}
+    ]},
+    {"name":"Unknown Record","offset":60,"length":11,"children":[
+      {"name":"TLS segment data","show":"TLS segment data: 30:82:01:1e:01:02:03:04:05:06:07","field":"tls.segment.data","value":"30:82:01:1e:01:02:03:04:05:06:07","offset":60,"length":11}
+    ]}
+  ]},
+  "Record whose header the segment cuts": {"name":"Transport Layer Security","abbr":"tls","show":"Change Cipher Spec","offset":54,"length":9,"children":[
+    {"name":"Record Layer","show":"TLSv1.2 Record Layer: Change Cipher Spec Protocol: Change Cipher Spec","field":"tls.record","offset":54,"length":6,"children":[
+      {"name":"Content Type","show":"Content Type: Change Cipher Spec (20)","field":"tls.record.content_type","value":"20","offset":54,"length":1},
+      {"name":"Version","show":"Version: TLS 1.2 (0x0303)","field":"tls.record.version","value":"0x0303","offset":55,"length":2},
+      {"name":"Length","show":"Length: 1","field":"tls.record.length","value":"1","offset":57,"length":2},
+      {"name":"Change Cipher Spec Message","show":"Change Cipher Spec Message: 01","field":"tls.change_cipher_spec","value":"01","offset":59,"length":1}
+    ]},
+    {"name":"[Malformed]","show":"[Malformed: 5 byte(s) at 6 lie beyond the 9-byte header]","offset":60,"length":3}
+  ]}
+}
