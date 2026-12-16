@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
-import { buildDemoPcap } from './fixtures';
+import { buildDemoPcap, buildTLSPcap } from './fixtures';
 
 test('upload, browse, link tree and hex, and delete a capture', async ({ page }) => {
   await page.goto('/');
@@ -251,4 +251,52 @@ test('upload, browse, link tree and hex, and delete a capture', async ({ page })
   await page.locator('.ant-popconfirm').getByRole('button', { name: '删除' }).click();
   await expect(listRow).toHaveCount(0);
   await expect(page.getByText('还没有上传任何抓包文件')).toBeVisible();
+});
+
+test('TLS analysis and certificate download', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'tls.pcap',
+    mimeType: 'application/vnd.tcpdump.pcap',
+    buffer: buildTLSPcap(),
+  });
+  const row = page.locator('tr', { hasText: 'tls.pcap' });
+  await expect(row).toBeVisible();
+  await expect(row).toContainText('2', { timeout: 15_000 });
+  await row.getByRole('button', { name: '打开' }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/overview$/);
+
+  const nav = page.locator('.workspace-view-switch');
+  await nav.getByText('TLS / 证书', { exact: true }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/app\/tls$/);
+  const tlsCard = page.locator('.ant-card', { hasText: 'TLS 分析' });
+  await expect(tlsCard.locator('.ant-card-head-title', { hasText: 'TLS 分析' })).toBeVisible();
+  await expect(tlsCard.locator('.kpi-grid')).toContainText('匹配握手');
+  await expect(tlsCard.locator('.packet-table tbody tr.ant-table-row')).toHaveCount(1);
+  await expect(tlsCard.locator('.packet-table')).toContainText('example.com');
+  await expect(tlsCard.locator('.packet-table')).toContainText('TLS 1.3');
+  await expect(tlsCard.locator('.packet-table')).toContainText('0x1302');
+  await expect(tlsCard.locator('.packet-table')).toContainText('h2');
+  await expect(tlsCard.locator('.packet-table')).toContainText('匹配');
+
+  const certCard = page.locator('.ant-card', { hasText: '证书' }).filter({ has: page.locator('.ant-card-head-title', { hasText: '证书' }) });
+  await expect(certCard.locator('.packet-table tbody tr.ant-table-row')).toHaveCount(1);
+  await expect(certCard.locator('.packet-table')).toContainText('example.com');
+  await expect(certCard.locator('.packet-table')).toContainText('ECDSA');
+  await expect(certCard.locator('.packet-table')).toContainText('自签');
+
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    certCard.getByRole('link', { name: '下载' }).click(),
+  ]);
+  expect(download.suggestedFilename()).toMatch(/^capture-\d+-cert-[0-9a-f]{64}\.der$/);
+  const bytes = await readFile((await download.path()) as string);
+  expect(bytes.length).toBeGreaterThan(200);
+
+  await tlsCard.locator('.packet-table tbody tr.ant-table-row').click();
+  await expect(page).toHaveURL(/\/packets\?filter=/);
+  await expect(page.getByText('共 2 个包')).toBeVisible();
+
+  await nav.getByText('TLS / 证书', { exact: true }).click();
+  await expect(tlsCard.locator('.packet-table tbody tr.ant-table-row')).toHaveCount(1);
 });

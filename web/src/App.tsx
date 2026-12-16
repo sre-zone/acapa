@@ -6,6 +6,7 @@ import CapturesPage from './pages/CapturesPage';
 import Workspace from './pages/workspace';
 import AppDNS from './pages/workspace/AppDNS';
 import AppHTTP from './pages/workspace/AppHTTP';
+import AppTLS from './pages/workspace/AppTLS';
 import Charts from './pages/workspace/Charts';
 import Conversations from './pages/workspace/Conversations';
 import Layers from './pages/workspace/Layers';
@@ -56,6 +57,7 @@ export function App() {
                 <Route path="topology" element={<Topology />} />
                 <Route path="app/dns" element={<AppDNS />} />
                 <Route path="app/http" element={<AppHTTP />} />
+                <Route path="app/tls" element={<AppTLS />} />
               </Route>
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>

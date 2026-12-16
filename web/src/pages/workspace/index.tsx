@@ -23,6 +23,7 @@ const NAV_SECTIONS: Array<{ title: string; items: Array<{ path: string; label: s
     items: [
       { path: 'app/dns', label: 'DNS 分析' },
       { path: 'app/http', label: 'HTTP 事务' },
+      { path: 'app/tls', label: 'TLS / 证书' },
     ],
   },
 ];

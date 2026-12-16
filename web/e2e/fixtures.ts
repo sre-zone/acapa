@@ -116,3 +116,105 @@ export function buildDemoPcap(count = 105): Buffer {
   }
   return Buffer.concat(records);
 }
+
+const TLS_CERT_DER_BASE64 =
+  'MIIBZTCCAQugAwIBAgIBKjAKBggqhkjOPQQDAjAmMQ4wDAYDVQQKEwVBY2FwYTEUMBIGA1UEAxMLZXhhbXBsZS5jb20wHhcNMjYwMTAxMDAwMDAwWhcNMjcwMTAxMDAwMDAwWjAmMQ4wDAYDVQQKEwVBY2FwYTEUMBIGA1UEAxMLZXhhbXBsZS5jb20wWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAASUFM7Nicw9Ja07tDdhHPtfCtq0pzpNtnRtVMeW3BU8TLdXJk9d2APEaW3gH2w+Zn2kbUPJFvgUzTz2DBCj5HVHoyowKDAOBgNVHQ8BAf8EBAMCB4AwFgYDVR0RBA8wDYILZXhhbXBsZS5jb20wCgYIKoZIzj0EAwIDSAAwRQIgShJcIT3zUt5NHFXRtCuv5ADBWPJosKA8wDzz00BoaPwCIQCCmqCAY8RAb1j1GmzJbz/kDlG8RqXGvAikFPKZaDRMgw==';
+
+function tlsExtension(type: number, data: Buffer): Buffer {
+  const header = Buffer.alloc(4);
+  header.writeUInt16BE(type, 0);
+  header.writeUInt16BE(data.length, 2);
+  return Buffer.concat([header, data]);
+}
+
+function tlsHandshake(type: number, body: Buffer): Buffer {
+  const header = Buffer.alloc(4);
+  header[0] = type;
+  header.writeUIntBE(body.length, 1, 3);
+  return Buffer.concat([header, body]);
+}
+
+function tlsRecord(payload: Buffer): Buffer {
+  const header = Buffer.alloc(5);
+  header[0] = 0x16;
+  header.writeUInt16BE(0x0303, 1);
+  header.writeUInt16BE(payload.length, 3);
+  return Buffer.concat([header, payload]);
+}
+
+function tlsClientHello(): Buffer {
+  const sniName = Buffer.from('example.com', 'ascii');
+  const sniList = Buffer.alloc(5);
+  sniList.writeUInt16BE(sniName.length + 3, 0);
+  sniList[2] = 0;
+  sniList.writeUInt16BE(sniName.length, 3);
+  const sni = tlsExtension(0, Buffer.concat([sniList, sniName]));
+  const alpn = tlsExtension(16, Buffer.from([0, 3, 2, 0x68, 0x32]));
+  const versions = tlsExtension(43, Buffer.from([4, 0x03, 0x04, 0x03, 0x03]));
+  const extensions = Buffer.concat([sni, alpn, versions]);
+  const body = Buffer.alloc(2 + 32 + 1 + 2 + 4 + 1 + 1 + 2);
+  body.writeUInt16BE(0x0303, 0);
+  body[34] = 0;
+  body.writeUInt16BE(4, 35);
+  body.writeUInt16BE(0x1301, 37);
+  body.writeUInt16BE(0x1302, 39);
+  body[41] = 1;
+  body[42] = 0;
+  body.writeUInt16BE(extensions.length, 43);
+  return tlsRecord(tlsHandshake(1, Buffer.concat([body, extensions])));
+}
+
+function tlsServerHelloAndCertificate(): Buffer {
+  const helloBody = Buffer.alloc(2 + 32 + 1 + 2 + 1 + 2);
+  helloBody.writeUInt16BE(0x0303, 0);
+  helloBody[34] = 0;
+  helloBody.writeUInt16BE(0x1302, 35);
+  helloBody[37] = 0;
+  const extensions = Buffer.concat([
+    tlsExtension(43, Buffer.from([0x03, 0x04])),
+    tlsExtension(16, Buffer.from([0, 3, 2, 0x68, 0x32])),
+  ]);
+  helloBody.writeUInt16BE(extensions.length, 38);
+  const serverHello = tlsHandshake(2, Buffer.concat([helloBody, extensions]));
+
+  const der = Buffer.from(TLS_CERT_DER_BASE64, 'base64');
+  const certEntry = Buffer.alloc(3);
+  certEntry.writeUIntBE(der.length, 0, 3);
+  const certList = Buffer.concat([certEntry, der]);
+  const certBodyHeader = Buffer.alloc(3);
+  certBodyHeader.writeUIntBE(certList.length, 0, 3);
+  const certificate = tlsHandshake(11, Buffer.concat([certBodyHeader, certList]));
+  return tlsRecord(Buffer.concat([serverHello, certificate]));
+}
+
+export function buildTLSPcap(): Buffer {
+  const baseSeconds = Math.floor(Date.UTC(2026, 6, 29, 11, 58, 42) / 1000);
+  const globalHeader = Buffer.alloc(24);
+  globalHeader.writeUInt32LE(0xa1b2c3d4, 0);
+  globalHeader.writeUInt16LE(2, 4);
+  globalHeader.writeUInt16LE(4, 6);
+  globalHeader.writeUInt32LE(0, 12);
+  globalHeader.writeUInt32LE(65535, 16);
+  globalHeader.writeUInt32LE(1, 20);
+
+  const clientHello = tlsClientHello();
+  const serverHello = tlsServerHelloAndCertificate();
+  const clientTCP = tcpHeader(40000, 443, 1000, 0x18);
+  const serverTCP = tcpHeader(443, 40000, 2000, 0x18);
+  const clientIP = ipv4Header(6, ipv4(10, 0, 0, 1), ipv4(10, 0, 0, 2), 20 + clientTCP.length + clientHello.length, 1);
+  const serverIP = ipv4Header(6, ipv4(10, 0, 0, 2), ipv4(10, 0, 0, 1), 20 + serverTCP.length + serverHello.length, 2);
+  const frames = [
+    ethernet(Buffer.concat([clientIP, clientTCP, clientHello])),
+    ethernet(Buffer.concat([serverIP, serverTCP, serverHello])),
+  ];
+  const records: Buffer[] = [globalHeader];
+  frames.forEach((frame, index) => {
+    const header = Buffer.alloc(16);
+    header.writeUInt32LE(baseSeconds + index + 1, 0);
+    header.writeUInt32LE(0, 4);
+    header.writeUInt32LE(frame.length, 8);
+    header.writeUInt32LE(frame.length, 12);
+    records.push(header, frame);
+  });
+  return Buffer.concat(records);
+}
