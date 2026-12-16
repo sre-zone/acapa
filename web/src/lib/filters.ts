@@ -1,3 +1,5 @@
+import { rfc3339ToNs } from './time';
+
 export const PAGE_SIZES = [50, 100, 200, 500, 1000];
 export const DEFAULT_PAGE_SIZE = 100;
 
@@ -12,6 +14,8 @@ export interface PacketQuery {
   port: string;
   q: string;
   filter: string;
+  from: string;
+  to: string;
   sort: PacketSort;
   order: PacketOrder;
   page: number;
@@ -26,6 +30,8 @@ export function defaultPacketQuery(): PacketQuery {
     port: '',
     q: '',
     filter: '',
+    from: '',
+    to: '',
     sort: 'seq',
     order: 'asc',
     page: 1,
@@ -36,6 +42,17 @@ export function defaultPacketQuery(): PacketQuery {
 
 const MAX_PAGE = 1 << 30;
 const MAX_PORT = 65535;
+
+function timestampOrEmpty(value: string | null): string {
+  const raw = (value ?? '').trim();
+  if (!raw) return '';
+  try {
+    rfc3339ToNs(raw);
+    return raw;
+  } catch {
+    return '';
+  }
+}
 
 function positiveInt(value: string | null, fallback: number, max = Number.MAX_SAFE_INTEGER): number {
   if (!value || !/^\d+$/.test(value)) return fallback;
@@ -64,6 +81,8 @@ export function parsePacketQuery(search: string): PacketQuery {
     port,
     q: (params.get('q') ?? '').trim(),
     filter: (params.get('filter') ?? '').trim(),
+    from: timestampOrEmpty(params.get('from')),
+    to: timestampOrEmpty(params.get('to')),
     sort,
     order,
     page: positiveInt(params.get('page'), 1, MAX_PAGE),
@@ -79,6 +98,8 @@ export function serializePacketQuery(query: PacketQuery): string {
   if (query.port) params.set('port', query.port);
   if (query.q) params.set('q', query.q);
   if (query.filter) params.set('filter', query.filter);
+  if (query.from) params.set('from', query.from);
+  if (query.to) params.set('to', query.to);
   if (query.sort !== 'seq') params.set('sort', query.sort);
   if (query.order !== 'asc') params.set('order', query.order);
   if (query.page > 1) params.set('page', String(query.page));
@@ -93,6 +114,8 @@ function appendFilterParams(params: URLSearchParams, query: PacketQuery): void {
   if (query.port) params.set('port', query.port);
   if (query.q) params.set('q', query.q);
   if (query.filter) params.set('filter', query.filter);
+  if (query.from) params.set('from', query.from);
+  if (query.to) params.set('to', query.to);
 }
 
 export function toApiParams(query: PacketQuery): URLSearchParams {

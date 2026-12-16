@@ -1,0 +1,52 @@
+import { describe, expect, it } from 'vitest';
+import type { TrafficConversation } from '../api/types';
+import { conversationFilter, endpointFilter, portFilter } from './traffic';
+
+const base: TrafficConversation = {
+  a: '10.0.0.1',
+  b: '8.8.8.8',
+  a_port: 1234,
+  b_port: 80,
+  transport: 'TCP',
+  packets: 2,
+  bytes: 200,
+  packets_ab: 1,
+  bytes_ab: 80,
+  packets_ba: 1,
+  bytes_ba: 120,
+  first_ts: '2026-07-29T11:58:44Z',
+  last_ts: '2026-07-29T11:58:45Z',
+  duration_s: 1,
+  rate_bps: 1600,
+};
+
+describe('traffic filter expressions', () => {
+  it('builds IP pair filters', () => {
+    expect(conversationFilter('ipv4', base)).toBe('ip.addr==10.0.0.1 && ip.addr==8.8.8.8');
+    expect(conversationFilter('ipv6', base)).toBe('ip.addr==10.0.0.1 && ip.addr==8.8.8.8');
+  });
+
+  it('adds transport and unique ports for TCP/UDP conversations', () => {
+    expect(conversationFilter('tcp', base)).toBe(
+      'tcp && ip.addr==10.0.0.1 && ip.addr==8.8.8.8 && tcp.port==1234 && tcp.port==80',
+    );
+    expect(conversationFilter('udp', base)).toBe(
+      'udp && ip.addr==10.0.0.1 && ip.addr==8.8.8.8 && udp.port==1234 && udp.port==80',
+    );
+    expect(conversationFilter('tcp', { ...base, a_port: 80, b_port: 80 })).toBe(
+      'tcp && ip.addr==10.0.0.1 && ip.addr==8.8.8.8 && tcp.port==80',
+    );
+    expect(conversationFilter('tcp', { ...base, a_port: null, b_port: null })).toBe(
+      'tcp && ip.addr==10.0.0.1 && ip.addr==8.8.8.8',
+    );
+  });
+
+  it('builds Ethernet, endpoint and port filters', () => {
+    expect(conversationFilter('eth', { ...base, a: 'aa:aa:aa:aa:aa:aa', b: 'bb:bb:bb:bb:bb:bb' })).toBe(
+      'eth.addr==aa:aa:aa:aa:aa:aa && eth.addr==bb:bb:bb:bb:bb:bb',
+    );
+    expect(endpointFilter('10.0.0.1')).toBe('ip.addr==10.0.0.1');
+    expect(portFilter('TCP', 443)).toBe('tcp && tcp.port==443');
+    expect(portFilter('UDP', 53)).toBe('udp && udp.port==53');
+  });
+});

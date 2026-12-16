@@ -8,7 +8,7 @@ describe('parsePacketQuery', () => {
 
   it('parses filters, paging and selected packet', () => {
     const parsed = parsePacketQuery(
-      'protocols=TCP,DNS,TCP&ip=10.0.0.1&port=80&q=GET&filter=tcp.port%3D%3D80&sort=length&order=desc&page=3&page_size=500&packet=42',
+      'protocols=TCP,DNS,TCP&ip=10.0.0.1&port=80&q=GET&filter=tcp.port%3D%3D80&from=2026-07-29T11%3A58%3A42Z&to=2026-07-29T11%3A59%3A22.5Z&sort=length&order=desc&page=3&page_size=500&packet=42',
     );
     expect(parsed).toEqual({
       protocols: ['TCP', 'DNS'],
@@ -16,6 +16,8 @@ describe('parsePacketQuery', () => {
       port: '80',
       q: 'GET',
       filter: 'tcp.port==80',
+      from: '2026-07-29T11:58:42Z',
+      to: '2026-07-29T11:59:22.5Z',
       sort: 'length',
       order: 'desc',
       page: 3,
@@ -57,6 +59,15 @@ describe('parsePacketQuery', () => {
     expect(parsePacketQuery('sort=src_port&order=asc').sort).toBe('src_port');
     expect(parsePacketQuery('sort=dst_port&order=desc').order).toBe('desc');
   });
+
+  it('keeps valid from/to timestamps and drops malformed ones', () => {
+    const parsed = parsePacketQuery('from=2026-07-29T11%3A58%3A42Z&to=yesterday');
+    expect(parsed.from).toBe('2026-07-29T11:58:42Z');
+    expect(parsed.to).toBe('');
+    const bad = parsePacketQuery('from=not-a-time&to=2026-07-29T11%3A58%3A42');
+    expect(bad.from).toBe('');
+    expect(bad.to).toBe('');
+  });
 });
 
 describe('serializePacketQuery', () => {
@@ -68,6 +79,8 @@ describe('serializePacketQuery', () => {
       port: '53',
       q: 'query',
       filter: 'dns && tcp.port==53',
+      from: '2026-07-29T11:58:42Z',
+      to: '2026-07-29T11:59:42Z',
       sort: 'protocol' as const,
       order: 'desc' as const,
       page: 2,
@@ -88,6 +101,8 @@ describe('toApiParams', () => {
       port: '80',
       q: 'GET',
       filter: 'dns || http',
+      from: '2026-07-29T11:58:42Z',
+      to: '2026-07-29T11:59:42Z',
       sort: 'length',
       order: 'desc',
       page: 2,
@@ -99,6 +114,8 @@ describe('toApiParams', () => {
     expect(params.get('port')).toBe('80');
     expect(params.get('q')).toBe('GET');
     expect(params.get('filter')).toBe('dns || http');
+    expect(params.get('from')).toBe('2026-07-29T11:58:42Z');
+    expect(params.get('to')).toBe('2026-07-29T11:59:42Z');
     expect(params.get('sort')).toBe('length');
     expect(params.get('order')).toBe('desc');
     expect(params.get('page')).toBe('2');
@@ -108,6 +125,8 @@ describe('toApiParams', () => {
     const empty = toApiParams(defaultPacketQuery());
     expect(empty.has('protocol')).toBe(false);
     expect(empty.has('filter')).toBe(false);
+    expect(empty.has('from')).toBe(false);
+    expect(empty.has('to')).toBe(false);
     expect(empty.has('sort')).toBe(false);
     expect(empty.has('order')).toBe(false);
     expect(empty.get('page')).toBe('1');
@@ -123,6 +142,8 @@ describe('toExportParams', () => {
       port: '443',
       q: 'GET',
       filter: 'tls.handshake',
+      from: '2026-07-29T11:58:42Z',
+      to: '2026-07-29T11:59:42Z',
       sort: 'length',
       order: 'desc',
       page: 3,
@@ -134,6 +155,8 @@ describe('toExportParams', () => {
     expect(params.get('port')).toBe('443');
     expect(params.get('q')).toBe('GET');
     expect(params.get('filter')).toBe('tls.handshake');
+    expect(params.get('from')).toBe('2026-07-29T11:58:42Z');
+    expect(params.get('to')).toBe('2026-07-29T11:59:42Z');
     for (const key of ['sort', 'order', 'page', 'page_size', 'packet']) {
       expect(params.has(key)).toBe(false);
     }

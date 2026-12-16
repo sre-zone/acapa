@@ -130,3 +130,128 @@ export interface ErrorDetail {
 export interface ErrorBody {
   error: ErrorDetail;
 }
+
+export interface LayerStat {
+  parent: string;
+  layer: string;
+  packets: number;
+  bytes: number;
+}
+
+export interface TrafficConversation {
+  a: string;
+  b: string;
+  a_port: number | null;
+  b_port: number | null;
+  transport: string;
+  packets: number;
+  bytes: number;
+  packets_ab: number;
+  bytes_ab: number;
+  packets_ba: number;
+  bytes_ba: number;
+  first_ts: string | null;
+  last_ts: string | null;
+  duration_s: number;
+  rate_bps: number;
+}
+
+export interface TrafficConversations {
+  total: number;
+  items: TrafficConversation[];
+}
+
+export interface TrafficEndpoint {
+  ip: string;
+  packets: number;
+  bytes: number;
+  packets_tx: number;
+  bytes_tx: number;
+  packets_rx: number;
+  bytes_rx: number;
+  first_ts: string | null;
+  last_ts: string | null;
+  duration_s: number;
+}
+
+export interface TrafficEndpoints {
+  total: number;
+  items: TrafficEndpoint[];
+}
+
+export interface ServiceStat {
+  transport: string;
+  port: number;
+  service: string;
+  packets: number;
+  bytes: number;
+}
+
+export interface LengthBucket {
+  range: string;
+  packets: number;
+  bytes: number;
+}
+
+export interface LengthHistogram {
+  items: LengthBucket[];
+}
+
+export interface ProtocolSeries {
+  protocol: string;
+  packets: number[];
+  bytes: number[];
+}
+
+export interface ProtocolTimeline {
+  start_ts: string;
+  bucket_ns: number;
+  bucket_count: number;
+  series: ProtocolSeries[];
+}
+
+export interface TCPEventBucket {
+  ts: string;
+  syn: number;
+  fin: number;
+  rst: number;
+  retrans: number;
+  dup_ack: number;
+  zero_window: number;
+  gap: number;
+}
+
+export interface TCPEvents {
+  start_ts: string;
+  bucket_ns: number;
+  items: TCPEventBucket[];
+}
+
+export interface TCPFlagStat {
+  flags: number;
+  packets: number;
+  bytes: number;
+}
+
+export interface TopologyNode {
+  ip: string;
+  packets: number;
+  bytes: number;
+  kind: 'loopback' | 'multicast' | 'internal' | 'external';
+  hostname: string;
+  os_guess: string;
+  ttl: number;
+}
+
+export interface TopologyEdge {
+  a: string;
+  b: string;
+  packets: number;
+  bytes: number;
+}
+
+export interface Topology {
+  nodes: TopologyNode[];
+  edges: TopologyEdge[];
+  total_hosts: number;
+}

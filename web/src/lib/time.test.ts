@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatAbsoluteNs, formatAxisTime, formatLocalDateTime, formatRelativeNs, rfc3339ToNs } from './time';
+import { formatAbsoluteNs, formatAxisTime, formatLocalDateTime, formatRelativeNs, nsToRfc3339, rfc3339ToNs } from './time';
 
 function pad(value: number, width: number): string {
   return String(value).padStart(width, '0');
@@ -67,5 +67,13 @@ describe('formatLocalDateTime and formatAxisTime', () => {
     expect(formatAxisTime(ns)).toBe(
       `${pad(date.getHours(), 2)}:${pad(date.getMinutes(), 2)}:${pad(date.getSeconds(), 2)}`,
     );
+  });
+});
+
+describe('nsToRfc3339', () => {
+  it('round-trips UTC nanosecond timestamps and trims trailing zeros', () => {
+    expect(nsToRfc3339(rfc3339ToNs('2026-07-29T11:58:42.123456789Z'))).toBe('2026-07-29T11:58:42.123456789Z');
+    expect(nsToRfc3339(rfc3339ToNs('2026-07-29T11:58:42Z'))).toBe('2026-07-29T11:58:42Z');
+    expect(nsToRfc3339(rfc3339ToNs('2026-07-29T11:58:42.5Z'))).toBe('2026-07-29T11:58:42.5Z');
   });
 });

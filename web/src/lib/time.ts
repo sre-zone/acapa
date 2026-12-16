@@ -58,3 +58,12 @@ export function formatAxisTime(ns: bigint): string {
   const date = new Date(Number(sec) * 1000 + Number(frac / 1_000_000n));
   return `${pad(date.getHours(), 2)}:${pad(date.getMinutes(), 2)}:${pad(date.getSeconds(), 2)}`;
 }
+
+export function nsToRfc3339(ns: bigint): string {
+  const { sec, frac } = divModNs(ns);
+  const date = new Date(Number(sec) * 1000);
+  const datePart = `${pad(date.getUTCFullYear(), 4)}-${pad(date.getUTCMonth() + 1, 2)}-${pad(date.getUTCDate(), 2)}`;
+  const timePart = `${pad(date.getUTCHours(), 2)}:${pad(date.getUTCMinutes(), 2)}:${pad(date.getUTCSeconds(), 2)}`;
+  const fraction = pad(Number(frac), 9).replace(/0+$/, '');
+  return `${datePart}T${timePart}${fraction ? `.${fraction}` : ''}Z`;
+}
