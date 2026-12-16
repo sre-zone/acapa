@@ -832,7 +832,7 @@ v1 的 6 份计划（后端基础、解析引擎两期、应用层协议、入�
 |---|---|---|
 | 1. 解析事实与数据模型扩展 | 迁移 002；包级事实（TCP 标志/异常、载荷长度、畸形/校验错、服务识别）；协议分层；主机/MAC/端口/ARP/DHCP 清单；查询 API | **已完成**（第 7 份计划，2026-12-16 合并，提交 `47bc630`） |
 | 2. 数据包工作台增强与流量总览 | 2a（第 8 份计划）：显示过滤器表达式与快捷 chips、端口列与服务端排序、导出 CSV/pcap；2b（第 9 份计划）：时间范围框选、协议分层页、完整会话/端点页、扩展图表、拓扑；跟踪流入口推迟到阶段 4 流重组 | **已完成**：2a（第 8 份计划，2026-12-16 合并，提交 `9a70da1`）；2b（第 9 份计划，2026-12-16 合并，提交 `802e09b`） |
-| 3. 应用层分析 | 3a（第 10 份计划）：DNS/HTTP 事务配对与报表 API、应用层过滤字段与 DNS/HTTP 页面；3b-1（第 11 份计划）：TLS SNI/版本/密码套件/ALPN、JA3/JA4、X.509 证书、TLS/证书页面；3b-2（待规划）：文件提取、明文凭据与令牌 | 3a **已完成**（第 10 份计划，2026-12-16 合并，提交 `c5dee65`）；3b-1 **已完成**（第 11 份计划，2026-12-16 合并，提交 `9b4be2f`）；3b-2 待规划 |
+| 3. 应用层分析 | 3a（第 10 份计划）：DNS/HTTP 事务配对与报表 API、应用层过滤字段与 DNS/HTTP 页面；3b-1（第 11 份计划）：TLS SNI/版本/密码套件/ALPN、JA3/JA4、X.509 证书、TLS/证书页面；3b-2（待规划）：文件提取、明文凭据与令牌 | 3a **已完成**（第 10 份计划，2026-12-16 合并，提交 `c5dee65`）；3b-1 **已完成**（第 11 份计划，2026-12-16 合并，提交 `9b4be2f`）；3b-2 计划已编写（第 12 份计划） |
 | 4. TCP/UDP 流与取证基础 | 流重组与 Follow Stream、RTT/重传/状态/排序；主机清单页、凭据/文件页 | 待规划 |
 | 5. 安全分析与研判 | 安全诊断规则引擎、威胁研判 IoC/ATT&CK、态势研判告警队列与攻击链、案件/证据导出、资产风险榜 | 待规划 |
 | 6. 报告与平台能力 | Markdown/HTML/JSON/CSV/pcap/IoC 报告导出、工作区换文件、顶部吞吐缩略时间轴、帮助、中/英文切换、TLS 密钥导入与解密、HTTP/2 明文还原 | 待规划 |
@@ -1141,3 +1141,68 @@ TCP 异常以方向流 `(src_ip, src_port, dst_ip, dst_port)` 为状态单位，
   - 两卡片均有加载/错误/空状态（空数据用 `Empty`）；已有数据时后台刷新失败保留旧表格并上方提示；活动捕获每秒刷新，捕获进入终态时由既有 `['app']` 失效刷新。
 - Playwright 验收追加第二个独立用例：上传 `buildTLSPcap()` 生成的 2 帧 TLS 抓包（ClientHello SNI `example.com`、支持 TLS 1.3/ALPN `h2`；ServerHello 选 `0x1302` 并携带自签 `example.com` ECDSA 证书），在“TLS / 证书”页断言会话与证书表格、KPI、下载 DER 文件名与内容大小、点击会话行跳转数据包页显示 2 包；既有验收用例保留。
 - 本阶段明确限制：仅单个 TCP 载荷段内的 TLS 记录与握手消息；不做跨段重组、不做加密应用数据解密、不解析 TLS 1.3 加密扩展/证书验证消息；证书仅解析同段内完整 DER；旧捕获不自动重解析；明文凭据/令牌与 HTTP 文件提取留到阶段 3b-2。
+### 17.6 阶段 3b-2：应用层分析（三）：明文凭据、令牌与文件提取（第 12 份计划）
+
+本阶段落地应用层分析最后一部分：从单包 HTTP/FTP 载荷中提取明文凭据与令牌，从单包 HTTP 响应中提取文件体（SHA-256、魔数、元数据与下载）；按批写入凭据/文件表；提供分页查询与文件下载 API；前端新增“明文凭据”和“提取的文件”页面。TLS 加密应用数据解密、跨 TCP 段重组、HTTP 非标准端口解码、Telnet/SNMP 等其他协议凭据提取留到后续阶段；与 17.4/17.5 相同，本阶段只处理单个 TCP 载荷段，不改变既有 API 与表语义。
+
+#### 17.6.1 迁移 006 与凭据/文件模型
+
+`internal/store/migrations/006_extract.sql`：
+
+- 新表 `capture_credentials`（`id INTEGER PRIMARY KEY AUTOINCREMENT`，`capture_id REFERENCES captures(id) ON DELETE CASCADE`）：`capture_id, seq, ts_ns, src_ip, dst_ip, src_port, dst_port, source, username, password, token, detail`；端口可空；建索引 `(capture_id, seq)`；`StartCapture` 清空。
+- 新表 `capture_files`（`WITHOUT ROWID`，`PRIMARY KEY (capture_id, sha256)`，`capture_id REFERENCES captures(id) ON DELETE CASCADE`）：`capture_id, sha256, seq, ts_ns, source, filename, content_type, size, magic, data BLOB NOT NULL`；同一捕获重复摘要 `ON CONFLICT DO NOTHING` 保留首次；`StartCapture` 清空。
+- `internal/model/app_extract.go`：
+  - `Credential`（包身份 + `source/username/password/token/detail`，用于解析/批事实/存储）；`CredentialInfo`（`seq, timestamp, src_ip, dst_ip, src_port, dst_port, source, username, password, token, detail`）用于报表；`CredentialReport {total, with_password, with_token, items}`。
+  - `ExtractedFile`（`seq, ts_ns, source, filename, content_type, size, sha256, magic, data json:"-"`）；`FileInfo`（`seq, timestamp, source, filename, content_type, size, sha256, magic`）用于报表；`FileReport {total, total_bytes, items}`；`FileDownload {filename, content_type, data}`（存储下载返回，不直接序列化）。
+- `model.BatchFacts` 增加 `Credentials []Credential`、`Files []ExtractedFile`。
+
+#### 17.6.2 HTTP/FTP 提取解析器与解码接入
+
+`internal/app/app.go` 把现有 `ParseHTTP` 的内部逻辑抽为 `parseHTTP(data, isRequest) (*parsedHTTP, bool)` 形式（返回 `msg`、小写头映射与头部之后的 `body` 切片），`ParseHTTP` 行为不变；新增 `internal/app/extract.go`：
+
+- `ExtractHTTP(data []byte, msg *model.HTTPMessage) ([]model.Credential, *model.ExtractedFile)`：
+  - 复用 `parseHTTP` 的头部（重复头首次优先、obs-fold 忽略）与 body；`msg == nil` 或无法解析返回 `nil, nil`。所有凭据/token 字段去除控制字符（`<0x20`、`0x7f`）并截断到 512 字节。
+  - 请求（`msg.IsRequest=true`）按固定顺序提取：
+    1. `Authorization` 值大小写不敏感匹配 `Basic `：Base64 解码后按第一个 `:` 拆分用户名/密码，须含冒号且用户名或密码非空；`source=http_basic`，`detail="Authorization: Basic"`。
+    2. `Authorization` 匹配 `Bearer `：非空 token；`source=http_bearer`，`detail="Authorization: Bearer"`（Basic 与 Bearer 互斥，按首个生效）。
+    3. `Cookie` 头非空：整段作为 token；`source=http_cookie`，`detail="Cookie"`。
+    4. 表单：`Content-Type` 以 `application/x-www-form-urlencoded` 开头（大小写不敏感）时取 body 前 64 KiB 用 `url.ParseQuery` 解析；用户名候选键按优先级 `username,user,email,login,account,uname`，密码候选键按优先级 `password,pass,pwd,passwd,passphrase`，大小写不敏感匹配并取首个非空值；密码非空时生成 `source=http_form`（用户名可为空），`detail` 为命中的小写字段名（有用户名为 `"<userField>,<passField>"`，否则为 `passField`）；查询解析失败不产生。
+  - 响应（`msg.IsRequest=false`）：
+    1. `Set-Cookie` 非空：整段作为 token；`source=http_set_cookie`，`detail="Set-Cookie"`。
+    2. 文件：body 非空且 `len(body) <= 1 MiB` 时生成 `ExtractedFile`：`source="http"`；`size=len(body)`；`sha256` 为 body 的 SHA-256 小写十六进制；`magic = http.DetectContentType(body)`；`content_type` 为响应 `Content-Type` 去控制字符截断 255 字节；`filename` 取 `Content-Disposition` 的首个 `filename=` 参数（去首尾引号），再按允许字符 `[A-Za-z0-9._-]` 清洗（其他字符替换 `_`，去首尾 `._`，最多 80 字节），无/清洗后为空时保留空串由解码层回退为 `response-<seq>`；`data` 为 body 副本。body 超过 1 MiB 时不提取文件（Set-Cookie 仍提取）。
+- `ParseFTP(data []byte) *model.Credential`：按 `
+` 或 `
+` 分行并 trim；大小写不敏感匹配 `USER ` / `PASS ` 前缀，每段取首个非空用户名/密码（值清洗截断 512 字节），`source="ftp"`；`detail` 为实际出现的命令按首次出现顺序去重、逗号连接（如 `USER,PASS`）；无用户名且无密码返回 nil；FTP 服务器响应返回 nil。
+- `decode.Result` 增加 `Credentials []model.Credential`、`File *model.ExtractedFile`。`decode.Packet`：
+  - 当解码出 HTTP 层时，用 HTTP 层的原始载荷调用 `ExtractHTTP`，为每条凭据填充 `seq/ts_ns/src_ip/dst_ip/src_port/dst_port`，文件填充 `seq/ts_ns` 并在文件名为空时回退 `response-<seq>`；仅端口 80 解码出的 HTTP 层会触发。
+  - 当 `pkt.Service == "ftp"`（TCP 端口 21 服务识别）时，取 TCP 载荷调用 `ParseFTP`，填充同样的包身份字段。
+  - 不新增包列/过滤器字段；HTTP 凭据/文件与 FTP 凭据均为单 TCP 段解析。
+
+#### 17.6.3 批事实存储、凭据/文件报表与下载查询（`internal/store`）
+
+- `analyze.Analyzer` 在 `Observe` 中追加 `res.Credentials` 与 `res.File`（非 nil 时追加值），`Snapshot` 浅拷贝两切片，`ResetBatch` 清空；`InsertBatch` 在同一事务内：`capture_credentials` 逐行插入（保持批内顺序与自增 id），`capture_files` 冲突 `DO NOTHING`（data 为 nil 时写空 `[]byte{}`）。
+- `Store.CredentialReport(ctx, captureID, limit, offset)`：先以 `COUNT(*)`、`password <> ''` 计数、`token <> ''` 计数得到 `total/with_password/with_token`（统计全量，不受分页影响）；`limit <= 0` 返回非 nil 空 `items`，负 `offset` 钳制为 0；数据按 `seq, id` 升序 SQL `LIMIT/OFFSET` 返回 `CredentialInfo`（时间戳非零转 UTC `NanoTime`，端口可空）；空捕获零值 + `items:[]`，缺失捕获 `ErrNotFound`。
+- `Store.FileReport(ctx, captureID, limit, offset)`：先统计 `total` 与 `total_bytes = COALESCE(SUM(size),0)`；分页规则同上，按 `seq, sha256` 升序返回 `FileInfo`（不读取 `data`）；空捕获/缺失捕获同上。
+- `Store.FileDownload(ctx, captureID, sha256) (*model.FileDownload, error)`：检查捕获存在，按小写去空白摘要查询 `filename/content_type/data`；文件或捕获缺失返回 `ErrNotFound`。
+
+#### 17.6.4 凭据与文件 API
+
+新增 GET 路由（参数/错误/405 规则沿用既有）：
+
+- `GET /api/v1/captures/{id}/app/credentials?limit=&offset=`：`limit` 默认 200、1–1000；`offset` 默认 0、0–1073741824；返回 `CredentialReport` JSON。
+- `GET /api/v1/captures/{id}/app/files?limit=&offset=`：同上分页规则，返回 `FileReport` JSON（不含文件字节）。
+- `GET /api/v1/captures/{id}/app/files/{sha}/download`：
+  - `{sha}` 必须为 64 位十六进制（大小写均可），否则 400 `bad_request`；捕获或文件缺失 404 `not_found`。
+  - `Content-Type` 取存储值并用 `mime.ParseMediaType` 校验，空/非法/含控制字符/超 255 字节时回退 `application/octet-stream`；`Content-Disposition: attachment; filename="capture-<id>-file-<sha 小写>-<安全文件名>"`，安全文件名按 `[A-Za-z0-9._-]` 清洗并去首尾 `._`（空则 `download`）；响应带 `X-Content-Type-Options: nosniff`，体为原始文件字节。
+- 三个路由加入 405 方法表（`Allow: GET`）。
+
+#### 17.6.5 前端明文凭据与文件页面
+
+- `web/src/api/types.ts`：新增 `CredentialInfo`/`CredentialReport`/`FileInfo`/`FileReport`。
+- `web/src/api/app.ts`：`getCredentialReport(captureId,{limit,offset})`、`getFileReport(...)`、`fileDownloadURL(captureId,sha256)`（`/api/v1/captures/{id}/app/files/{sha}/download`）。
+- `web/src/lib/app.ts`：`credentialFilter(tx)`（两端 `ip.addr==` + 去重 `tcp.port==` + 来源为 `ftp` 时追加 `ftp`，否则追加 `http`；无字段退化为对应协议谓词）；配单元测试。
+- 工作区侧栏“应用层”分组新增 `明文凭据`（`/app/credentials`）与 `提取的文件`（`/app/files`）；`App.tsx` 注册子路由。
+- 明文凭据页（`web/src/pages/workspace/AppCredentials/index.tsx`）：KPI（凭据总数/含密码/含令牌）；表格列序号、来源标签（HTTP Basic/Bearer/Cookie/Set-Cookie/表单、FTP）、客户端 `ip:port`、服务器 `ip:port`、用户名、密码、令牌（长文本 title）、详情；服务端分页（默认 50，总数用 API `total`）；点击行跳转数据包页 `filter=credentialFilter(tx)`；加载/错误/空状态（Empty）、已有数据刷新失败保留旧表格并提示、活动捕获每秒刷新，既有 `['app']` 失效覆盖新查询。
+- 提取的文件页（`web/src/pages/workspace/AppFiles/index.tsx`）：KPI（文件总数/总大小）；表格列序号、文件名、来源、类型、大小、魔数、SHA-256 短摘要（title 全摘要）、下载链接（`fileDownloadURL`，`download`）；服务端分页同上；加载/错误/空状态、陈旧数据提示与活动刷新同上。
+- Playwright 验收追加第三个独立用例：上传 4 帧夹具（HTTP 请求 Bearer+Cookie+表单；HTTP 200 响应 Set-Cookie 与 `secret.txt` 文件体 `hello world`；HTTP Basic 请求；FTP `USER/PASS`），断言明文凭据页 6 行及关键值/来源/KPI、点击首行跳转数据包页显示 2 包、文件页 1 行（`secret.txt`、`text/plain`、11 B、魔数）并可下载得到 `hello world` 与文件名 `capture-<id>-file-<sha>-secret.txt`；既有验收用例保留。
+- 本阶段明确限制：HTTP 凭据/文件仅对端口 80 解码出的单包 HTTP 消息提取；表单仅 `application/x-www-form-urlencoded`；文件仅 HTTP 响应体且单文件上限 1 MiB、超过则跳过；FTP 仅端口 21 服务识别的单包 `USER`/`PASS` 行；TLS 加密数据不解密；Telnet/SNMP/SMTP 等其他协议明文凭据与 HTTP 非标准端口/跨段重组留待后续；旧捕获不自动重解析。
