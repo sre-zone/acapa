@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_PAGE_SIZE, defaultPacketQuery, parsePacketQuery, serializePacketQuery, toApiParams } from './filters';
+import { DEFAULT_PAGE_SIZE, defaultPacketQuery, parsePacketQuery, serializePacketQuery, toApiParams, toExportParams } from './filters';
 
 describe('parsePacketQuery', () => {
   it('returns defaults for an empty query string', () => {
@@ -7,12 +7,17 @@ describe('parsePacketQuery', () => {
   });
 
   it('parses filters, paging and selected packet', () => {
-    const parsed = parsePacketQuery('protocols=TCP,DNS,TCP&ip=10.0.0.1&port=80&q=GET&page=3&page_size=500&packet=42');
+    const parsed = parsePacketQuery(
+      'protocols=TCP,DNS,TCP&ip=10.0.0.1&port=80&q=GET&filter=tcp.port%3D%3D80&sort=length&order=desc&page=3&page_size=500&packet=42',
+    );
     expect(parsed).toEqual({
       protocols: ['TCP', 'DNS'],
       ip: '10.0.0.1',
       port: '80',
       q: 'GET',
+      filter: 'tcp.port==80',
+      sort: 'length',
+      order: 'desc',
       page: 3,
       pageSize: 500,
       packetId: 42,
@@ -43,6 +48,15 @@ describe('parsePacketQuery', () => {
 
     expect(parsePacketQuery('page_size=1e3').pageSize).toBe(DEFAULT_PAGE_SIZE);
   });
+
+  it('falls back on invalid filter sort and order without dropping the filter', () => {
+    const parsed = parsePacketQuery('filter=%20tcp%20%26%26%20udp%20&sort=bogus&order=sideways');
+    expect(parsed.filter).toBe('tcp && udp');
+    expect(parsed.sort).toBe('seq');
+    expect(parsed.order).toBe('asc');
+    expect(parsePacketQuery('sort=src_port&order=asc').sort).toBe('src_port');
+    expect(parsePacketQuery('sort=dst_port&order=desc').order).toBe('desc');
+  });
 });
 
 describe('serializePacketQuery', () => {
@@ -53,6 +67,9 @@ describe('serializePacketQuery', () => {
       ip: '10.0.0.1',
       port: '53',
       q: 'query',
+      filter: 'dns && tcp.port==53',
+      sort: 'protocol' as const,
+      order: 'desc' as const,
       page: 2,
       pageSize: 50,
       packetId: 9,
@@ -70,6 +87,9 @@ describe('toApiParams', () => {
       ip: '10.0.0.1',
       port: '80',
       q: 'GET',
+      filter: 'dns || http',
+      sort: 'length',
+      order: 'desc',
       page: 2,
       pageSize: 200,
       packetId: 5,
@@ -78,13 +98,45 @@ describe('toApiParams', () => {
     expect(params.get('ip')).toBe('10.0.0.1');
     expect(params.get('port')).toBe('80');
     expect(params.get('q')).toBe('GET');
+    expect(params.get('filter')).toBe('dns || http');
+    expect(params.get('sort')).toBe('length');
+    expect(params.get('order')).toBe('desc');
     expect(params.get('page')).toBe('2');
     expect(params.get('page_size')).toBe('200');
     expect(params.has('packet')).toBe(false);
 
     const empty = toApiParams(defaultPacketQuery());
     expect(empty.has('protocol')).toBe(false);
+    expect(empty.has('filter')).toBe(false);
+    expect(empty.has('sort')).toBe(false);
+    expect(empty.has('order')).toBe(false);
     expect(empty.get('page')).toBe('1');
     expect(empty.get('page_size')).toBe('100');
+  });
+});
+
+describe('toExportParams', () => {
+  it('keeps filters and drops paging, selection and sorting', () => {
+    const params = toExportParams({
+      protocols: ['TCP'],
+      ip: '10.0.0.1',
+      port: '443',
+      q: 'GET',
+      filter: 'tls.handshake',
+      sort: 'length',
+      order: 'desc',
+      page: 3,
+      pageSize: 50,
+      packetId: 7,
+    });
+    expect(params.get('protocol')).toBe('TCP');
+    expect(params.get('ip')).toBe('10.0.0.1');
+    expect(params.get('port')).toBe('443');
+    expect(params.get('q')).toBe('GET');
+    expect(params.get('filter')).toBe('tls.handshake');
+    for (const key of ['sort', 'order', 'page', 'page_size', 'packet']) {
+      expect(params.has(key)).toBe(false);
+    }
+    expect(toExportParams(defaultPacketQuery()).toString()).toBe('');
   });
 });

@@ -57,6 +57,13 @@ export interface Packet {
   protocol: string;
   info: string;
   layers: string[];
+  tcp_flags: number;
+  tcp_anomalies: number;
+  payload_len: number;
+  malformed: boolean;
+  checksum_bad: boolean;
+  service: string;
+  app_flags: number;
 }
 
 export interface TreeNode {

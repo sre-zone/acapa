@@ -8,7 +8,7 @@ import { isActiveStatus } from '../../../api/hooks';
 import { getPacket, listPackets } from '../../../api/packets';
 import type { Capture, Packet } from '../../../api/types';
 import { formatCount } from '../../../lib/format';
-import { PAGE_SIZES, parsePacketQuery, serializePacketQuery, toApiParams, type PacketQuery } from '../../../lib/filters';
+import { PAGE_SIZES, defaultPacketQuery, parsePacketQuery, serializePacketQuery, toApiParams, type PacketQuery } from '../../../lib/filters';
 import { protocolColor } from '../../../lib/protocol';
 import { formatAbsoluteNs, formatRelativeNs, rfc3339ToNs } from '../../../lib/time';
 import { FilterBar } from './FilterBar';
@@ -140,13 +140,8 @@ export default function Packets() {
         onApply={(filters) => updateQuery({ ...query, ...filters, page: 1, packetId: null })}
         onReset={() =>
           updateQuery({
-            protocols: [],
-            ip: '',
-            port: '',
-            q: '',
-            page: 1,
+            ...defaultPacketQuery(),
             pageSize: query.pageSize,
-            packetId: null,
           })
         }
       />
