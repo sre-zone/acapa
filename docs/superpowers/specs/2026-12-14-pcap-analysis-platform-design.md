@@ -4,7 +4,7 @@
 |---|---|
 | 日期 | 2026-12-14 |
 | 模块 | `github.com/sre-zone/acapa` |
-| 状态 | 已评审；2026-12-15 按解析引擎（一）的实现和解析引擎（二）确认的取舍同步修订 |
+| 状态 | 已评审；2026-12-16 已按解析引擎、应用层协议、入库管线与前端的实现同步修订 |
 | 参考体验 | [PacketLens](https://zread.ai/ddosi/PacketLens)（纯前端 pcap 分析工作台） |
 
 ## 1. 背景与目标
@@ -549,7 +549,7 @@ queued ──► processing ──► completed
 
 | 参数 | 默认 | 说明 |
 |---|---|---|
-| `protocol` | 不限 | 协议列的值，不区分大小写 |
+| `protocol` | 不限 | 协议列的值，不区分大小写；多个值用逗号分隔，匹配其中任一 |
 | `ip` | 不限 | 源或目的地址等于该值 |
 | `src_ip` / `dst_ip` | 不限 | 源地址 / 目的地址等于该值 |
 | `port` | 不限 | 源或目的端口等于该值 |
@@ -666,6 +666,13 @@ queued ──► processing ──► completed
 - **删除**：二次确认；排队中和解析中的文件禁用删除。
 - **轮询**：存在未完成的文件时每 1 秒刷新一次列表。
 
+实现细节：
+
+- 上传用 `XMLHttpRequest` 以 multipart 的 `file` 分片发送并报告进度（`fetch` 不能报告上传进度）；展示名用上传文件名，界面不提供自定义名称输入。
+- 上传失败提示格式为“上传 <文件名> 失败：<服务端错误信息>”；上传列表项在服务端返回前不留临时文件。
+- 删除按钮在 `queued`/`processing` 时禁用并由外层元素显示提示；`completed`/`failed` 用 Popconfirm 二次确认后调用删除接口。
+- 列表一次取 `page=1&page_size=100`，不分页；存在未完成任务才每秒轮询，全部到达终态后停止。
+
 ### 10.3 工作台
 
 所有视图共用一个顶栏：文件名、格式与链路层、包数、字节数、时长。解析中显示进度条和已入库的包数；失败时显示带原因的错误横幅。顶栏下方是视图切换（总览、数据包）。
@@ -694,21 +701,33 @@ queued ──► processing ──► completed
 - **协议着色**：协议列的文字按协议着色，使用固定的调色板。
 - **URL 同步**：筛选条件、页码、每页条数、选中包的 ID 写入查询串，刷新和分享后状态不丢。
 
+实现细节：
+
+- URL 参数名：`protocols`（逗号分隔的协议名）、`ip`、`port`、`q`、`page`、`page_size`、`packet`（选中包 ID）；非法端口或超出后端范围的页码解析时回退为空/默认（端口 0–65535、页码 ≤ 2^30）。
+- 协议树与十六进制视图是自绘组件：协议树节点带 `title` 显示完整文本；分组节点（有子节点、没有 `field` 也没有 `abbr`）默认折叠，其余节点及根节点默认展开；“全部折叠”保留 Frame 根展开、其余收起。
+- 相对时间以该文件的 `first_ts` 为基准（取不到时退回当前包自身）；绝对时间用本地时区显示到微秒，时间运算基于 `ts_ns` 的 BigInt 值，避免 JS 精度丢失。
+- 协议着色调色板固定在 `lib/protocol.ts`（TCP 蓝、UDP 绿、HTTP 黄、DNS 粉、TLS 紫、ICMP 红、IPv4/IPv6 灰、Ethernet 灰等），未知协议按名称哈希落到固定调色板。
+- 筛选栏的端口输入在应用时校验 0–65535，非法时全局提示且不改 URL。
+- 总览四个统计查询和数据包列表在文件 `queued`/`processing` 时每秒轮询，每个面板有独立加载/错误状态；捕获进入终态（`completed`/`failed`）时前端会再失效并刷新一次 `stats` 与 `packets` 查询，避免停在最后一批之前的数据。
+- 上传区、表格、筛选栏、按钮、图表容器使用 Ant Design 6 深色主题 + 中文 locale；图表用 ECharts 6 canvas 绘制。
+
 ### 10.4 目录结构
 
 ```
 web/
-  package.json  pnpm-lock.yaml  vite.config.ts  index.html
+  package.json  pnpm-lock.yaml  vite.config.ts  tsconfig.json  playwright.config.ts  index.html
+  public/.gitkeep            构建时复制到 dist/，保留被 git 跟踪的 .gitkeep
+  e2e/                       Playwright 验收：fixtures.ts（合成 pcap）、acceptance.spec.ts
   src/
     main.tsx  App.tsx        路由、深色主题、QueryClientProvider
-    api/                     fetch 封装、各接口函数、类型
+    api/                     fetch/XHR 封装、各接口函数、React Query hooks、类型
     pages/CapturesPage/      文件列表：上传区、表格
     pages/workspace/         工作台：顶栏、视图切换
       Overview/              KPI、协议构成、时间轴、TOP 会话、TOP 端点
       Packets/               筛选栏、列表、协议树、十六进制视图
-    components/              通用面板等
-    lib/                     纯函数：hex 行模型、时间格式化、树的偏移索引、数字格式化
-    styles/
+    components/              EChart 等通用组件
+    lib/                     纯函数（+ *.test.ts）：format、time、hex、tree、filters、protocol
+    styles/                  全局样式
 ```
 
 `lib/` 下的纯函数不依赖 React，便于单元测试。
@@ -717,6 +736,8 @@ web/
 
 - **开发**：`pnpm dev` 启动 Vite dev server（5173 端口），把 `/api` 代理到 Go 服务（8080 端口），不需要跨域配置。
 - **部署**：`pnpm build` 的产物输出到 `internal/webui/dist/`，由 Go 通过 `go:embed` 打进二进制。非 API 的 GET 请求找不到文件时回退到 `index.html`，让前端路由在刷新后可用。
+- **固定版本**（`web/package.json` + `web/pnpm-lock.yaml`）：React 19.3.1、react-dom 19.3.1、React Router 8.5.4、TanStack Query 5.108.7、Ant Design 6.7.4、ECharts 6.1.0、Vite 8.4.4、@vitejs/plugin-react 6.3.1、TypeScript 7.0.2、Vitest 5.1.2、@playwright/test 1.66.0。构建门禁是 `tsc --noEmit && vite build`；`vite.config.ts` 中 `build.outDir` 为 `../internal/webui/dist`、`emptyOutDir: true` 且限制 chunk 告警阈值，`web/public/.gitkeep` 负责在清空后恢复 `.gitkeep`。
+- **脚本**：`pnpm dev`、`pnpm build`、`pnpm test`（`vitest run --passWithNoTests`）、`pnpm e2e`（`playwright test`，需要先构建 `dist`；`playwright.config.ts` 用 `go run . serve --addr 127.0.0.1:18080 --data-dir web/.e2e-data` 启动服务并等待 `/api/v1/health`）。
 
 ## 11. 错误处理
 
@@ -759,12 +780,12 @@ web/
 
 **前端（Vitest）**
 
-- `lib/` 的纯函数：hex 行模型、时间格式化、树的偏移索引、数字格式化。
-- 联动高亮：协议树选中 → 十六进制高亮范围；点击字节 → 反查树节点。
+- `lib/` 的纯函数：hex 行模型、时间格式化（含 1970 年以前的时间）、树的偏移索引、数字格式化、URL 查询解析与回退（非法端口/页码/每页条数）、协议调色板（固定颜色与未知协议回退）。
+- 联动高亮：协议树选中 → 十六进制高亮范围；点击字节 → 反查树节点。当前 6 个测试文件、35 个测试。
 
 **浏览器验收**
 
-用 Playwright 在真实浏览器里走一遍主流程：上传 → 列表轮询到完成 → 总览图表 → 数据包列表筛选与翻页 → 选中包、树与十六进制联动 → 删除。
+用 Playwright 在真实浏览器里走一遍主流程：上传（含非抓包文件被拒绝的提示）→ 列表轮询到完成 → 总览图表 → 数据包列表筛选与翻页、刷新后状态保留 → 选中包、相对/绝对时间切换、协议树悬停/点击高亮与十六进制联动（反向点击字节选中最深节点）→ ↑↓ 键盘移动 → 删除到空列表。测试数据由 `e2e/fixtures.ts` 在内存生成 105 个包（35 DNS / 35 HTTP / 35 TCP）的小端 pcap。
 
 ## 14. 性能
 
@@ -782,13 +803,15 @@ web/
 
 | 命令 | 作用 |
 |---|---|
-| `make web` | 安装前端依赖并构建到 `internal/webui/dist/` |
+| `make web` | 安装前端依赖（`pnpm install --frozen-lockfile`）并构建到 `internal/webui/dist/` |
 | `make build` | 先执行 `make web`，再编译出 `bin/acapa` |
 | `make dev` | 同时启动 Go 服务（8080）和 Vite dev server（5173） |
-| `make test` | 运行 Go 测试和前端单元测试 |
+| `make test` | 先安装前端依赖，再运行 Go 测试和前端 Vitest 单元测试 |
 
-- `internal/webui/dist/.gitkeep` 纳入 git，保证没有构建前端时 `go build` 也能通过；`dist/` 下的其他内容、`web/node_modules/`、`data/`、`bin/` 都在 `.gitignore` 里。
-- 新增的 Go 源文件沿用现有脚手架的 MIT 许可头。
+- `internal/webui/dist/.gitkeep` 纳入 git，保证没有构建前端时 `go build` 也能通过；`dist/` 下的其他内容、`web/node_modules/`、`web/.e2e-data/`、`web/test-results/`、`web/playwright-report/`、`data/`、`bin/` 都在 `.gitignore` 里。`web/public/.gitkeep` 在 Vite 清空 `dist/` 后恢复 `.gitkeep`。
+- `web/pnpm-lock.yaml` 提交进仓库，由 `pnpm install` 生成，不手改；若默认源不可达可设置镜像源再安装，锁文件不记录源地址。
+- 浏览器验收需要本机 Playwright Chromium（`pnpm exec playwright install chromium`；Linux 缺库时 `pnpm exec playwright install-deps chromium`），先 `make web` 或 `cd web && pnpm build` 再 `cd web && pnpm e2e`。
+- 新增的 Go 源文件沿用现有脚手架的 MIT 许可头；`web/` 下的文件不加许可头。
 
 ## 16. 后续分期
 
