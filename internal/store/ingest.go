@@ -51,7 +51,7 @@ func (s *Store) StartCapture(ctx context.Context, id int64, format string, linkT
 		return fmt.Errorf("begin start capture %d: %w", id, err)
 	}
 	defer tx.Rollback()
-	for _, table := range []string{"packets", "capture_layers", "capture_hosts", "capture_host_macs", "capture_host_ports", "capture_arp", "capture_dhcp", "capture_dns_messages", "capture_http_messages"} {
+	for _, table := range []string{"packets", "capture_layers", "capture_hosts", "capture_host_macs", "capture_host_ports", "capture_arp", "capture_dhcp", "capture_dns_messages", "capture_http_messages", "capture_tls_messages", "capture_certs"} {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM `+table+` WHERE capture_id = ?`, id); err != nil {
 			return fmt.Errorf("clear %s of capture %d: %w", table, id, err)
 		}

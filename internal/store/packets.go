@@ -38,7 +38,7 @@ import (
 
 const packetColumns = `id, capture_id, seq, ts_ns, cap_len, wire_len, src, dst, src_mac, dst_mac, src_ip, dst_ip, src_port, dst_port,
 	network, transport, protocol, info, layers, tcp_flags, tcp_anomalies, payload_len, malformed, checksum_bad, service, app_flags,
-	dns_qname, dns_qtype, http_method, http_host, http_uri, http_status`
+	dns_qname, dns_qtype, http_method, http_host, http_uri, http_status, tls_sni, tls_version`
 
 // PacketRow is one packet together with its detail columns, ready to be inserted.
 type PacketRow struct {
@@ -97,8 +97,8 @@ func (s *Store) insertPacketRows(ctx context.Context, tx *sql.Tx, captureID int6
 	}
 	stmt, err := tx.PrepareContext(ctx, `INSERT INTO packets (capture_id, seq, ts_ns, cap_len, wire_len, src, dst, src_mac, dst_mac, src_ip, dst_ip, src_port, dst_port,
 		network, transport, protocol, info, layers, tcp_flags, tcp_anomalies, payload_len, malformed, checksum_bad, service, app_flags,
-		dns_qname, dns_qtype, http_method, http_host, http_uri, http_status)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+		dns_qname, dns_qtype, http_method, http_host, http_uri, http_status, tls_sni, tls_version)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
 	if err != nil {
 		return fmt.Errorf("prepare packet insert: %w", err)
 	}
@@ -119,7 +119,7 @@ func (s *Store) insertPacketRows(ctx context.Context, tx *sql.Tx, captureID int6
 		res, err := stmt.ExecContext(ctx, captureID, p.Seq, int64(p.TSNs), p.CapLen, p.WireLen, p.Src, p.Dst, p.SrcMAC, p.DstMAC,
 			p.SrcIP, p.DstIP, p.SrcPort, p.DstPort, p.Network, p.Transport, p.Protocol, p.Info, string(layers),
 			p.TCPFlags, p.TCPAnomalies, p.PayloadLen, boolInt(p.Malformed), boolInt(p.ChecksumBad), p.Service, p.AppFlags,
-			p.DNSQName, p.DNSQType, p.HTTPMethod, p.HTTPHost, p.HTTPURI, p.HTTPStatus)
+			p.DNSQName, p.DNSQType, p.HTTPMethod, p.HTTPHost, p.HTTPURI, p.HTTPStatus, p.TLSSNI, p.TLSVersion)
 		if err != nil {
 			return fmt.Errorf("insert packet %d of capture %d: %w", p.Seq, captureID, err)
 		}
@@ -338,7 +338,7 @@ func scanPacketValues(row rowScanner, withTree, withRaw bool) (model.Packet, []b
 	dests := []any{&d.ID, &d.CaptureID, &d.Seq, &ns, &d.CapLen, &d.WireLen, &d.Src, &d.Dst, &d.SrcMAC, &d.DstMAC, &d.SrcIP, &d.DstIP,
 		&d.SrcPort, &d.DstPort, &d.Network, &d.Transport, &d.Protocol, &d.Info, &layers,
 		&tcpFlags, &tcpAnomalies, &payloadLen, &malformed, &checksumBad, &d.Service, &appFlags,
-		&d.DNSQName, &d.DNSQType, &d.HTTPMethod, &d.HTTPHost, &d.HTTPURI, &httpStatus}
+		&d.DNSQName, &d.DNSQType, &d.HTTPMethod, &d.HTTPHost, &d.HTTPURI, &httpStatus, &d.TLSSNI, &d.TLSVersion}
 	if withTree {
 		dests = append(dests, &tree)
 	}

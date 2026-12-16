@@ -81,12 +81,13 @@ func TestPacketJSON(t *testing.T) {
 		TCPFlags: TCPFlagSYN | TCPFlagACK, TCPAnomalies: TCPAnomalyRetransmission, PayloadLen: 12,
 		Malformed: true, ChecksumBad: true, Service: "http", AppFlags: AppFlagHTTPRequest | AppFlagTLSHandshake,
 		DNSQName: "example.com", DNSQType: "A", HTTPMethod: "GET", HTTPHost: "example.com", HTTPURI: "/", HTTPStatus: 200,
+		TLSSNI: "example.com", TLSVersion: "TLS 1.3",
 	}
 	got, err := json.Marshal(p)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := fmt.Sprintf(`{"id":42,"capture_id":1,"seq":1,"timestamp":"2026-07-29T11:58:42.123456000Z","ts_ns":"%d","cap_len":74,"wire_len":74,"src":"192.168.1.66","dst":"192.168.1.10","src_mac":"b8:27:eb:11:22:33","dst_mac":"ff:ff:ff:ff:ff:ff","src_ip":"192.168.1.66","dst_ip":"192.168.1.10","src_port":52100,"dst_port":80,"network":"IPv4","transport":"TCP","protocol":"HTTP","info":"GET / HTTP/1.1","layers":["eth","ipv4","tcp","http"],"tcp_flags":18,"tcp_anomalies":1,"payload_len":12,"malformed":true,"checksum_bad":true,"service":"http","app_flags":5,"dns_qname":"example.com","dns_qtype":"A","http_method":"GET","http_host":"example.com","http_uri":"/","http_status":200}`, ts.UnixNano())
+	want := fmt.Sprintf(`{"id":42,"capture_id":1,"seq":1,"timestamp":"2026-07-29T11:58:42.123456000Z","ts_ns":"%d","cap_len":74,"wire_len":74,"src":"192.168.1.66","dst":"192.168.1.10","src_mac":"b8:27:eb:11:22:33","dst_mac":"ff:ff:ff:ff:ff:ff","src_ip":"192.168.1.66","dst_ip":"192.168.1.10","src_port":52100,"dst_port":80,"network":"IPv4","transport":"TCP","protocol":"HTTP","info":"GET / HTTP/1.1","layers":["eth","ipv4","tcp","http"],"tcp_flags":18,"tcp_anomalies":1,"payload_len":12,"malformed":true,"checksum_bad":true,"service":"http","app_flags":5,"dns_qname":"example.com","dns_qtype":"A","http_method":"GET","http_host":"example.com","http_uri":"/","http_status":200,"tls_sni":"example.com","tls_version":"TLS 1.3"}`, ts.UnixNano())
 	if string(got) != want {
 		t.Errorf("Packet JSON\n got %s\nwant %s", got, want)
 	}

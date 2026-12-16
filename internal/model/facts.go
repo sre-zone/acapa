@@ -99,6 +99,8 @@ type BatchFacts struct {
 	DHCP         []DHCPEvent
 	DNSMessages  []DNSMessage
 	HTTPMessages []HTTPMessage
+	TLSMessages  []TLSMessage
+	Certificates []Certificate
 }
 
 type LayerDelta struct {

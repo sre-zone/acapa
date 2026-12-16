@@ -73,3 +73,63 @@ func TestAppReportJSON(t *testing.T) {
 		}
 	}
 }
+
+func TestTLSCertificateReportJSON(t *testing.T) {
+	ts := NewNanoTime(time.Date(2026, 7, 29, 11, 58, 42, 0, time.UTC))
+	report := TLSReport{
+		Total: 1,
+		Items: []TLSSession{{
+			ClientIP: "10.0.0.1", ClientPort: ptr(uint16(40000)), ServerIP: "93.184.216.34", ServerPort: ptr(uint16(443)),
+			SNI: "example.com", Version: "TLS 1.3", Cipher: "0x1302", ALPN: "h2", JA3: "ja3", JA4: "ja4",
+			ClientSeq: 1, ServerSeq: 2, ClientTS: &ts, ServerTS: &ts, Responded: true,
+		}},
+		Summary: TLSSummary{ClientHellos: 1, ServerHellos: 1, Matched: 1, UniqueSNI: 1},
+	}
+	got, err := json.Marshal(report)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, fragment := range []string{
+		`"total":1`, `"sni":"example.com"`, `"version":"TLS 1.3"`, `"cipher":"0x1302"`, `"alpn":"h2"`,
+		`"ja3":"ja3"`, `"ja4":"ja4"`, `"client_seq":1`, `"server_seq":2`, `"responded":true`,
+		`"client_hellos":1`, `"unique_sni":1`, `"old_versions":0`,
+	} {
+		if !strings.Contains(string(got), fragment) {
+			t.Errorf("TLS report JSON %s is missing %s", got, fragment)
+		}
+	}
+	certReport := CertificateReport{
+		Total: 1, SelfSigned: 1,
+		Items: []Certificate{{
+			SHA256: "abc", Seq: 2, Timestamp: ts, Subject: "CN=example.com", SubjectCN: "example.com",
+			Issuer: "CN=example.com", IssuerCN: "example.com", Serial: "2A", NotBefore: ts, NotAfter: ts,
+			SignatureAlgorithm: "ECDSA-SHA256", PublicKeyAlgorithm: "ECDSA", KeyBits: 256, SelfSigned: true,
+			SANs: []string{"example.com"}, DER: []byte{1, 2, 3},
+		}},
+	}
+	got, err = json.Marshal(certReport)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, fragment := range []string{
+		`"total":1`, `"self_signed":1`, `"subject_cn":"example.com"`, `"issuer_cn":"example.com"`,
+		`"serial":"2A"`, `"not_before":"2026-07-29T11:58:42.000000000Z"`, `"public_key_algorithm":"ECDSA"`,
+		`"key_bits":256`, `"sans":["example.com"]`,
+	} {
+		if !strings.Contains(string(got), fragment) {
+			t.Errorf("certificate report JSON %s is missing %s", got, fragment)
+		}
+	}
+	if strings.Contains(string(got), `"der"`) || strings.Contains(string(got), `"DER"`) {
+		t.Errorf("certificate report JSON %s must omit DER bytes", got)
+	}
+	msgJSON, err := json.Marshal(TLSMessage{Seq: 1, IsClient: true, SNI: "example.com", CipherSuites: []uint16{0x1301}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, fragment := range []string{`"is_client":true`, `"sni":"example.com"`, `"cipher_suites":[4865]`, `"selected_cipher":""`} {
+		if !strings.Contains(string(msgJSON), fragment) {
+			t.Errorf("TLS message JSON %s is missing %s", msgJSON, fragment)
+		}
+	}
+}

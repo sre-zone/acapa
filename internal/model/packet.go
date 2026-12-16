@@ -58,6 +58,8 @@ type Packet struct {
 	HTTPHost     string   `json:"http_host"`
 	HTTPURI      string   `json:"http_uri"`
 	HTTPStatus   int      `json:"http_status"`
+	TLSSNI       string   `json:"tls_sni"`
+	TLSVersion   string   `json:"tls_version"`
 }
 
 // Node is one line of the protocol tree. Offset and Length locate its bytes within the packet; Length is 0 when it maps to no bytes.
