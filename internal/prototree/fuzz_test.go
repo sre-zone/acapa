@@ -68,6 +68,25 @@ func FuzzDecoders(f *testing.F) {
 		{testpackets.SLL2(layers.EthernetTypeIPv4, rawIP), layers.LinkType(276)},
 		{testpackets.Loopback(2, rawIP), layers.LinkType(0)},
 		{testpackets.Beacon(), layers.LinkType(127)},
+		// The application protocols: their layers are seeds for the decoders that read them.
+		{dnsOverUDP(40000, 53, testpackets.DNSQuery(0x1234, "example.com")), layers.LinkTypeEthernet},
+		{dnsOverUDP(40000, 53, dnsWireMessage(0x1a2b, 0x8180, [][]byte{dnsWireQuestion("www.example.com", 1, 1)},
+			[][]byte{dnsWireRecord("example.com", 5, 1, 300, dnsWireName("www.example.com"))}, nil, nil)), layers.LinkTypeEthernet},
+		{dnsOverUDP(5353, 5353, testpackets.DNSQuery(0, "printer.local")), layers.LinkTypeEthernet},
+		{httpOverTCP(40000, 80, httpText("GET / HTTP/1.1\nHost: example.com\n\n")), layers.LinkTypeEthernet},
+		{httpOverTCP(80, 40000, httpText("HTTP/1.1 200 OK\nContent-Type: text/html\n\nhi")), layers.LinkTypeEthernet},
+		{tlsOverTCP(40000, 443, tlsRecord(22, 0x0303, tlsHandshake(1, tlsClientHello(0x0303, 1700000000, nil, []uint16{0x1301, 0xc02f}, []byte{0}, tlsExtensions(
+			tlsExt(0, append(append(be16(14), 0), append(be16(11), "example.com"...)...)),
+			tlsALPN("h2", "http/1.1"),
+			tlsExt(10, be16(6, 0x001d, 0x0017, 0x3a3a)),
+			tlsExt(43, append([]byte{6}, be16(0x0304, 0x0303, 0x3a3a)...)),
+			tlsExt(51, append(be16(8), append(be16(0x001d, 4), 1, 2, 3, 4)...)),
+		))))), layers.LinkTypeEthernet},
+		{tlsOverTCP(443, 40000, tlsRecord(22, 0x0303, tlsHandshake(2, tlsServerHello(0x0303, 1700000001, nil, 0x1301, tlsExtensions(tlsExt(43, be16(0x0304)), tlsExt(51, be16(0x001d, 4, 1, 2, 3, 4))))))),
+			layers.LinkTypeEthernet},
+		{tlsOverTCP(443, 40000, tlsRecord(22, 0x0303, tlsHandshake(11, append(be24(8), append(be24(5), 1, 2, 3, 4, 5)...)))), layers.LinkTypeEthernet},
+		{tlsOverTCP(40000, 443, append(tlsRecord(20, 0x0303, []byte{1}), tlsRecord(21, 0x0303, []byte{1, 0})...)), layers.LinkTypeEthernet},
+		{tlsOverTCP(40000, 443, append([]byte{23, 3, 3, 1, 44}, 1, 2, 3)), layers.LinkTypeEthernet},
 	}
 	for _, frame := range frames {
 		for _, l := range decode(frame.data, frame.link) {

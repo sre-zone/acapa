@@ -27,6 +27,8 @@ import (
 
 	"github.com/gopacket/gopacket"
 	"github.com/gopacket/gopacket/layers"
+
+	"github.com/sre-zone/acapa/internal/prototree"
 )
 
 // layerSummary is the line a protocol node shows next to its name. A layer with an Info text of its own uses that
@@ -35,6 +37,10 @@ import (
 func layerSummary(ls []gopacket.Layer, i int) string {
 	l := ls[i]
 	if len(l.LayerContents()) == 0 {
+		return ""
+	}
+	if prototree.OwnSummary(l.LayerType()) {
+		// The application protocols write their own summary, the packet's Info.
 		return ""
 	}
 	switch v := l.(type) {

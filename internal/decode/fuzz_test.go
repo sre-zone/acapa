@@ -43,6 +43,13 @@ func FuzzPacket(f *testing.F) {
 		testpackets.Build(testpackets.Ethernet(layers.EthernetTypeARP), testpackets.ARPRequest()),
 		testpackets.Build(testpackets.Ethernet(layers.EthernetTypeIPv6), testpackets.IPv6(layers.IPProtocolICMPv6), &layers.ICMPv6{TypeCode: 128 << 8}, gopacket.Payload([]byte{0, 1, 0, 2})),
 		testpackets.Beacon(),
+		appUDP(40000, 53, testpackets.DNSQuery(0x1234, "example.com")),
+		appTCP(40000, 53, append([]byte{0, 29}, testpackets.DNSQuery(0x1234, "example.com")...)),
+		appUDP(5353, 5353, testpackets.DNSQuery(0, "printer.local")),
+		appTCP(40000, 80, []byte("GET / HTTP/1.1\r\nHost: example.com\r\n\r\n")),
+		appTCP(80, 40000, []byte("HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n\r\nhi")),
+		appTCP(40000, 443, []byte{20, 3, 3, 0, 1, 1, 21, 3, 3, 0, 2, 1, 0}),
+		appTCP(40000, 443, []byte{22, 3, 3, 1, 44, 0, 0}),
 	}
 	for _, linkType := range []uint32{0, 1, 101, 105, 113, 127, 276, 999} {
 		for _, seed := range seeds {

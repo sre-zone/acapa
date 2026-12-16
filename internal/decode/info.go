@@ -30,10 +30,18 @@ import (
 
 	"github.com/gopacket/gopacket"
 	"github.com/gopacket/gopacket/layers"
+
+	"github.com/sre-zone/acapa/internal/model"
+	"github.com/sre-zone/acapa/internal/prototree"
 )
 
-// infoOf builds the Info column: from the last layer back, the first one with a format of its own decides, skipping undecoded bytes and layers gopacket failed to decode.
-func infoOf(ls []gopacket.Layer, fallback string) string {
+// infoOf builds the Info column: an application layer the tree decoder summarised decides, and otherwise, from the
+// last layer back, the first one with a format of its own, skipping undecoded bytes and layers gopacket failed to
+// decode.
+func infoOf(ls []gopacket.Layer, fallback string, tree *model.Node) string {
+	if s := prototree.Summary(tree); s != "" {
+		return s
+	}
 	ip4, ip6 := outermostIP(ls)
 	for i := len(ls) - 1; i >= 0; i-- {
 		if len(ls[i].LayerContents()) == 0 {

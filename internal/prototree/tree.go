@@ -38,7 +38,7 @@ import (
 const nanoLayout = "2006-01-02T15:04:05.000000000Z07:00"
 
 // Build assembles the protocol tree of one packet: a frame root, then one node per decoded layer in order. describe,
-// when given, returns the summary line of the layer at an index; a layer without one keeps an empty show.
+// when given, returns the summary line of the layer at an index; a layer without one keeps the show its decoder wrote.
 func Build(data []byte, frame model.Frame, ls []gopacket.Layer, describe func(ls []gopacket.Layer, i int) string) *model.Node {
 	root := frameNode(frame)
 	offset := 0
@@ -53,7 +53,9 @@ func Build(data []byte, frame model.Frame, ls []gopacket.Layer, describe func(ls
 		lead := lead(ls, i, contents)
 		node := layerNode(l, contents, data, offset, lead)
 		if describe != nil && node.Abbr != "data" && node.Abbr != "malformed" {
-			node.Show = describe(ls, header)
+			if s := describe(ls, header); s != "" {
+				node.Show = s
+			}
 		}
 		root.Children = append(root.Children, node)
 		if _, failed := l.(*gopacket.DecodeFailure); failed {
