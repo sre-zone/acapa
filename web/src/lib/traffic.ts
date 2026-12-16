@@ -1,5 +1,5 @@
 import type { TrafficConversation } from '../api/types';
-import { formatAxisTime, rfc3339ToNs } from './time';
+import { formatAxisTime, nsToRfc3339, rfc3339ToNs } from './time';
 
 export type ConversationFilterKind = 'ipv4' | 'ipv6' | 'tcp' | 'udp' | 'eth';
 
@@ -32,4 +32,38 @@ export function timelineLabels(startTs: string, bucketNs: number, count: number)
   const start = rfc3339ToNs(startTs);
   const step = BigInt(bucketNs);
   return Array.from({ length: count }, (_, index) => formatAxisTime(start + step * BigInt(index)));
+}
+
+export function bandRange(
+  timestamps: Array<string | null>,
+  bucketNs: number,
+  startIndex: number,
+  endIndex: number,
+): { from: string; to: string } | null {
+  if (timestamps.length === 0 || bucketNs <= 0) return null;
+  const first = Math.max(0, Math.min(timestamps.length - 1, Math.min(startIndex, endIndex)));
+  const last = Math.max(0, Math.min(timestamps.length - 1, Math.max(startIndex, endIndex)));
+  const firstTs = timestamps[first];
+  const lastTs = timestamps[last];
+  if (!firstTs || !lastTs) return null;
+  try {
+    const fromNs = rfc3339ToNs(firstTs);
+    const toNs = rfc3339ToNs(lastTs) + BigInt(bucketNs) - 1n;
+    return { from: nsToRfc3339(fromNs), to: nsToRfc3339(toNs) };
+  } catch {
+    return null;
+  }
+}
+
+export function isWithinRange(ts: string | null, from: string, to: string): boolean {
+  if (!ts) return false;
+  if (!from && !to) return true;
+  try {
+    const ns = rfc3339ToNs(ts);
+    if (from && ns < rfc3339ToNs(from)) return false;
+    if (to && ns > rfc3339ToNs(to)) return false;
+    return true;
+  } catch {
+    return false;
+  }
 }

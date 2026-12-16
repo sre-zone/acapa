@@ -154,6 +154,69 @@ test('upload, browse, link tree and hex, and delete a capture', async ({ page })
   await page.keyboard.press('ArrowDown');
   await expect(page).toHaveURL(/packet=2(?:&|$)/);
 
+  // Traffic overview pages: hierarchy, conversations/endpoints, charts, topology.
+  const nav = page.locator('.workspace-view-switch');
+  await nav.getByText('协议分层', { exact: true }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/layers$/);
+  await expect(page.locator('.ant-card-head-title', { hasText: '协议分层' })).toBeVisible();
+  const layerRows = page.locator('.packet-table tbody tr.ant-table-row');
+  await expect(layerRows.first()).toBeVisible();
+  await expect(page.locator('.packet-table')).toContainText('http');
+
+  await nav.getByText('会话 / 端点', { exact: true }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/conversations$/);
+  const convRows = page.locator('.packet-table tbody tr.ant-table-row');
+  await expect(convRows).toHaveCount(3);
+  await expect(page.locator('.packet-table')).toContainText('10.0.0.1');
+  await convRows.first().click();
+  await expect(page).toHaveURL(/\/packets\?filter=/);
+  await expect(page.getByText('共 35 个包')).toBeVisible();
+
+  await nav.getByText('会话 / 端点', { exact: true }).click();
+  await page.getByRole('tab', { name: 'TCP 会话' }).click();
+  await expect(convRows.first()).toBeVisible();
+  await page.getByRole('tab', { name: 'IPv4 端点' }).click();
+  await expect(page.locator('.packet-table')).toContainText('10.0.0.1');
+  await page.getByRole('tab', { name: '服务端口' }).click();
+  await expect(page.locator('.packet-table')).toContainText('http');
+
+  await nav.getByText('图表', { exact: true }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/charts$/);
+  for (const title of ['协议吞吐', '包长分布', 'TCP 事件', 'TCP 标志分布', 'TOP 服务端口']) {
+    await expect(page.locator('.ant-card-head-title', { hasText: title })).toBeVisible();
+  }
+  await expect(page.locator('canvas')).toHaveCount(5, { timeout: 10_000 });
+
+  await nav.getByText('拓扑', { exact: true }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/topology$/);
+  await expect(page.locator('.topology-legend')).toContainText('内网');
+  await expect(page.getByText(/显示主机/)).toBeVisible();
+  await expect(page.locator('canvas')).toHaveCount(1, { timeout: 10_000 });
+
+  await nav.getByText('数据包', { exact: true }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/packets$/);
+  await expect(page.getByText('共 105 个包')).toBeVisible();
+  const brush = page.locator('.time-range-brush');
+  await expect(brush).toBeVisible();
+  const box = await brush.boundingBox();
+  expect(box).not.toBeNull();
+  if (!box) throw new Error('time range brush has no bounding box');
+  await page.mouse.move(box.x + box.width * 0.2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.45, box.y + box.height / 2, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(() => new URL(page.url()).searchParams.get('from')).not.toBeNull();
+  await expect.poll(() => new URL(page.url()).searchParams.get('to')).not.toBeNull();
+  await expect(page.getByText('共 105 个包')).toHaveCount(0);
+  const totalText = await page.locator('.ant-pagination-total-text').textContent();
+  const filteredTotal = Number((totalText ?? '').replace(/[^0-9]/g, ''));
+  expect(filteredTotal).toBeGreaterThan(0);
+  expect(filteredTotal).toBeLessThan(105);
+  await brush.dblclick();
+  await expect.poll(() => new URL(page.url()).searchParams.get('from')).toBeNull();
+  await expect.poll(() => new URL(page.url()).searchParams.get('to')).toBeNull();
+  await expect(page.getByText('共 105 个包')).toBeVisible();
+
   await page.getByRole('link', { name: '← 返回列表' }).click();
   await expect(page).toHaveURL(/\/$/);
   const listRow = page.locator('tr', { hasText: 'demo.pcap' });

@@ -589,3 +589,52 @@ a:hover {
   align-items: center;
   gap: 6px;
 }
+
+.time-range-panel {
+  background: #161b22;
+  border: 1px solid #2a313a;
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+
+.time-range-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+  flex-wrap: wrap;
+}
+
+.time-range-head .page-subtitle {
+  flex: 1;
+  min-width: 160px;
+}
+
+.time-range-brush {
+  display: flex;
+  align-items: flex-end;
+  gap: 1px;
+  height: 48px;
+  cursor: crosshair;
+  user-select: none;
+  touch-action: none;
+}
+
+.time-range-bar {
+  flex: 1;
+  min-width: 1px;
+  max-width: 12px;
+  background: #3b82f6;
+  opacity: 0.55;
+  border-radius: 1px 1px 0 0;
+}
+
+.time-range-bar.selected {
+  opacity: 1;
+  background: #60a5fa;
+}
+
+.time-range-bar.preview {
+  opacity: 0.9;
+  background: #93c5fd;
+}

@@ -1,0 +1,116 @@
+import { useRef, useState } from 'react';
+import { Button, Spin } from 'antd';
+import type { TimelineBucket } from '../../../api/types';
+import { formatLocalDateTime } from '../../../lib/time';
+import { bandRange, isWithinRange } from '../../../lib/traffic';
+
+function indexAt(clientX: number, element: HTMLDivElement, count: number): number {
+  const rect = element.getBoundingClientRect();
+  if (rect.width <= 0 || count === 0) return 0;
+  const ratio = (clientX - rect.left) / rect.width;
+  return Math.max(0, Math.min(count - 1, Math.floor(ratio * count)));
+}
+
+export function TimeRangeBrush({
+  items,
+  bucketNs,
+  loading,
+  from,
+  to,
+  onChange,
+  onClear,
+}: {
+  items: TimelineBucket[];
+  bucketNs: number;
+  loading: boolean;
+  from: string;
+  to: string;
+  onChange: (from: string, to: string) => void;
+  onClear: () => void;
+}) {
+  const brushRef = useRef<HTMLDivElement>(null);
+  const [dragStart, setDragStart] = useState<number | null>(null);
+  const [dragEnd, setDragEnd] = useState<number | null>(null);
+  const maxPackets = items.reduce((max, item) => Math.max(max, item.packets), 0);
+  const timestamps = items.map((item) => item.ts);
+  const active = Boolean(from || to);
+
+  const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (items.length === 0) return;
+    const index = indexAt(event.clientX, event.currentTarget, items.length);
+    event.currentTarget.setPointerCapture(event.pointerId);
+    setDragStart(index);
+    setDragEnd(index);
+  };
+
+  const handlePointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (dragStart === null) return;
+    setDragEnd(indexAt(event.clientX, event.currentTarget, items.length));
+  };
+
+  const handlePointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (dragStart === null) return;
+    const end = indexAt(event.clientX, event.currentTarget, items.length);
+    const start = dragStart;
+    setDragStart(null);
+    setDragEnd(null);
+    const range = bandRange(timestamps, bucketNs, start, end);
+    if (range) onChange(range.from, range.to);
+  };
+
+  const handleDoubleClick = () => {
+    if (active) onClear();
+  };
+
+  const previewStart = dragStart !== null && dragEnd !== null ? Math.min(dragStart, dragEnd) : null;
+  const previewEnd = dragStart !== null && dragEnd !== null ? Math.max(dragStart, dragEnd) : null;
+
+  return (
+    <div className="time-range-panel">
+      <div className="time-range-head">
+        <span className="filter-label">时间范围</span>
+        <span className="page-subtitle">
+          {active
+            ? `${from ? formatLocalDateTime(from) : '最早'} — ${to ? formatLocalDateTime(to) : '最晚'}`
+            : '图表上拖动选择时间范围 · 双击清除'}
+        </span>
+        {active && (
+          <Button size="small" onClick={onClear}>
+            清除范围
+          </Button>
+        )}
+      </div>
+      {loading && items.length === 0 ? (
+        <Spin size="small" />
+      ) : items.length === 0 ? (
+        <span className="page-subtitle">暂无时间轴数据</span>
+      ) : (
+        <div
+          className="time-range-brush"
+          data-testid="time-range-brush"
+          ref={brushRef}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          onDoubleClick={handleDoubleClick}
+          title="拖动选择时间范围，双击清除"
+        >
+          {items.map((item, index) => {
+            const selected = active && isWithinRange(item.ts, from, to);
+            const preview = previewStart !== null && previewEnd !== null && index >= previewStart && index <= previewEnd;
+            const height = maxPackets > 0 ? Math.max(4, Math.round((item.packets / maxPackets) * 100)) : 4;
+            return (
+              <div
+                key={item.ts ?? index}
+                data-bucket-index={index}
+                className={`time-range-bar${selected ? ' selected' : ''}${preview ? ' preview' : ''}`}
+                style={{ height: `${height}%` }}
+                title={`${item.packets} 包 / ${item.bytes} 字节`}
+              />
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}

@@ -6,6 +6,7 @@ import { useOutletContext, useSearchParams } from 'react-router';
 import { errorMessage } from '../../../api/client';
 import { isActiveStatus } from '../../../api/hooks';
 import { getPacket, listPackets, packetExportUrl } from '../../../api/packets';
+import { getTimeline } from '../../../api/stats';
 import type { Capture, Packet } from '../../../api/types';
 import { formatCount } from '../../../lib/format';
 import {
@@ -21,6 +22,7 @@ import { protocolColor } from '../../../lib/protocol';
 import { formatAbsoluteNs, formatRelativeNs, rfc3339ToNs } from '../../../lib/time';
 import { FilterBar } from './FilterBar';
 import { PacketDetail } from './PacketDetail';
+import { TimeRangeBrush } from './TimeRangeBrush';
 
 type TimeMode = 'relative' | 'absolute';
 
@@ -43,6 +45,11 @@ export default function Packets() {
   const packetsQuery = useQuery({
     queryKey: ['packets', capture.id, apiParams],
     queryFn: () => listPackets(capture.id, query),
+    refetchInterval: isActiveStatus(capture.status) ? 1000 : false,
+  });
+  const timelineQuery = useQuery({
+    queryKey: ['stats', 'timeline', capture.id],
+    queryFn: () => getTimeline(capture.id),
     refetchInterval: isActiveStatus(capture.status) ? 1000 : false,
   });
   const selectedId = query.packetId;
@@ -202,6 +209,15 @@ export default function Packets() {
 
   return (
     <div className="packet-layout">
+      <TimeRangeBrush
+        items={timelineQuery.data?.items ?? []}
+        bucketNs={timelineQuery.data?.bucket_ns ?? 0}
+        loading={timelineQuery.isPending}
+        from={query.from}
+        to={query.to}
+        onChange={(from, to) => updateQuery({ ...query, from, to, page: 1, packetId: null })}
+        onClear={() => updateQuery({ ...query, from: '', to: '', page: 1, packetId: null })}
+      />
       <FilterBar
         query={query}
         protocolOptions={(capture.protocols ?? []).map((item) => item.name)}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { TrafficConversation } from '../api/types';
-import { conversationFilter, endpointFilter, portFilter, timelineLabels } from './traffic';
+import { bandRange, conversationFilter, endpointFilter, isWithinRange, portFilter, timelineLabels } from './traffic';
 
 const base: TrafficConversation = {
   a: '10.0.0.1',
@@ -56,5 +56,28 @@ describe('traffic filter expressions', () => {
     const labels = timelineLabels('2026-07-29T11:58:42Z', 1_500_000_000, 3);
     expect(labels).toHaveLength(3);
     for (const label of labels) expect(label).toMatch(/^\d{2}:\d{2}:\d{2}$/);
+  });
+
+  it('computes inclusive bucket ranges and membership checks', () => {
+    const timestamps = [
+      '2026-07-29T11:58:42Z',
+      '2026-07-29T11:58:43Z',
+      '2026-07-29T11:58:44Z',
+      null,
+    ];
+    expect(bandRange(timestamps, 1_000_000_000, 2, 1)).toEqual({
+      from: '2026-07-29T11:58:43Z',
+      to: '2026-07-29T11:58:44.999999999Z',
+    });
+    expect(bandRange(timestamps, 0, 0, 1)).toBeNull();
+    expect(bandRange([], 1, 0, 0)).toBeNull();
+    expect(bandRange([null], 1, 0, 0)).toBeNull();
+    expect(bandRange(timestamps, 1_000_000_000, 0, 3)).toBeNull();
+    expect(isWithinRange('2026-07-29T11:58:43Z', '', '')).toBe(true);
+    expect(isWithinRange('2026-07-29T11:58:43Z', '2026-07-29T11:58:43Z', '2026-07-29T11:58:44Z')).toBe(true);
+    expect(isWithinRange('2026-07-29T11:58:42Z', '2026-07-29T11:58:43Z', '2026-07-29T11:58:44Z')).toBe(false);
+    expect(isWithinRange('2026-07-29T11:58:45Z', '', '2026-07-29T11:58:44Z')).toBe(false);
+    expect(isWithinRange(null, '', '')).toBe(false);
+    expect(isWithinRange('bad', '2026-07-29T11:58:43Z', '')).toBe(false);
   });
 });
