@@ -24,9 +24,12 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 
+	"github.com/sre-zone/acapa/internal/ingest"
 	"github.com/sre-zone/acapa/internal/model"
+	"github.com/sre-zone/acapa/internal/pcapfile"
 )
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -77,13 +80,36 @@ func (a *API) getCapture(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, c)
 }
 
+// uploadCapture accepts a multipart upload with one file part and an optional name part, stores the capture as queued and returns it; the worker parses it later.
+func (a *API) uploadCapture(w http.ResponseWriter, r *http.Request) {
+	c, err := a.ingest.Receive(r.Context(), r.Header.Get("Content-Type"), r.Body)
+	if err != nil {
+		writeError(w, r, uploadError(err))
+		return
+	}
+	writeJSON(w, http.StatusAccepted, c)
+}
+
+func uploadError(err error) *Error {
+	switch {
+	case errors.Is(err, pcapfile.ErrUnsupportedFormat):
+		return &Error{Status: http.StatusBadRequest, Code: "unsupported_format", Message: err.Error()}
+	case errors.Is(err, ingest.ErrTooLarge):
+		return &Error{Status: http.StatusRequestEntityTooLarge, Code: "payload_too_large", Message: err.Error()}
+	case errors.Is(err, ingest.ErrBadMultipart), errors.Is(err, ingest.ErrNoFile), errors.Is(err, ingest.ErrTooManyFiles), errors.Is(err, ingest.ErrEmptyFile):
+		return badRequest("%v", err)
+	default:
+		return internal(err)
+	}
+}
+
 func (a *API) deleteCapture(w http.ResponseWriter, r *http.Request) {
 	captureID, apiErr := pathID(r, "id")
 	if apiErr != nil {
 		writeError(w, r, apiErr)
 		return
 	}
-	if err := a.store.DeleteCapture(r.Context(), captureID); err != nil {
+	if err := a.ingest.DeleteCapture(r.Context(), captureID); err != nil {
 		writeError(w, r, storeError(err, "capture", captureID))
 		return
 	}

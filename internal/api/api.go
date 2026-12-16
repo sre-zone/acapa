@@ -25,16 +25,18 @@ package api
 import (
 	"net/http"
 
+	"github.com/sre-zone/acapa/internal/ingest"
 	"github.com/sre-zone/acapa/internal/store"
 )
 
 type API struct {
-	store *store.Store
+	store  *store.Store
+	ingest *ingest.Service
 }
 
-// New creates the JSON API backed by st.
-func New(st *store.Store) *API {
-	return &API{store: st}
+// New creates the JSON API backed by st; uploads and deletions go through the ingest service.
+func New(st *store.Store, svc *ingest.Service) *API {
+	return &API{store: st, ingest: svc}
 }
 
 // Routes returns the handler for the API tree. Every response under /api/, including 404 and 405, is JSON.
@@ -42,6 +44,7 @@ func (a *API) Routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/v1/health", a.health)
 	mux.HandleFunc("GET /api/v1/captures", a.listCaptures)
+	mux.HandleFunc("POST /api/v1/captures", a.uploadCapture)
 	mux.HandleFunc("GET /api/v1/captures/{id}", a.getCapture)
 	mux.HandleFunc("DELETE /api/v1/captures/{id}", a.deleteCapture)
 	mux.HandleFunc("GET /api/v1/captures/{id}/packets", a.listPackets)
@@ -54,7 +57,7 @@ func (a *API) Routes() http.Handler {
 	// Without a method-less twin, a wrong-method request would fall through to the catch-all 404.
 	for path, allow := range map[string]string{
 		"/api/v1/health":                            "GET",
-		"/api/v1/captures":                          "GET",
+		"/api/v1/captures":                          "GET, POST",
 		"/api/v1/captures/{id}":                     "GET, DELETE",
 		"/api/v1/captures/{id}/packets":             "GET",
 		"/api/v1/packets/{id}":                      "GET",

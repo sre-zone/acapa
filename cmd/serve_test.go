@@ -35,6 +35,7 @@ import (
 	"time"
 
 	"github.com/sre-zone/acapa/internal/config"
+	"github.com/sre-zone/acapa/internal/ingest"
 	"github.com/sre-zone/acapa/internal/store"
 )
 
@@ -62,7 +63,14 @@ func TestBuildHandlerServesAPIAndKeepsErrorsInJSON(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer st.Close()
-	srv := httptest.NewServer(buildHandler(st))
+	dir := t.TempDir()
+	uploads, tmp := filepath.Join(dir, "uploads"), filepath.Join(dir, "tmp")
+	for _, d := range []string{uploads, tmp} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	srv := httptest.NewServer(buildHandler(st, ingest.New(st, uploads, tmp, 1<<20)))
 	defer srv.Close()
 
 	for path, want := range map[string]int{

@@ -40,6 +40,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sre-zone/acapa/internal/ingest"
 	"github.com/sre-zone/acapa/internal/model"
 	"github.com/sre-zone/acapa/internal/store"
 )
@@ -51,13 +52,26 @@ func TestMain(m *testing.M) {
 }
 
 func newTestAPI(t *testing.T) (*API, *store.Store) {
+	api, st, _, _ := newTestAPIWithSize(t, 1<<20)
+	return api, st
+}
+
+// newTestAPIWithSize builds the API over a fresh store and ingest service and returns the uploads and temp directories.
+func newTestAPIWithSize(t *testing.T, maxSize int64) (*API, *store.Store, string, string) {
 	t.Helper()
-	st, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "acapa.db"))
+	dir := t.TempDir()
+	st, err := store.Open(context.Background(), filepath.Join(dir, "acapa.db"))
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
 	}
 	t.Cleanup(func() { st.Close() })
-	return New(st), st
+	uploads, tmp := filepath.Join(dir, "uploads"), filepath.Join(dir, "tmp")
+	for _, d := range []string{uploads, tmp} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return New(st, ingest.New(st, uploads, tmp, maxSize)), st, uploads, tmp
 }
 
 type response struct {
@@ -177,7 +191,11 @@ func TestWrongMethodReturnsJSON405(t *testing.T) {
 	if allow := res.header.Get("Allow"); allow != "GET, DELETE" {
 		t.Errorf("Allow = %q, want GET, DELETE", allow)
 	}
-	wantError(t, call(t, h, http.MethodPost, "/api/v1/captures"), http.StatusMethodNotAllowed, "method_not_allowed")
+	res = call(t, h, http.MethodPut, "/api/v1/captures")
+	wantError(t, res, http.StatusMethodNotAllowed, "method_not_allowed")
+	if allow := res.header.Get("Allow"); allow != "GET, POST" {
+		t.Errorf("Allow = %q, want GET, POST", allow)
+	}
 	wantError(t, call(t, h, http.MethodPut, "/api/v1/captures/1/packets"), http.StatusMethodNotAllowed, "method_not_allowed")
 }
 

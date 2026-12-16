@@ -33,6 +33,7 @@ import (
 
 	"github.com/sre-zone/acapa/internal/api"
 	"github.com/sre-zone/acapa/internal/config"
+	"github.com/sre-zone/acapa/internal/ingest"
 	"github.com/sre-zone/acapa/internal/server"
 	"github.com/sre-zone/acapa/internal/store"
 	"github.com/sre-zone/acapa/internal/webui"
@@ -88,13 +89,17 @@ func runServe(ctx context.Context, v *viper.Viper, flags *pflag.FlagSet, configF
 		return err
 	}
 	defer st.Close()
-	return server.New(buildHandler(st)).Run(ctx, cfg.Server.Addr)
+	svc := ingest.New(st, cfg.UploadsDir(), cfg.TmpDir(), cfg.Upload.MaxSize)
+	if err := svc.Recover(ctx); err != nil {
+		return err
+	}
+	return server.New(buildHandler(st, svc)).Run(ctx, cfg.Server.Addr)
 }
 
 // buildHandler assembles the root handler: the JSON API under /api/ and the embedded web UI everywhere else.
-func buildHandler(st *store.Store) http.Handler {
+func buildHandler(st *store.Store, svc *ingest.Service) http.Handler {
 	root := http.NewServeMux()
-	root.Handle("/api/", api.New(st).Routes())
+	root.Handle("/api/", api.New(st, svc).Routes())
 	root.Handle("/", webui.Handler())
 	return root
 }
