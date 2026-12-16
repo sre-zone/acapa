@@ -25,13 +25,14 @@ export function FilterBar({
   const [ip, setIp] = useState(query.ip);
   const [port, setPort] = useState(query.port);
   const [q, setQ] = useState(query.q);
+  const appliedProtocols = query.protocols.join(',');
 
   useEffect(() => {
     setProtocols(query.protocols);
     setIp(query.ip);
     setPort(query.port);
     setQ(query.q);
-  }, [query.protocols, query.ip, query.port, query.q]);
+  }, [appliedProtocols, query.ip, query.port, query.q]);
 
   const apply = () => {
     const portText = port.trim();

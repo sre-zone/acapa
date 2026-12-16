@@ -23,21 +23,33 @@ export function ProtocolTree({
 }) {
   const [expanded, setExpanded] = useState<Set<string>>(() => defaultExpandedKeys(root));
   const rowRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+  const pendingScroll = useRef<string | null>(null);
 
   useEffect(() => {
     setExpanded(defaultExpandedKeys(root));
   }, [root]);
 
   useEffect(() => {
-    if (!selectedKey) return;
+    if (!selectedKey) {
+      pendingScroll.current = null;
+      return;
+    }
+    pendingScroll.current = selectedKey;
     setExpanded((prev) => {
       const next = new Set(prev);
       for (const key of ancestorKeys(selectedKey)) next.add(key);
       return next;
     });
-    const row = rowRefs.current.get(selectedKey);
-    row?.scrollIntoView({ block: 'nearest' });
   }, [selectedKey]);
+
+  useEffect(() => {
+    const key = pendingScroll.current;
+    if (!key) return;
+    const row = rowRefs.current.get(key);
+    if (!row) return;
+    row.scrollIntoView({ block: 'nearest' });
+    pendingScroll.current = null;
+  }, [selectedKey, expanded]);
 
   const toggle = (key: string) => {
     setExpanded((prev) => {

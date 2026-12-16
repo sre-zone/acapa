@@ -26,6 +26,10 @@ a:hover {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
 }
 
+.packet-table .ant-table-cell {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+}
+
 .page {
   max-width: 1440px;
   margin: 0 auto;
