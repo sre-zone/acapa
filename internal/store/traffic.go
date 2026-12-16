@@ -28,6 +28,8 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"sort"
+	"time"
 
 	"github.com/sre-zone/acapa/internal/model"
 )
@@ -304,4 +306,255 @@ func (s *Store) timeBuckets(ctx context.Context, captureID int64, buckets int) (
 	}
 	count := int(span/bucketNS + 1)
 	return serviceTimeBuckets{firstNS: firstNS.Int64, bucketNS: bucketNS, count: count}, nil
+}
+
+// ProtocolTimeline returns per-bucket packet and byte counts for the top protocols by total bytes; the remainder is grouped as "Other".
+func (s *Store) ProtocolTimeline(ctx context.Context, captureID int64, buckets, top int) (*model.ProtocolTimeline, error) {
+	out := &model.ProtocolTimeline{Series: []model.ProtocolSeries{}}
+	b, err := s.timeBuckets(ctx, captureID, buckets)
+	if err != nil {
+		return out, err
+	}
+	if b.count == 0 {
+		return out, nil
+	}
+	type acc struct {
+		packets    []int64
+		bytes      []int64
+		totalBytes int64
+	}
+	accs := map[string]*acc{}
+	rows, err := s.db.QueryContext(ctx, `SELECT (ts_ns - ?) / ?, protocol, COUNT(*), COALESCE(SUM(wire_len), 0)
+		FROM packets WHERE capture_id = ? GROUP BY 1, 2`, b.firstNS, b.bucketNS, captureID)
+	if err != nil {
+		return out, fmt.Errorf("query protocol timeline of capture %d: %w", captureID, err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var index, n, size int64
+		var protocol string
+		if err := rows.Scan(&index, &protocol, &n, &size); err != nil {
+			return out, fmt.Errorf("scan protocol timeline of capture %d: %w", captureID, err)
+		}
+		if index < 0 || index >= int64(b.count) {
+			continue
+		}
+		a := accs[protocol]
+		if a == nil {
+			a = &acc{packets: make([]int64, b.count), bytes: make([]int64, b.count)}
+			accs[protocol] = a
+		}
+		a.packets[index] += n
+		a.bytes[index] += size
+		a.totalBytes += size
+	}
+	if err := rows.Err(); err != nil {
+		return out, fmt.Errorf("query protocol timeline of capture %d: %w", captureID, err)
+	}
+	names := make([]string, 0, len(accs))
+	for name := range accs {
+		names = append(names, name)
+	}
+	sort.Slice(names, func(i, j int) bool {
+		if accs[names[i]].totalBytes != accs[names[j]].totalBytes {
+			return accs[names[i]].totalBytes > accs[names[j]].totalBytes
+		}
+		return names[i] < names[j]
+	})
+	var other *acc
+	if top > 0 && len(names) > top {
+		other = &acc{packets: make([]int64, b.count), bytes: make([]int64, b.count)}
+		for _, name := range names[top:] {
+			a := accs[name]
+			for i := 0; i < b.count; i++ {
+				other.packets[i] += a.packets[i]
+				other.bytes[i] += a.bytes[i]
+			}
+		}
+		names = names[:top]
+	}
+	out.StartTS = model.NewNanoTime(time.Unix(0, b.firstNS).UTC())
+	out.BucketNS = b.bucketNS
+	out.BucketCount = int64(b.count)
+	for _, name := range names {
+		a := accs[name]
+		out.Series = append(out.Series, model.ProtocolSeries{Protocol: name, Packets: a.packets, Bytes: a.bytes})
+	}
+	if other != nil {
+		out.Series = append(out.Series, model.ProtocolSeries{Protocol: "Other", Packets: other.packets, Bytes: other.bytes})
+	}
+	return out, nil
+}
+
+var lengthRanges = []string{"0-63", "64-127", "128-255", "256-511", "512-1023", "1024-1513", "1514+"}
+
+// LengthHistogram counts packets in fixed wire-length buckets.
+func (s *Store) LengthHistogram(ctx context.Context, captureID int64) (*model.LengthHistogram, error) {
+	out := &model.LengthHistogram{Items: make([]model.LengthBucket, len(lengthRanges))}
+	for i, label := range lengthRanges {
+		out.Items[i].Range = label
+	}
+	if err := s.captureExists(ctx, captureID); err != nil {
+		return out, err
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT
+			CASE WHEN wire_len < 64 THEN 0
+				WHEN wire_len < 128 THEN 1
+				WHEN wire_len < 256 THEN 2
+				WHEN wire_len < 512 THEN 3
+				WHEN wire_len < 1024 THEN 4
+				WHEN wire_len < 1514 THEN 5
+				ELSE 6 END AS bucket,
+			COUNT(*), COALESCE(SUM(wire_len), 0)
+		FROM packets WHERE capture_id = ? GROUP BY 1 ORDER BY 1`, captureID)
+	if err != nil {
+		return out, fmt.Errorf("query length histogram of capture %d: %w", captureID, err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var index, packets, bytes int64
+		if err := rows.Scan(&index, &packets, &bytes); err != nil {
+			return out, fmt.Errorf("scan length histogram of capture %d: %w", captureID, err)
+		}
+		if index >= 0 && index < int64(len(out.Items)) {
+			out.Items[index].Packets = packets
+			out.Items[index].Bytes = bytes
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return out, fmt.Errorf("query length histogram of capture %d: %w", captureID, err)
+	}
+	return out, nil
+}
+
+// TCPEvents returns per-bucket counts of TCP flags and analysis anomalies.
+func (s *Store) TCPEvents(ctx context.Context, captureID int64, buckets int) (*model.TCPEvents, error) {
+	out := &model.TCPEvents{Items: []model.TCPEventBucket{}}
+	b, err := s.timeBuckets(ctx, captureID, buckets)
+	if err != nil {
+		return out, err
+	}
+	if b.count == 0 {
+		return out, nil
+	}
+	items := make([]model.TCPEventBucket, b.count)
+	for i := range items {
+		items[i].TS = model.NewNanoTime(time.Unix(0, b.firstNS+int64(i)*b.bucketNS).UTC())
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT (ts_ns - ?) / ? AS idx,
+			SUM(CASE WHEN (tcp_flags & 2) != 0 THEN 1 ELSE 0 END),
+			SUM(CASE WHEN (tcp_flags & 1) != 0 THEN 1 ELSE 0 END),
+			SUM(CASE WHEN (tcp_flags & 4) != 0 THEN 1 ELSE 0 END),
+			SUM(CASE WHEN (tcp_anomalies & 1) != 0 THEN 1 ELSE 0 END),
+			SUM(CASE WHEN (tcp_anomalies & 2) != 0 THEN 1 ELSE 0 END),
+			SUM(CASE WHEN (tcp_anomalies & 4) != 0 THEN 1 ELSE 0 END),
+			SUM(CASE WHEN (tcp_anomalies & 8) != 0 THEN 1 ELSE 0 END)
+		FROM packets WHERE capture_id = ? AND transport = 'TCP' GROUP BY 1 ORDER BY 1`, b.firstNS, b.bucketNS, captureID)
+	if err != nil {
+		return out, fmt.Errorf("query tcp events of capture %d: %w", captureID, err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var (
+			index int64
+			item  model.TCPEventBucket
+		)
+		if err := rows.Scan(&index, &item.SYN, &item.FIN, &item.RST, &item.Retrans, &item.DupACK, &item.ZeroWindow, &item.Gap); err != nil {
+			return out, fmt.Errorf("scan tcp events of capture %d: %w", captureID, err)
+		}
+		if index >= 0 && index < int64(b.count) {
+			items[index].SYN = item.SYN
+			items[index].FIN = item.FIN
+			items[index].RST = item.RST
+			items[index].Retrans = item.Retrans
+			items[index].DupACK = item.DupACK
+			items[index].ZeroWindow = item.ZeroWindow
+			items[index].Gap = item.Gap
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return out, fmt.Errorf("query tcp events of capture %d: %w", captureID, err)
+	}
+	out.StartTS = model.NewNanoTime(time.Unix(0, b.firstNS).UTC())
+	out.BucketNS = b.bucketNS
+	out.Items = items
+	return out, nil
+}
+
+// TCPFlagStats counts TCP packets by flag mask, most frequent first.
+func (s *Store) TCPFlagStats(ctx context.Context, captureID int64) ([]model.TCPFlagStat, error) {
+	out := []model.TCPFlagStat{}
+	if err := s.captureExists(ctx, captureID); err != nil {
+		return out, err
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT tcp_flags, COUNT(*), COALESCE(SUM(wire_len), 0)
+		FROM packets WHERE capture_id = ? AND transport = 'TCP' AND tcp_flags <> 0
+		GROUP BY tcp_flags ORDER BY COUNT(*) DESC, tcp_flags ASC`, captureID)
+	if err != nil {
+		return out, fmt.Errorf("query tcp flags of capture %d: %w", captureID, err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var flags int64
+		var item model.TCPFlagStat
+		if err := rows.Scan(&flags, &item.Packets, &item.Bytes); err != nil {
+			return out, fmt.Errorf("scan tcp flags of capture %d: %w", captureID, err)
+		}
+		if flags < 0 || flags > 65535 {
+			continue
+		}
+		item.Flags = uint16(flags)
+		out = append(out, item)
+	}
+	if err := rows.Err(); err != nil {
+		return out, fmt.Errorf("query tcp flags of capture %d: %w", captureID, err)
+	}
+	return out, nil
+}
+
+// Topology builds a host graph: the busiest hosts as nodes and the largest IP-pair edges among them.
+func (s *Store) Topology(ctx context.Context, captureID int64, nodesLimit, edgeLimit int) (*model.Topology, error) {
+	out := &model.Topology{Nodes: []model.TopologyNode{}, Edges: []model.TopologyEdge{}}
+	if err := s.captureExists(ctx, captureID); err != nil {
+		return out, err
+	}
+	hosts, err := s.HostStats(ctx, captureID, nodesLimit)
+	if err != nil {
+		return out, err
+	}
+	out.TotalHosts = hosts.Total
+	nodes := map[string]bool{}
+	for _, h := range hosts.Items {
+		out.Nodes = append(out.Nodes, model.TopologyNode{
+			IP: h.IP, Packets: h.Packets, Bytes: h.Bytes, Kind: model.IPKind(h.IP),
+			Hostname: h.Hostname, OSGuess: h.OSGuess, TTL: h.TTL,
+		})
+		nodes[h.IP] = true
+	}
+	if len(out.Nodes) == 0 || edgeLimit <= 0 {
+		return out, nil
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT a, b, COUNT(*) AS packets, COALESCE(SUM(wire_len), 0) AS bytes FROM (
+			SELECT CASE WHEN src_ip < dst_ip THEN src_ip ELSE dst_ip END AS a,
+				CASE WHEN src_ip < dst_ip THEN dst_ip ELSE src_ip END AS b, wire_len
+			FROM packets WHERE capture_id = ? AND network IN ('IPv4', 'IPv6') AND src_ip <> '' AND dst_ip <> ''
+		) GROUP BY a, b ORDER BY bytes DESC, packets DESC, a ASC, b ASC`, captureID)
+	if err != nil {
+		return out, fmt.Errorf("query topology edges of capture %d: %w", captureID, err)
+	}
+	defer rows.Close()
+	for len(out.Edges) < edgeLimit && rows.Next() {
+		var edge model.TopologyEdge
+		if err := rows.Scan(&edge.A, &edge.B, &edge.Packets, &edge.Bytes); err != nil {
+			return out, fmt.Errorf("scan topology edge of capture %d: %w", captureID, err)
+		}
+		if edge.A == edge.B || !nodes[edge.A] || !nodes[edge.B] {
+			continue
+		}
+		out.Edges = append(out.Edges, edge)
+	}
+	if err := rows.Err(); err != nil {
+		return out, fmt.Errorf("query topology edges of capture %d: %w", captureID, err)
+	}
+	return out, nil
 }

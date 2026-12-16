@@ -151,32 +151,18 @@ func (s *Store) ConversationStats(ctx context.Context, captureID int64, by model
 // Timeline buckets the capture's packets evenly from the first to the last timestamp. Empty buckets are included.
 func (s *Store) Timeline(ctx context.Context, captureID int64, buckets int) (*model.Timeline, error) {
 	out := &model.Timeline{Items: []model.TimelineBucket{}}
-	var firstNS, lastNS sql.NullInt64
-	err := s.db.QueryRowContext(ctx, `SELECT first_ts_ns, last_ts_ns FROM captures WHERE id = ?`, captureID).Scan(&firstNS, &lastNS)
-	switch {
-	case errors.Is(err, sql.ErrNoRows):
-		return out, fmt.Errorf("capture %d: %w", captureID, ErrNotFound)
-	case err != nil:
-		return out, fmt.Errorf("query time range of capture %d: %w", captureID, err)
+	range_, err := s.timeBuckets(ctx, captureID, buckets)
+	if err != nil {
+		return out, err
 	}
-	if !firstNS.Valid || !lastNS.Valid {
+	if range_.count == 0 {
 		return out, nil
 	}
-	if lastNS.Int64 < firstNS.Int64 {
-		return out, fmt.Errorf("capture %d: last timestamp %d precedes first %d", captureID, lastNS.Int64, firstNS.Int64)
-	}
-
-	span := lastNS.Int64 - firstNS.Int64
-	bucketNS := int64(1)
-	if span >= int64(buckets) {
-		bucketNS = (span + int64(buckets) - 1) / int64(buckets)
-	}
-	count := span/bucketNS + 1
-	packets := make([]int64, count)
-	sizes := make([]int64, count)
+	packets := make([]int64, range_.count)
+	sizes := make([]int64, range_.count)
 
 	rows, err := s.db.QueryContext(ctx, `SELECT (ts_ns - ?) / ?, COUNT(*), COALESCE(SUM(wire_len), 0)
-		FROM packets WHERE capture_id = ? GROUP BY 1 ORDER BY 1`, firstNS.Int64, bucketNS, captureID)
+		FROM packets WHERE capture_id = ? GROUP BY 1 ORDER BY 1`, range_.firstNS, range_.bucketNS, captureID)
 	if err != nil {
 		return out, fmt.Errorf("query timeline of capture %d: %w", captureID, err)
 	}
@@ -186,7 +172,7 @@ func (s *Store) Timeline(ctx context.Context, captureID int64, buckets int) (*mo
 		if err := rows.Scan(&index, &n, &size); err != nil {
 			return out, fmt.Errorf("scan timeline of capture %d: %w", captureID, err)
 		}
-		if index >= 0 && index < int64(count) {
+		if index >= 0 && index < int64(range_.count) {
 			packets[index] = n
 			sizes[index] = size
 		}
@@ -195,11 +181,11 @@ func (s *Store) Timeline(ctx context.Context, captureID int64, buckets int) (*mo
 		return out, fmt.Errorf("query timeline of capture %d: %w", captureID, err)
 	}
 
-	out.StartTS = model.NewNanoTime(time.Unix(0, firstNS.Int64).UTC())
-	out.BucketNS = bucketNS
-	for i := int64(0); i < count; i++ {
+	out.StartTS = model.NewNanoTime(time.Unix(0, range_.firstNS).UTC())
+	out.BucketNS = range_.bucketNS
+	for i := 0; i < range_.count; i++ {
 		out.Items = append(out.Items, model.TimelineBucket{
-			TS:      model.NewNanoTime(time.Unix(0, firstNS.Int64+i*bucketNS).UTC()),
+			TS:      model.NewNanoTime(time.Unix(0, range_.firstNS+int64(i)*range_.bucketNS).UTC()),
 			Packets: packets[i],
 			Bytes:   sizes[i],
 		})
