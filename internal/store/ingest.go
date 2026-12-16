@@ -51,8 +51,10 @@ func (s *Store) StartCapture(ctx context.Context, id int64, format string, linkT
 		return fmt.Errorf("begin start capture %d: %w", id, err)
 	}
 	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, `DELETE FROM packets WHERE capture_id = ?`, id); err != nil {
-		return fmt.Errorf("clear packets of capture %d: %w", id, err)
+	for _, table := range []string{"packets", "capture_layers", "capture_hosts", "capture_host_macs", "capture_host_ports", "capture_arp", "capture_dhcp"} {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM `+table+` WHERE capture_id = ?`, id); err != nil {
+			return fmt.Errorf("clear %s of capture %d: %w", table, id, err)
+		}
 	}
 	startedAt := time.Now().UTC().Truncate(time.Second).Format(time.RFC3339)
 	res, err := tx.ExecContext(ctx, `UPDATE captures SET status = ?, error = '', format = ?, link_type = ?, link_type_name = ?,

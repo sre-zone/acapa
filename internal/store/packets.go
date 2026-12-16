@@ -37,7 +37,7 @@ import (
 )
 
 const packetColumns = `id, capture_id, seq, ts_ns, cap_len, wire_len, src, dst, src_mac, dst_mac, src_ip, dst_ip, src_port, dst_port,
-	network, transport, protocol, info, layers`
+	network, transport, protocol, info, layers, tcp_flags, tcp_anomalies, payload_len, malformed, checksum_bad, service`
 
 // PacketRow is one packet together with its detail columns, ready to be inserted.
 type PacketRow struct {
@@ -85,8 +85,8 @@ func (s *Store) insertPacketRows(ctx context.Context, tx *sql.Tx, captureID int6
 		return nil
 	}
 	stmt, err := tx.PrepareContext(ctx, `INSERT INTO packets (capture_id, seq, ts_ns, cap_len, wire_len, src, dst, src_mac, dst_mac, src_ip, dst_ip, src_port, dst_port,
-		network, transport, protocol, info, layers)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+		network, transport, protocol, info, layers, tcp_flags, tcp_anomalies, payload_len, malformed, checksum_bad, service)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
 	if err != nil {
 		return fmt.Errorf("prepare packet insert: %w", err)
 	}
@@ -105,7 +105,8 @@ func (s *Store) insertPacketRows(ctx context.Context, tx *sql.Tx, captureID int6
 			}
 		}
 		res, err := stmt.ExecContext(ctx, captureID, p.Seq, int64(p.TSNs), p.CapLen, p.WireLen, p.Src, p.Dst, p.SrcMAC, p.DstMAC,
-			p.SrcIP, p.DstIP, p.SrcPort, p.DstPort, p.Network, p.Transport, p.Protocol, p.Info, string(layers))
+			p.SrcIP, p.DstIP, p.SrcPort, p.DstPort, p.Network, p.Transport, p.Protocol, p.Info, string(layers),
+			p.TCPFlags, p.TCPAnomalies, p.PayloadLen, boolInt(p.Malformed), boolInt(p.ChecksumBad), p.Service)
 		if err != nil {
 			return fmt.Errorf("insert packet %d of capture %d: %w", p.Seq, captureID, err)
 		}
@@ -196,6 +197,13 @@ func (s *Store) captureExists(ctx context.Context, id int64) error {
 	return nil
 }
 
+func boolInt(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
 func prepend(v any, args []any) []any {
 	return append([]any{v}, args...)
 }
@@ -255,14 +263,20 @@ func packetWhere(f model.PacketFilter) (string, []any) {
 
 func scanPacket(row rowScanner, withDetail bool) (*model.PacketWithDetail, error) {
 	var (
-		d      model.PacketWithDetail
-		ns     int64
-		layers string
-		tree   []byte
-		raw    []byte
+		d            model.PacketWithDetail
+		ns           int64
+		tcpFlags     uint16
+		tcpAnomalies uint8
+		payloadLen   int64
+		malformed    int
+		checksumBad  int
+		layers       string
+		tree         []byte
+		raw          []byte
 	)
 	dests := []any{&d.ID, &d.CaptureID, &d.Seq, &ns, &d.CapLen, &d.WireLen, &d.Src, &d.Dst, &d.SrcMAC, &d.DstMAC, &d.SrcIP, &d.DstIP,
-		&d.SrcPort, &d.DstPort, &d.Network, &d.Transport, &d.Protocol, &d.Info, &layers}
+		&d.SrcPort, &d.DstPort, &d.Network, &d.Transport, &d.Protocol, &d.Info, &layers,
+		&tcpFlags, &tcpAnomalies, &payloadLen, &malformed, &checksumBad, &d.Service}
 	if withDetail {
 		dests = append(dests, &tree, &raw)
 	}
@@ -271,6 +285,11 @@ func scanPacket(row rowScanner, withDetail bool) (*model.PacketWithDetail, error
 	}
 	d.TSNs = model.Int64(ns)
 	d.Timestamp = model.NewNanoTime(time.Unix(0, ns).UTC())
+	d.TCPFlags = tcpFlags
+	d.TCPAnomalies = tcpAnomalies
+	d.PayloadLen = payloadLen
+	d.Malformed = malformed != 0
+	d.ChecksumBad = checksumBad != 0
 	if err := json.Unmarshal([]byte(layers), &d.Layers); err != nil {
 		return nil, fmt.Errorf("decode layers of packet %d: %w", d.ID, err)
 	}

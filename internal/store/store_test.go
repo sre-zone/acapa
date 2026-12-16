@@ -24,9 +24,12 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/sre-zone/acapa/internal/model"
 )
 
 func newTestStore(t *testing.T) *Store {
@@ -71,7 +74,7 @@ func TestOpenCreatesSchemaAndAppliesPragmas(t *testing.T) {
 		}
 		tables = append(tables, name)
 	}
-	if got, want := strings.Join(tables, ","), "captures,packet_details,packets,schema_migrations"; got != want {
+	if got, want := strings.Join(tables, ","), "capture_arp,capture_dhcp,capture_host_macs,capture_host_ports,capture_hosts,capture_layers,captures,packet_details,packets,schema_migrations"; got != want {
 		t.Errorf("tables = %q, want %q", got, want)
 	}
 }
@@ -94,7 +97,7 @@ func TestOpenReusesExistingDatabase(t *testing.T) {
 		t.Fatalf("second Open: %v", err)
 	}
 	defer s2.Close()
-	for table, want := range map[string]int{"captures": 1, "schema_migrations": 1} {
+	for table, want := range map[string]int{"captures": 1, "schema_migrations": 2} {
 		var count int
 		if err := s2.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM "+table).Scan(&count); err != nil {
 			t.Fatal(err)
@@ -125,5 +128,58 @@ func TestOpenRejectsDatabaseFromANewerBinary(t *testing.T) {
 
 	if _, err := Open(ctx, path); err == nil || !strings.Contains(err.Error(), "newer") {
 		t.Fatalf("Open on a database with a newer schema version error = %v, want one mentioning newer", err)
+	}
+}
+
+func TestOpenUpgradesVersion1Database(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "acapa.db")
+	db, err := sql.Open("sqlite", dsn(path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, `CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)`); err != nil {
+		t.Fatal(err)
+	}
+	initSQL, err := migrations.ReadFile("migrations/001_init.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, string(initSQL)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO schema_migrations (version, applied_at) VALUES (1, '2026-12-14T08:00:00Z')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO captures (name, filename, status, created_at) VALUES ('old.pcap', 'old.pcap', 'completed', '2026-12-14T08:00:00Z')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO packets (capture_id, seq, ts_ns, cap_len, wire_len, src, dst, network, transport, protocol, info, layers)
+		VALUES (1, 1, 100, 60, 60, '10.0.0.1', '10.0.0.2', 'IPv4', 'TCP', 'TCP', 'old', '["eth","ipv4","tcp"]')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	s, err := Open(ctx, path)
+	if err != nil {
+		t.Fatalf("Open after version 1: %v", err)
+	}
+	defer s.Close()
+	var applied int
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM schema_migrations`).Scan(&applied); err != nil || applied != 2 {
+		t.Fatalf("schema_migrations count = %d, %v; want 2", applied, err)
+	}
+	page, err := s.ListPackets(ctx, 1, model.PacketFilter{Page: 1, PageSize: 10})
+	if err != nil || page.Total != 1 || len(page.Items) != 1 {
+		t.Fatalf("ListPackets after upgrade = %+v, %v; want the old packet", page, err)
+	}
+	p := page.Items[0]
+	if p.Info != "old" || p.TCPFlags != 0 || p.TCPAnomalies != 0 || p.PayloadLen != 0 || p.Malformed || p.ChecksumBad || p.Service != "" {
+		t.Errorf("packet after upgrade = %+v", p)
+	}
+	if _, err := s.db.ExecContext(ctx, `SELECT COUNT(*) FROM capture_layers`); err != nil {
+		t.Errorf("capture_layers missing after upgrade: %v", err)
 	}
 }

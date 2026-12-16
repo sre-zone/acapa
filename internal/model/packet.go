@@ -25,26 +25,32 @@ package model
 import "encoding/json"
 
 type Packet struct {
-	ID        int64    `json:"id"`
-	CaptureID int64    `json:"capture_id"`
-	Seq       int64    `json:"seq"`
-	Timestamp NanoTime `json:"timestamp"`
-	TSNs      Int64    `json:"ts_ns"`
-	CapLen    int64    `json:"cap_len"`
-	WireLen   int64    `json:"wire_len"`
-	Src       string   `json:"src"`
-	Dst       string   `json:"dst"`
-	SrcMAC    string   `json:"src_mac"`
-	DstMAC    string   `json:"dst_mac"`
-	SrcIP     string   `json:"src_ip"`
-	DstIP     string   `json:"dst_ip"`
-	SrcPort   *uint16  `json:"src_port"`
-	DstPort   *uint16  `json:"dst_port"`
-	Network   string   `json:"network"`
-	Transport string   `json:"transport"`
-	Protocol  string   `json:"protocol"`
-	Info      string   `json:"info"`
-	Layers    []string `json:"layers"`
+	ID           int64    `json:"id"`
+	CaptureID    int64    `json:"capture_id"`
+	Seq          int64    `json:"seq"`
+	Timestamp    NanoTime `json:"timestamp"`
+	TSNs         Int64    `json:"ts_ns"`
+	CapLen       int64    `json:"cap_len"`
+	WireLen      int64    `json:"wire_len"`
+	Src          string   `json:"src"`
+	Dst          string   `json:"dst"`
+	SrcMAC       string   `json:"src_mac"`
+	DstMAC       string   `json:"dst_mac"`
+	SrcIP        string   `json:"src_ip"`
+	DstIP        string   `json:"dst_ip"`
+	SrcPort      *uint16  `json:"src_port"`
+	DstPort      *uint16  `json:"dst_port"`
+	Network      string   `json:"network"`
+	Transport    string   `json:"transport"`
+	Protocol     string   `json:"protocol"`
+	Info         string   `json:"info"`
+	Layers       []string `json:"layers"`
+	TCPFlags     uint16   `json:"tcp_flags"`
+	TCPAnomalies uint8    `json:"tcp_anomalies"`
+	PayloadLen   int64    `json:"payload_len"`
+	Malformed    bool     `json:"malformed"`
+	ChecksumBad  bool     `json:"checksum_bad"`
+	Service      string   `json:"service"`
 }
 
 // Node is one line of the protocol tree. Offset and Length locate its bytes within the packet; Length is 0 when it maps to no bytes.
