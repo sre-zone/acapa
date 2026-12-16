@@ -137,6 +137,8 @@ func TestDNS(t *testing.T) {
 				dnsWireRecord("example.com", 3000, 3, 300, []byte{1, 2, 3})}, none, none)), layers.LinkTypeEthernet, "dns", 0},
 		{"Response with an OPT record", dnsOverUDP(40000, 53, dnsWireMessage(0x0006, 0x8180, questions, none, none,
 			[][]byte{dnsWireRecord("", 41, 4096, 0x00008000, nil)})), layers.LinkTypeEthernet, "dns", 0},
+		{"Response with an OPT record whose extended RCODE and version are not zero", dnsOverUDP(40000, 53, dnsWireMessage(0x0009, 0x8180, questions, none, none,
+			[][]byte{dnsWireRecord("", 41, 4096, 0x01028000, nil)})), layers.LinkTypeEthernet, "dns", 0},
 		{"Response with extraneous data", dnsOverUDP(40000, 53, append(dnsWireMessage(0x0007, 0x8180, questions, none, none, none), 1, 2, 3, 4, 5, 6)), layers.LinkTypeEthernet, "dns", 0},
 		{"Dynamic update", dnsOverUDP(40000, 53, dnsWireMessage(0x0008, 0x2800, [][]byte{dnsWireQuestion("example.com", 6, 1)}, none,
 			[][]byte{dnsWireRecord("www.example.com", 1, 1, 300, []byte{192, 0, 2, 7})}, none)), layers.LinkTypeEthernet, "dns", 0},
@@ -170,5 +172,47 @@ func TestDNSStopsAtANameThatPointsAtItself(t *testing.T) {
 	last := root.Children[len(root.Children)-1]
 	if last.Name != "[Malformed]" || last.Show != "[Malformed: the name points at byte 12, which holds no name it can use]" {
 		t.Errorf("last child = %+v, want [Malformed] about the name", last)
+	}
+}
+
+func TestDNSResolvesASharedPointerChainOnce(t *testing.T) {
+	const questionCount, chainLength = 400, 3000
+	const name = "www.example.com"
+	chainStart := 12 + questionCount*6
+	nameAt := chainStart + chainLength*2
+	message := dnsWireHeader(0x1234, 0x0100, [4]int{questionCount, 0, 0, 0})
+	for i := 0; i < questionCount; i++ {
+		message = binary.BigEndian.AppendUint16(message, uint16(0xc000|chainStart))
+		message = binary.BigEndian.AppendUint16(message, 1)
+		message = binary.BigEndian.AppendUint16(message, 1)
+	}
+	for i := 0; i < chainLength; i++ {
+		target := nameAt
+		if i+1 < chainLength {
+			target = chainStart + (i+1)*2
+		}
+		message = binary.BigEndian.AppendUint16(message, uint16(0xc000|target))
+	}
+	message = append(message, dnsWireName(name)...)
+	root := dnsDecodeOf(message)
+	var queries *model.Node
+	for _, child := range root.Children {
+		if child.Name == "[Malformed]" {
+			t.Fatalf("unexpected malformed node: %s", child.Show)
+		}
+		if child.Name == "Queries" {
+			queries = child
+		}
+	}
+	if queries == nil {
+		t.Fatal("no Queries node")
+	}
+	if len(queries.Children) != questionCount {
+		t.Fatalf("got %d questions, want %d", len(queries.Children), questionCount)
+	}
+	for i, q := range queries.Children {
+		if len(q.Children) != 3 || q.Children[0].Value != name || q.Children[0].Length != 2 {
+			t.Fatalf("question %d = %+v, want name %q in 2 bytes", i, q, name)
+		}
 	}
 }

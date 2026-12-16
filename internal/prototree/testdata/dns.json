@@ -334,9 +334,49 @@
         {"name":"Name","show":"Name: <Root>","field":"dns.resp.name","value":"<Root>","offset":75,"length":1},
         {"name":"Type","show":"Type: OPT (41)","field":"dns.resp.type","value":"41","offset":76,"length":2},
         {"name":"UDP payload size","show":"UDP payload size: 0x1000","field":"dns.rr.udp_payload_size","value":"0x1000","offset":78,"length":2},
-        {"name":"EDNS0 version","show":"EDNS0 version: 0","field":"dns.resp.edns0_version","value":"0","offset":80,"length":1},
-        {"name":"Z","show":"Z: 0x8000","field":"dns.resp.z","value":"0x8000","offset":81,"length":2,"children":[
-          {"name":"DO bit","show":"DO bit: Set","field":"dns.resp.z.do","value":"1","offset":81,"length":2}
+        {"name":"Higher bits in extended RCODE","show":"Higher bits in extended RCODE: 0x00","field":"dns.resp.ext_rcode","value":"0x00","offset":80,"length":1},
+        {"name":"EDNS0 version","show":"EDNS0 version: 0","field":"dns.resp.edns0_version","value":"0","offset":81,"length":1},
+        {"name":"Z","show":"Z: 0x8000","field":"dns.resp.z","value":"0x8000","offset":82,"length":2,"children":[
+          {"name":"DO bit","show":"DO bit: Set","field":"dns.resp.z.do","value":"1","offset":82,"length":2}
+        ]},
+        {"name":"Data length","show":"Data length: 0","field":"dns.resp.len","value":"0","offset":84,"length":2}
+      ]}
+    ]}
+  ]},
+  "Response with an OPT record whose extended RCODE and version are not zero": {"name":"Domain Name System","abbr":"dns","show":"Standard query response 0x0009 A www.example.com OPT","offset":42,"length":44,"children":[
+    {"name":"Transaction ID","show":"Transaction ID: 0x0009","field":"dns.id","value":"0x0009","offset":42,"length":2},
+    {"name":"Flags","show":"Flags: 0x8180 Standard query response, No error","field":"dns.flags","value":"0x8180","offset":44,"length":2,"children":[
+      {"name":"Response","show":"Response: Message is a response","field":"dns.flags.response","value":"1","offset":44,"length":2},
+      {"name":"Opcode","show":"Opcode: Standard query (0)","field":"dns.flags.opcode","value":"0","offset":44,"length":2},
+      {"name":"Authoritative","show":"Authoritative: Server is not an authority for domain","field":"dns.flags.authoritative","value":"0","offset":44,"length":2},
+      {"name":"Truncated","show":"Truncated: Message is not truncated","field":"dns.flags.truncated","value":"0","offset":44,"length":2},
+      {"name":"Recursion desired","show":"Recursion desired: Do query recursively","field":"dns.flags.recdesired","value":"1","offset":44,"length":2},
+      {"name":"Recursion available","show":"Recursion available: Server can do recursive queries","field":"dns.flags.recavail","value":"1","offset":44,"length":2},
+      {"name":"Z","show":"Z: reserved (0)","field":"dns.flags.z","value":"0","offset":44,"length":2},
+      {"name":"Answer authenticated","show":"Answer authenticated: Answer/authority portion was not authenticated by the server","field":"dns.flags.authenticated","value":"0","offset":44,"length":2},
+      {"name":"Non-authenticated data","show":"Non-authenticated data: Unacceptable","field":"dns.flags.checkdisable","value":"0","offset":44,"length":2},
+      {"name":"Reply code","show":"Reply code: No error (0)","field":"dns.flags.rcode","value":"0","offset":44,"length":2}
+    ]},
+    {"name":"Questions","show":"Questions: 1","field":"dns.count.queries","value":"1","offset":46,"length":2},
+    {"name":"Answer RRs","show":"Answer RRs: 0","field":"dns.count.answers","value":"0","offset":48,"length":2},
+    {"name":"Authority RRs","show":"Authority RRs: 0","field":"dns.count.auth_rr","value":"0","offset":50,"length":2},
+    {"name":"Additional RRs","show":"Additional RRs: 1","field":"dns.count.add_rr","value":"1","offset":52,"length":2},
+    {"name":"Queries","offset":54,"length":21,"children":[
+      {"name":"www.example.com: type A, class IN","offset":54,"length":21,"children":[
+        {"name":"Name","show":"Name: www.example.com","field":"dns.qry.name","value":"www.example.com","offset":54,"length":17},
+        {"name":"Type","show":"Type: A (1) (Host Address)","field":"dns.qry.type","value":"1","offset":71,"length":2},
+        {"name":"Class","show":"Class: IN (0x0001)","field":"dns.qry.class","value":"0x0001","offset":73,"length":2}
+      ]}
+    ]},
+    {"name":"Additional records","offset":75,"length":11,"children":[
+      {"name":"<Root>: type OPT","offset":75,"length":11,"children":[
+        {"name":"Name","show":"Name: <Root>","field":"dns.resp.name","value":"<Root>","offset":75,"length":1},
+        {"name":"Type","show":"Type: OPT (41)","field":"dns.resp.type","value":"41","offset":76,"length":2},
+        {"name":"UDP payload size","show":"UDP payload size: 0x1000","field":"dns.rr.udp_payload_size","value":"0x1000","offset":78,"length":2},
+        {"name":"Higher bits in extended RCODE","show":"Higher bits in extended RCODE: 0x01","field":"dns.resp.ext_rcode","value":"0x01","offset":80,"length":1},
+        {"name":"EDNS0 version","show":"EDNS0 version: 2","field":"dns.resp.edns0_version","value":"2","offset":81,"length":1},
+        {"name":"Z","show":"Z: 0x8000","field":"dns.resp.z","value":"0x8000","offset":82,"length":2,"children":[
+          {"name":"DO bit","show":"DO bit: Set","field":"dns.resp.z.do","value":"1","offset":82,"length":2}
         ]},
         {"name":"Data length","show":"Data length: 0","field":"dns.resp.len","value":"0","offset":84,"length":2}
       ]}

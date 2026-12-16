@@ -172,6 +172,7 @@ type dnsReader struct {
 	mdns      bool
 	info      strings.Builder
 	questions int
+	names     map[int]dnsNameResult
 }
 
 func dnsRcodeName(rcode uint16, unknown string) string {
@@ -212,7 +213,7 @@ func (r *dnsReader) section(n *model.Node, at, count int, title string, add func
 // question adds the question at at and returns where the next one starts, or -1 when it could not be read.
 func (r *dnsReader) question(sec *model.Node, at int) int {
 	b := r.b
-	name, used := dnsName(b, at)
+	name, used := r.name(at)
 	if used < 0 || !b.has(at+used, 4) {
 		return -1
 	}
@@ -248,7 +249,7 @@ func (r *dnsReader) question(sec *model.Node, at int) int {
 // record adds the resource record at at and returns where the next one starts, or -1 when it could not be read.
 func (r *dnsReader) record(sec *model.Node, at int) int {
 	b := r.b
-	name, used := dnsName(b, at)
+	name, used := r.name(at)
 	if used < 0 || !b.has(at+used, 10) {
 		return -1
 	}
@@ -271,11 +272,14 @@ func (r *dnsReader) record(sec *model.Node, at int) int {
 	b.field(rr, at, used, "Name", "dns.resp.name", name, name)
 	b.field(rr, at+used, 2, "Type", "dns.resp.type", dec(typ), dnsTypeShow(typ))
 	if typ == 41 {
-		// An OPT record carries the sender's UDP payload size where the class is and flags where the TTL is.
+		// An OPT record holds the UDP payload size in the class and the extended RCODE, version and Z flags in the TTL.
 		b.field(rr, at+used+2, 2, "UDP payload size", "dns.rr.udp_payload_size", hexOf(class, 4), hexOf(class, 4))
-		b.field(rr, at+used+4, 1, "EDNS0 version", "dns.resp.edns0_version", dec(ttl>>24), dec(ttl>>24))
-		z := b.field(rr, at+used+5, 2, "Z", "dns.resp.z", hexOf(ttl&0xffff, 4), hexOf(ttl&0xffff, 4))
-		b.field(z, at+used+5, 2, "DO bit", "dns.resp.z.do", bit(ttl&0x8000 != 0), setOrNot(ttl&0x8000 != 0))
+		ext := (ttl >> 24) & 0xff
+		b.field(rr, at+used+4, 1, "Higher bits in extended RCODE", "dns.resp.ext_rcode", hexOf(ext, 2), hexOf(ext, 2))
+		version := (ttl >> 16) & 0xff
+		b.field(rr, at+used+5, 1, "EDNS0 version", "dns.resp.edns0_version", dec(version), dec(version))
+		z := b.field(rr, at+used+6, 2, "Z", "dns.resp.z", hexOf(ttl&0xffff, 4), hexOf(ttl&0xffff, 4))
+		b.field(z, at+used+6, 2, "DO bit", "dns.resp.z.do", bit(ttl&0x8000 != 0), setOrNot(ttl&0x8000 != 0))
 	} else {
 		b.field(rr, at+used+2, 2, "Class", "dns.resp.class", hexOf(class, 4), dnsClassShow(class))
 		if r.mdns {
@@ -303,7 +307,7 @@ func (r *dnsReader) rdata(rr *model.Node, at, rdlen int, typ uint16) int {
 		return -1
 	}
 	name := func(from int, title, id string) bool {
-		text, used := dnsName(b, from)
+		text, used := r.name(from)
 		if used < 0 {
 			return false
 		}
@@ -371,7 +375,7 @@ func (r *dnsReader) rdata(rr *model.Node, at, rdlen int, typ uint16) int {
 	case 6:
 		used := 0
 		for _, f := range []struct{ title, id string }{{"Primary name server", "dns.soa.mname"}, {"Responsible authority's mailbox", "dns.soa.rname"}} {
-			text, n := dnsName(b, at+used)
+			text, n := r.name(at + used)
 			if n < 0 || at+used+n > end-20 {
 				if n >= 0 {
 					b.fail(at+used, "the record is too short for its names and five numbers")
@@ -410,68 +414,152 @@ func (r *dnsReader) rdata(rr *model.Node, at, rdlen int, typ uint16) int {
 	return 0
 }
 
-// dnsName reads the name at at. It returns the name as text and how many bytes it takes up in place, which is
-// negative when the name could not be read. Labels after a compression pointer do not add to the bytes in place.
-func dnsName(b *builder, at int) (string, int) {
+type dnsNameResult struct {
+	raw     string
+	total   int
+	used    int
+	ok      bool
+	failAt  int
+	failMsg string
+}
+
+type dnsNameFrame struct {
+	off     int
+	segment dnsNameSegment
+}
+
+type dnsNameSegment struct {
+	raw     string
+	total   int
+	used    int
+	kind    int
+	target  int
+	failAt  int
+	failMsg string
+}
+
+const (
+	dnsSegmentEnd = iota
+	dnsSegmentPointer
+	dnsSegmentError
+)
+
+// name reads the name at at. It returns the name as text and how many bytes it takes up in place, which is negative
+// when the name could not be read. Labels after a compression pointer do not add to the bytes in place.
+func (r *dnsReader) name(at int) (string, int) {
+	res := r.resolveName(at)
+	if !res.ok {
+		r.b.fail(res.failAt, "%s", res.failMsg)
+		return "", -1
+	}
+	if res.raw == "" {
+		return "<Root>", res.used
+	}
+	return printable(res.raw), res.used
+}
+
+// resolveName resolves each offset at most once, so shared pointer chains cost one walk for the whole message.
+func (r *dnsReader) resolveName(at int) dnsNameResult {
+	if res, ok := r.names[at]; ok {
+		return res
+	}
+	if r.names == nil {
+		r.names = map[int]dnsNameResult{}
+	}
+	var frames []dnsNameFrame
+	var seen map[int]bool
+	pos := at
+	var res dnsNameResult
+	for {
+		if cached, ok := r.names[pos]; ok {
+			res = cached
+			break
+		}
+		seg := r.nameSegment(pos)
+		switch seg.kind {
+		case dnsSegmentEnd:
+			res = dnsNameResult{raw: seg.raw, total: seg.total, used: seg.used, ok: true}
+			r.names[pos] = res
+		case dnsSegmentError:
+			res = dnsNameResult{failAt: seg.failAt, failMsg: seg.failMsg}
+			r.names[pos] = res
+		case dnsSegmentPointer:
+			target := seg.target
+			if target >= len(r.b.buf) || seen[target] {
+				res = dnsNameResult{
+					failAt:  pos + seg.used - 2,
+					failMsg: fmt.Sprintf("the name points at byte %d, which holds no name it can use", target),
+				}
+				r.names[pos] = res
+			} else {
+				if seen == nil {
+					seen = map[int]bool{}
+				}
+				seen[target] = true
+				frames = append(frames, dnsNameFrame{off: pos, segment: seg})
+				pos = target
+				continue
+			}
+		}
+		break
+	}
+	for i := len(frames) - 1; i >= 0; i-- {
+		f := frames[i]
+		seg := f.segment
+		var own dnsNameResult
+		switch {
+		case !res.ok:
+			own = dnsNameResult{failAt: res.failAt, failMsg: res.failMsg}
+		case seg.total+res.total > 255:
+			own = dnsNameResult{failAt: f.off, failMsg: "the name is longer than the 255 bytes it may have"}
+		default:
+			raw := seg.raw
+			if raw == "" {
+				raw = res.raw
+			} else if res.raw != "" {
+				raw += "." + res.raw
+			}
+			own = dnsNameResult{raw: raw, total: seg.total + res.total, used: seg.used, ok: true}
+		}
+		r.names[f.off] = own
+		res = own
+	}
+	return res
+}
+
+// nameSegment reads the labels at at up to the first zero octet, pointer, or error.
+func (r *dnsReader) nameSegment(at int) dnsNameSegment {
+	b := r.b
 	var labels []string
-	pos, end, total := at, at, 0
-	jumped := false
-	seen := map[int]bool{}
+	pos, total := at, 0
 	for {
 		if pos >= len(b.buf) {
-			b.fail(pos, "the name runs past the end of the message")
-			return "", -1
+			return dnsNameSegment{kind: dnsSegmentError, failAt: pos, failMsg: "the name runs past the end of the message"}
 		}
 		length := int(b.buf[pos])
 		switch {
 		case length == 0:
-			if !jumped {
-				end++
-			}
-			return dnsNameText(labels), end - at
+			return dnsNameSegment{raw: strings.Join(labels, "."), total: total, used: pos + 1 - at, kind: dnsSegmentEnd}
 		case length < 64:
 			if pos+1+length > len(b.buf) {
-				b.fail(pos, "the name runs past the end of the message")
-				return "", -1
+				return dnsNameSegment{kind: dnsSegmentError, failAt: pos, failMsg: "the name runs past the end of the message"}
 			}
 			labels = append(labels, string(b.buf[pos+1:pos+1+length]))
 			total += length + 1
 			if total > 255 {
-				b.fail(pos, "the name is longer than the 255 bytes it may have")
-				return "", -1
+				return dnsNameSegment{kind: dnsSegmentError, failAt: pos, failMsg: "the name is longer than the 255 bytes it may have"}
 			}
 			pos += 1 + length
-			if !jumped {
-				end = pos
-			}
 		case length >= 192:
 			if pos+1 >= len(b.buf) {
-				b.fail(pos, "the name runs past the end of the message")
-				return "", -1
+				return dnsNameSegment{kind: dnsSegmentError, failAt: pos, failMsg: "the name runs past the end of the message"}
 			}
-			target := length&0x3f<<8 | int(b.buf[pos+1])
-			if !jumped {
-				end = pos + 2
-				jumped = true
-			}
-			if target >= len(b.buf) || seen[target] {
-				b.fail(pos, "the name points at byte %d, which holds no name it can use", target)
-				return "", -1
-			}
-			seen[target] = true
-			pos = target
+			target := (length&0x3f)<<8 | int(b.buf[pos+1])
+			return dnsNameSegment{raw: strings.Join(labels, "."), total: total, used: pos + 2 - at, kind: dnsSegmentPointer, target: target}
 		default:
-			b.fail(pos, "label length %d is not a length", length)
-			return "", -1
+			return dnsNameSegment{kind: dnsSegmentError, failAt: pos, failMsg: fmt.Sprintf("label length %d is not a length", length)}
 		}
 	}
-}
-
-func dnsNameText(labels []string) string {
-	if len(labels) == 0 {
-		return "<Root>"
-	}
-	return printable(strings.Join(labels, "."))
 }
 
 func dnsTypeName(t uint16) string {
