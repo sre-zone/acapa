@@ -4,6 +4,8 @@ import zhCN from 'antd/locale/zh_CN';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import CapturesPage from './pages/CapturesPage';
 import Workspace from './pages/workspace';
+import Conversations from './pages/workspace/Conversations';
+import Layers from './pages/workspace/Layers';
 import Overview from './pages/workspace/Overview';
 import Packets from './pages/workspace/Packets';
 
@@ -44,6 +46,8 @@ export function App() {
                 <Route index element={<Navigate to="overview" replace />} />
                 <Route path="overview" element={<Overview />} />
                 <Route path="packets" element={<Packets />} />
+                <Route path="layers" element={<Layers />} />
+                <Route path="conversations" element={<Conversations />} />
               </Route>
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>

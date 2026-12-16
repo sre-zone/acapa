@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildLayerTree } from './layers';
+import { buildLayerTree, flattenLayerTree } from './layers';
 
 describe('buildLayerTree', () => {
   it('builds parent paths and sorts each level by packets then name', () => {
@@ -26,5 +26,21 @@ describe('buildLayerTree', () => {
 
   it('returns an empty array for no layers', () => {
     expect(buildLayerTree([])).toEqual([]);
+    expect(flattenLayerTree([])).toEqual([]);
+  });
+
+  it('flattens depth-first with depths', () => {
+    const tree = buildLayerTree([
+      { parent: '', layer: 'eth', packets: 10, bytes: 1000 },
+      { parent: 'eth', layer: 'ipv4', packets: 8, bytes: 800 },
+      { parent: 'eth/ipv4', layer: 'tcp', packets: 5, bytes: 500 },
+      { parent: 'eth', layer: 'arp', packets: 2, bytes: 200 },
+    ]);
+    expect(flattenLayerTree(tree).map((node) => [node.layer, node.depth])).toEqual([
+      ['eth', 0],
+      ['ipv4', 1],
+      ['tcp', 2],
+      ['arp', 1],
+    ]);
   });
 });

@@ -37,3 +37,16 @@ export function buildLayerTree(items: LayerStat[]): LayerNode[] {
   sortLevel(roots);
   return roots;
 }
+
+export interface FlatLayerNode extends LayerNode {
+  depth: number;
+}
+
+export function flattenLayerTree(nodes: LayerNode[], depth = 0): FlatLayerNode[] {
+  const out: FlatLayerNode[] = [];
+  for (const node of nodes) {
+    out.push({ ...node, depth });
+    out.push(...flattenLayerTree(node.children, depth + 1));
+  }
+  return out;
+}
