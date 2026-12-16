@@ -831,7 +831,7 @@ v1 的 6 份计划（后端基础、解析引擎两期、应用层协议、入�
 | 阶段 | 内容 | 状态 |
 |---|---|---|
 | 1. 解析事实与数据模型扩展 | 迁移 002；包级事实（TCP 标志/异常、载荷长度、畸形/校验错、服务识别）；协议分层；主机/MAC/端口/ARP/DHCP 清单；查询 API | **已完成**（第 7 份计划，2026-12-16 合并，提交 `47bc630`） |
-| 2. 数据包工作台增强与流量总览 | 2a（第 8 份计划）：显示过滤器表达式与快捷 chips、端口列与服务端排序、导出 CSV/pcap；2b（第 9 份计划）：时间范围框选、协议分层页、完整会话/端点页、扩展图表、拓扑；跟踪流入口推迟到阶段 4 流重组 | 2a **已完成**（第 8 份计划，2026-12-16 合并，提交 `9a70da1`）；2b 计划中 |
+| 2. 数据包工作台增强与流量总览 | 2a（第 8 份计划）：显示过滤器表达式与快捷 chips、端口列与服务端排序、导出 CSV/pcap；2b（第 9 份计划）：时间范围框选、协议分层页、完整会话/端点页、扩展图表、拓扑；跟踪流入口推迟到阶段 4 流重组 | **已完成**：2a（第 8 份计划，2026-12-16 合并，提交 `9a70da1`）；2b（第 9 份计划，2026-12-16 合并，提交 `802e09b`） |
 | 3. 应用层分析 | DNS/HTTP/TLS 事务与会话、X.509 证书解析、JA3/JA4、文件提取、明文凭据与令牌 | 待规划 |
 | 4. TCP/UDP 流与取证基础 | 流重组与 Follow Stream、RTT/重传/状态/排序；主机清单页、凭据/文件页 | 待规划 |
 | 5. 安全分析与研判 | 安全诊断规则引擎、威胁研判 IoC/ATT&CK、态势研判告警队列与攻击链、案件/证据导出、资产风险榜 | 待规划 |
@@ -987,7 +987,7 @@ TCP 异常以方向流 `(src_ip, src_port, dst_ip, dst_port)` 为状态单位，
 #### 17.3.2 图表与拓扑接口
 
 - 共享时间分桶（与 `/stats/timeline` 一致并复用同一实现）：优先使用 `captures.first_ts_ns/last_ts_ns`；无包时桶数为 0；`span = last-first`，`bucket_ns = 1`（`span < buckets`）或 `ceil(span / buckets)`（`span >= buckets`），`count = span / bucket_ns + 1`；索引 `(ts_ns - first) / bucket_ns`。
-- `GET /api/v1/captures/{id}/stats/protocol-timeline?buckets=&top=`：`buckets` 默认 120（1–1000），`top` 默认 8（1–16）；响应 `{start_ts, bucket_ns, bucket_count, series:[{protocol, packets:[], bytes:[]}]}`。按桶与 `protocol` 聚合；按协议总字节降序、名称升序选前 `top` 个，其余非零协议合并为 `"Other"` 并排在最后；无包时 `series: []`、`bucket_count: 0`（`start_ts` 为零值）。
+- `GET /api/v1/captures/{id}/stats/protocol-timeline?buckets=&top=`：`buckets` 默认 120（1–1000），`top` 默认 8（1–16）；响应 `{start_ts, bucket_ns, bucket_count, series:[{protocol, packets:[], bytes:[]}]}`。按桶与 `protocol` 聚合；按协议总字节降序、名称升序选前 `top` 个，其余非零协议合并为 `"Other"` 并排在最后；无包时 `series: []`、`bucket_count: 0`（`start_ts` 为 `null`，与 `model.NanoTime` 零值序列化一致）。
 - `GET /api/v1/captures/{id}/stats/lengths`：固定 7 个桶 `0-63`、`64-127`、`128-255`、`256-511`、`512-1023`、`1024-1513`、`1514+`（按 `wire_len` 左闭右开，最后一桶含 1514 及以上）；始终返回 7 项 `{items:[{range, packets, bytes}]}`，空桶计数为 0。
 - `GET /api/v1/captures/{id}/stats/tcp-events?buckets=`：`buckets` 默认 120（1–1000）；响应 `{start_ts, bucket_ns, items:[{ts, syn, fin, rst, retrans, dup_ack, zero_window, gap}]}`，只统计 `transport='TCP'`；`syn/fin/rst` 分别按 `tcp_flags` 位 2/1/4 计数，`retrans/dup_ack/zero_window/gap` 分别按 `tcp_anomalies` 位 1/2/4/8 计数；返回全部桶（含零计数），无包时 `items: []`。
 - `GET /api/v1/captures/{id}/stats/tcp-flags`：统计 `transport='TCP'` 且 `tcp_flags <> 0` 的包，按掩码分组，返回 `{items:[{flags, packets, bytes}]}`，按 `packets DESC, tcp_flags ASC` 排序；空结果 `items: []`。
@@ -999,8 +999,8 @@ TCP 异常以方向流 `(src_ip, src_port, dst_ip, dst_port)` 为状态单位，
 
 - 工作区改为左侧导航（保留 `.workspace-view-switch` 类供验收定位）：概况分组“总览”，流量分组“数据包 / 协议分层 / 会话 / 端点 / 图表 / 拓扑”；捕获由活动变为终态时额外失效 `['traffic']` 查询（`['stats']` 已覆盖图表与分层）。
 - 协议分层页：读取 `/stats/layers`，按 `parent` 路径构建树并扁平化为带深度的行；列：协议层（缩进）、包数、包占比（相对 `capture.packet_count`）、字节数、字节占比（相对 `capture.total_bytes`）、平均长度（`bytes/packets`）；无数据提示旧抓包需重新解析。
-- 会话 / 端点页：Tabs 为 IPv4 会话、IPv6 会话、TCP 会话、UDP 会话、以太网会话、IPv4 端点、IPv6 端点、服务端口。会话表列端点 A/B（TCP/UDP 显示 `ip:port`）、传输层、包数、字节数、A→B、B→A、持续、速率、开始时间；包数/字节/持续/开始可服务端排序；端点表列 IP、包数、字节、发送/接收包与字节、首次/末次时间，包数/字节可服务端排序；服务端口表列传输层、端口、服务、包数、字节。点击行跳转到数据包页并带过滤表达式：IP 对 `ip.addr==a && ip.addr==b`；TCP/UDP 追加 `tcp|udp` 谓词与去重后的端口 `tcp.port==p`/`udp.port==p`；MAC 对用 `eth.addr==a && eth.addr==b`；端点用 `ip.addr==ip`；服务端口用 `tcp|udp && tcp|udp.port==port`。表格分页默认 50。
-- 图表页：五张卡——协议吞吐（按桶堆叠柱状图，可切字节/包数、可切对数坐标；`Other` 用灰色）、包长分布（7 桶柱状图）、TCP 事件（SYN/FIN/RST/重传/重复 ACK/零窗口/缺口折线图）、TCP 标志分布（前 12 个掩码的水平柱状图，标签由位名格式化）、TOP 服务端口（前 N 个端口按字节的水平柱状图）；时间标签由 `start_ts + i * bucket_ns` 生成本地 `HH:mm:ss`。
+- 会话 / 端点页：Tabs 为 IPv4 会话、IPv6 会话、TCP 会话、UDP 会话、以太网会话、IPv4 端点、IPv6 端点、服务端口。会话表列端点 A/B（TCP/UDP 显示 `ip:port`）、传输层、包数、字节数、A→B、B→A、持续、速率、开始时间；包数/字节/持续/开始可服务端排序；端点表列 IP、包数、字节、发送/接收包与字节、首次/末次时间，包数/字节可服务端排序；服务端口表列传输层、端口、服务、包数、字节。点击行跳转到数据包页并带过滤表达式：IP 对 `ip.addr==a && ip.addr==b`；TCP/UDP 追加 `tcp|udp` 谓词与去重后的端口 `tcp.port==p`/`udp.port==p`；MAC 对用 `eth.addr==a && eth.addr==b`；端点用 `ip.addr==ip`；服务端口用 `tcp|udp && tcp|udp.port==port`。会话/端点查询请求最多 5000 条（API 上限），页脚显示 API 返回的 `total`，超过已加载条数时显示“显示前 N 条，共 M 条”；表格分页默认 50。
+- 图表页：五张卡——协议吞吐（按桶堆叠柱状图，可切字节/包数；开启对数坐标时改为非堆叠分组柱状图避免 ECharts 在对数轴上丢弃堆叠段；`Other` 用灰色）、包长分布（7 桶柱状图）、TCP 事件（SYN/FIN/RST/重传/重复 ACK/零窗口/缺口折线图）、TCP 标志分布（前 12 个掩码的水平柱状图，标签由位名格式化）、TOP 服务端口（前 N 个端口按字节的水平柱状图）；时间标签由 `start_ts + i * bucket_ns` 生成本地 `HH:mm:ss`。
 - 拓扑页：ECharts `graph` 力导向图（可缩放/拖拽节点）；节点大小 `18 + round(26 * sqrt(bytes/maxBytes))`，颜色按 `kind`（内网蓝、外网红、组播黄、环回绿），连线宽度 `1 + round(4 * sqrt(bytes/maxEdgeBytes))`；节点上限可选 20/50/100；图例与“显示主机 N / total_hosts，连线 M 条”提示；双击节点跳转数据包页 `filter=ip.addr==<ip>`。
 - 数据包页时间范围框选：新增 `TimeRangeBrush`，读取 `/stats/timeline`（120 桶）渲染紧凑柱状条；在柱状区域按下拖动选择桶区间（指针捕获，预览高亮），松开后取首桶开始时间到末桶结束时间（`末桶开始 + bucket_ns - 1ns`）写入 URL `from`/`to`（RFC3339Nano，含边界）并回到第 1 页、清除选中包；双击或“清除范围”清空 `from`/`to`。`PacketQuery` 增加 `from`/`to`（解析时用 `rfc3339ToNs` 校验，非法值丢弃；序列化与 `toApiParams`/`toExportParams` 都携带合法 `from`/`to`），重置按钮一并清空。`nsToRfc3339` 输出 UTC 时间并裁剪小数尾零；`bandRange`/`isWithinRange` 负责区间与服务端过滤。
 - Playwright 验收追加：协议分层表、IPv4 会话 3 行并点击首行跳转 35 包、TCP 会话/IPv4 端点/服务端口 Tab、图表页 5 个 canvas、拓扑页 1 个 canvas 与图例、数据包页拖动时间范围后包数下降且 URL 含 `from`/`to`、双击清除恢复 105 包；原有上传/过滤/chips/排序/导出/树与十六进制/删除断言全部保留。

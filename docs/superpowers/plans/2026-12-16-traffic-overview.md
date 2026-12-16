@@ -8411,3 +8411,51 @@ git commit -m "feat: add packet time range brush and traffic browser acceptance"
 ```
 
 ---
+
+## 执行后修订（2026-12-16）
+
+按 Subagent-driven 方式在 worktree `traffic-overview` 执行 7 个任务并合并本地 `main`。实现提交为 `87e0c77`（Task 1）、`f5059ac`（Task 2）、`f8af68c`（Task 3）、`83ef17c`（Task 4）、`637fa4c`（Task 5）、`a0e3943`（Task 6）、`72892b0`（Task 7）；整分支终审结论 **Ready to merge: With fixes**（后端无 Critical/Important；发现 2 个前端 Important 与若干 Minor），随后一轮收尾修复 `3303b9b` 与测试加强 `802e09b`，定向复审 Approved。
+
+### 最终验证（合并后 main，`802e09b`）
+
+- Go：`gofmt -l internal cmd` 无输出，`go vet ./...` 无输出，`go test -count=1 -v ./...` 全通过，顶层 `--- PASS` 251 行（起点 235）；`go.mod`、`go.sum`、`web/pnpm-lock.yaml` 未变化。
+- 前端：`npx tsc --noEmit` 通过；`pnpm test` 12 个文件 58 个测试通过；`pnpm build` 成功；`pnpm e2e` 1 个 Playwright 验收通过（约 10.7 秒）。
+- 任务评审：Task 1–7 均 Approved；各任务结束时 Go 顶层 `--- PASS` 行数为 240、245、251、251、251、251、251；Vitest 在任务 4–7 为 47、48、52、53 个通过；任务 5/6/7 的既有/扩展 Playwright 验收各 1 个通过；终审修复新增 `charts.test.ts` 与若干辅助断言后为 58。
+
+### 整分支终审发现与裁定
+
+1. **对数坐标下协议吞吐堆叠柱被丢弃（Important）**：ECharts 在 `yAxis.type='log'` 且 `stack:'total'` 时把首个堆叠段的起点 0 映射为 -Infinity，导致多数桶柱段不渲染。已修复：抽出纯函数 `lib/charts.ts` 的 `buildProtocolOption(data, metric, logScale)`，线性模式保持堆叠，对数模式改为非堆叠分组柱状图；Charts 页复用；新增 `charts.test.ts` 的 stack 断言与 ECharts SSR 渲染测试，Playwright 增加点击“对数坐标”后图表仍正常的断言。首次 SSR 测试仅断言图例颜色被判空泛（定向复审 Important），已在 `802e09b` 改为解析 chart 类型 SVG 路径几何并断言 DNS/TLS 两个系列在对应桶有非零宽度/高度（>20px），并验证强制恢复堆叠时测试失败。
+2. **会话/端点表截断在 500 行且总条数显示错误（Important）**：原实现 `limit: 500` 且 `showTotal` 用 `items.length`。已修复：两表请求上限提高到 API 最大值 5000；新增纯函数 `formatTableTotal(shown, total)`，页脚使用 API `total`，超过已加载条数时显示“显示前 N 条，共 M 条”并补测试。注：超过 5000 条会话/端点仍无法全部展示（有明确提示），后续可加服务端 `offset` 分页；裁定作为后续增强项记录。
+3. **终审 Minor 收尾**：`ProtocolTimeline`/`TCPEvents` 的 `start_ts` TS 类型改为 `string | null`（`model.NanoTime` 零值序列化为 `null`），`timelineLabels` 接受 `null`；`rfc3339ToNs` 校验日历字段（月/日/时/分/秒越界抛出，过滤 URL 丢弃非法时间；未校验时区偏移范围，后续可补）；`TimeRangeBrush` 只接受主按键、支持 `onPointerCancel`、显式释放指针捕获、移除未用 ref；移除 `.time-range-bar` 的 `max-width` 让柱条填满宽度以对齐点击位置；TCP 事件卡片把全零桶视为空；TOP 服务端口按条目的 transport 着色；补 IPv6/MAC 过滤表达式测试。
+4. **验收夹具调整**：为在“TCP 事件全零时显示空态”的新逻辑下保持 5 张图表 canvas 的验收断言，`web/e2e/fixtures.ts` 把第 3 个包（首个 TCP 帧）标志由 `0x18` 改为 `0x19`（增加 FIN，保留 PSH+ACK）；包数、长度、排序、导出、协议树/十六进制与删除断言语义不变。代价是 e2e 不再覆盖 TCP 事件全零空态（仅单测/逻辑覆盖）。
+
+### 终审“Declined to judge”各项裁定
+
+- **Follow Stream / 流重组入口**：按 spec §17.3 推迟到阶段 4，本阶段不实现。
+- **应用层字段过滤（`dns.qry.name` 等）**：按 spec §17.2.2/17.3 留给阶段 3，阶段 3 扩展 `internal/filter` 时一并加入应用字段。
+- **新接口鉴权**：v1 明确不做，维持现状。
+- **等端口 TCP/UDP 会话过滤表达式去重**：接受 spec 明确规定的去重端口谓词写法；过滤仍带两端 `ip.addr` 约束。
+- **服务端口行点击使用规范端口谓词**：接受 spec 定义的“较小非空端口”分组 + `tcp.port==p` 过滤；同一主机对跨端口时可能多匹配，作为已知语义记录，后续若需要精确集合可在过滤器中支持 `port in` 或记录 flow id。
+- **空捕获 `start_ts` 序列化为 `null`**：实际 `model.NanoTime` 零值即 `null`，spec 已改为 `null`，前端类型同步为 `string | null`，图表页用 `bucket_count`/`items.length` 防空。
+- **`isWithinRange` 无边界时不解析 ts**：无观测影响（仅用于服务端时间轴桶），接受。
+- **`formatThroughput` 用字节/持续重算速率而非直接使用 `rate_bps`**：数值等价（同一舍入规则），接受。
+- **IPv4/IPv6 会话 A/B 字符串字典序与零填充端口键**：按 spec 明确规则接受（含 IPv6 字典序）。
+- **活动捕获每秒轮询图表/拓扑**：沿用既有 Overview 模式接受。
+
+### 延后的既有任务评审 Minor
+
+- Task 1：`TrafficEndpoints` 未知 sort 静默回退 bytes（API 已校验，仅 store 直接调用时）；`timeBuckets` 假设 buckets>0（API 已校验 1–1000）；`serviceTimeBuckets` 注释 typo “travel”；空 family 视为 all。
+- Task 2：拓扑自环/剩余 TCP 事件位/包长边界缺直接断言（自环过滤逻辑已检查、修复项未触及）；`lengthRanges` 为可变包级 var；`serviceTimeBuckets` 命名。
+- Task 3：部分 API 次级断言未显式校验 200。
+- Task 4：`ConversationFilterKind` 与 `ConversationKind` 重复别名。
+- Task 5：会话/端点 >5000 截断（已有提示）；轮询错误时整表被错误框替换；ServiceTable 未设置横向滚动；切换 Tab 重置排序状态。
+- Task 6：拓扑加载失败同时显示旧计数；拓扑节点双击下钻未做浏览器 e2e（仅 option/单测与过滤器单测）。
+- Task 7/终审：拓扑边查询在 Go 侧过滤选定节点集合且 `HostStats` 存在 N+1 查询，大捕获性能可后续下推 SQL；活动捕获轮询时 ECharts `setOption(..., true)` 会重启力导向布局；双击时间轴瞬态提交单桶 URL；`rfc3339ToNs` 未校验时区偏移范围；额外后端测试项（`sort=duration`、源目相同 IP、单侧空端口、拓扑自环、导出携带 `from`/`to` 的 e2e）。
+
+以上不影响功能与合并；后续触碰对应文件时可顺手处理。
+
+### 阶段 3 交接
+
+阶段 2 已完成：数据地基（迁移 002/003）、数据包工作台（显示过滤器、chips、排序、导出、时间范围）与流量总览（协议分层、会话/端点、图表、拓扑）。阶段 3（第 10 份计划）开始应用层分析：DNS/HTTP/TLS 事务与会话、X.509 证书解析、JA3/JA4、文件提取、明文凭据与令牌；需要在 `internal/filter` 扩展应用字段并把 `appFlagsOf` 在多应用层同时置位时改为按位 OR；可复用本阶段的流量端点/图表接口与 `HostStats`；跟踪流入口与 Follow Stream 仍在阶段 4（需要流重组）。超过 5000 条会话/端点的服务端分页（`offset`/`page`）与拓扑查询 SQL 下推可作阶段 3/4 的性能增强。
+
+清理：worktree、分支、SDD 工作区与 `/tmp` 计划草稿已删除；本计划与 spec 同步提交到仓库。
