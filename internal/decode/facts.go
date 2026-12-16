@@ -368,3 +368,22 @@ func tlsFactsOf(ls []gopacket.Layer) (*model.TLSMessage, []model.Certificate) {
 	}
 	return nil, nil
 }
+
+func httpContentsOf(ls []gopacket.Layer) []byte {
+	for _, l := range ls {
+		switch l.LayerType() {
+		case prototree.LayerTypeHTTPRequest, prototree.LayerTypeHTTPResponse:
+			return l.LayerContents()
+		}
+	}
+	return nil
+}
+
+func tcpPayloadOf(ls []gopacket.Layer) []byte {
+	for _, l := range ls {
+		if tcp, ok := l.(*layers.TCP); ok {
+			return tcp.LayerPayload()
+		}
+	}
+	return nil
+}

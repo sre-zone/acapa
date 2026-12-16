@@ -30,6 +30,7 @@ import (
 	"github.com/gopacket/gopacket"
 	"github.com/gopacket/gopacket/layers"
 
+	"github.com/sre-zone/acapa/internal/app"
 	"github.com/sre-zone/acapa/internal/model"
 	"github.com/sre-zone/acapa/internal/prototree"
 )
@@ -49,6 +50,8 @@ type Result struct {
 	HTTP         *model.HTTPMessage
 	TLS          *model.TLSMessage
 	Certificates []model.Certificate
+	Credentials  []model.Credential
+	File         *model.ExtractedFile
 }
 
 // options decodes in place and follows TCP payloads into the application layer, as gopacket already does for UDP.
@@ -114,6 +117,33 @@ func Packet(data []byte, linkType layers.LinkType, frame model.Frame) (res Resul
 			pkt.HTTPMethod, pkt.HTTPHost, pkt.HTTPURI = res.HTTP.Method, res.HTTP.Host, res.HTTP.URI
 		} else {
 			pkt.HTTPStatus = res.HTTP.StatusCode
+		}
+		if raw := httpContentsOf(ls); len(raw) > 0 {
+			creds, file := app.ExtractHTTP(raw, res.HTTP)
+			for i := range creds {
+				creds[i].Seq = pkt.Seq
+				creds[i].TSNs = int64(pkt.TSNs)
+				creds[i].SrcIP, creds[i].DstIP = pkt.SrcIP, pkt.DstIP
+				creds[i].SrcPort, creds[i].DstPort = pkt.SrcPort, pkt.DstPort
+			}
+			res.Credentials = append(res.Credentials, creds...)
+			if file != nil {
+				file.Seq = pkt.Seq
+				file.TSNs = int64(pkt.TSNs)
+				if file.Filename == "" {
+					file.Filename = fmt.Sprintf("response-%d", pkt.Seq)
+				}
+				res.File = file
+			}
+		}
+	}
+	if pkt.Service == "ftp" {
+		if cred := app.ParseFTP(tcpPayloadOf(ls)); cred != nil {
+			cred.Seq = pkt.Seq
+			cred.TSNs = int64(pkt.TSNs)
+			cred.SrcIP, cred.DstIP = pkt.SrcIP, pkt.DstIP
+			cred.SrcPort, cred.DstPort = pkt.SrcPort, pkt.DstPort
+			res.Credentials = append(res.Credentials, *cred)
 		}
 	}
 	res.TLS, res.Certificates = tlsFactsOf(ls)
