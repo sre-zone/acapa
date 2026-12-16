@@ -140,7 +140,11 @@ func TestPerformanceRecord(t *testing.T) {
 	if hosts.Total != 2 || len(hosts.Items) != 2 || hosts.Items[0].IP != "10.0.0.1" || hosts.Items[0].PacketsTx != packetCount {
 		t.Errorf("host facts after the perf parse = %+v, want 10.0.0.1 with %d sent packets", hosts, packetCount)
 	}
-	t.Logf("facts: %d layer rows, %d hosts; top host %s tx %d", len(layers), hosts.Total, hosts.Items[0].IP, hosts.Items[0].PacketsTx)
+	if len(hosts.Items) > 0 {
+		t.Logf("facts: %d layer rows, %d hosts; top host %s tx %d", len(layers), hosts.Total, hosts.Items[0].IP, hosts.Items[0].PacketsTx)
+	} else {
+		t.Logf("facts: %d layer rows, %d hosts", len(layers), hosts.Total)
+	}
 
 	var dbBytes, walBytes int64
 	if info, err := os.Stat(filepath.Join(e.dir, "acapa.db")); err == nil {

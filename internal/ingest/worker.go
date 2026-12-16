@@ -179,10 +179,11 @@ func (s *Service) readBatches(ctx context.Context, id int64, r *pcapfile.Reader,
 			return nil
 		}
 		snapshot := state.snapshot(r.BytesRead())
-		facts := an.Take()
+		facts := an.Snapshot()
 		if err := s.withBusy(c, func(c context.Context) error { return s.store.InsertBatch(c, id, rows, &snapshot, &facts) }); err != nil {
 			return err
 		}
+		an.ResetBatch()
 		rows = rows[:0]
 		size = 0
 		return nil
@@ -223,17 +224,17 @@ func (s *Service) readBatches(ctx context.Context, id int64, r *pcapfile.Reader,
 		if err != nil {
 			return fail(err.Error())
 		}
-		row, err := decodeRow(p, an)
-		if err != nil {
-			return fail(err.Error())
-		}
-		if len(rows) >= batchMaxPackets || (len(rows) > 0 && size+len(row.Raw) > batchMaxBytes) {
+		if len(rows) >= batchMaxPackets || (len(rows) > 0 && size+len(p.Data) > batchMaxBytes) {
 			if err := flush(ctx); err != nil {
 				if ctx.Err() != nil {
 					return shutdown()
 				}
 				return batchOutcome{err: err.Error()}
 			}
+		}
+		row, err := decodeRow(p, an)
+		if err != nil {
+			return fail(err.Error())
 		}
 		rows = append(rows, row)
 		size += len(row.Raw)
@@ -250,11 +251,11 @@ func decodeRow(p *pcapfile.Packet, an *analyze.Analyzer) (row store.PacketRow, e
 	}()
 	frame := model.Frame{Seq: p.Seq, Timestamp: p.Timestamp, CapLen: p.CapLen, WireLen: p.WireLen}
 	res := decodePacket(p.Data, p.LinkType, frame)
+	tree := model.MarshalNode(res.Tree)
+	raw := append([]byte(nil), p.Data...)
 	if an != nil {
 		an.Observe(&res)
 	}
-	tree := model.MarshalNode(res.Tree)
-	raw := append([]byte(nil), p.Data...)
 	return store.PacketRow{Packet: res.Packet, Tree: tree, Raw: raw}, nil
 }
 

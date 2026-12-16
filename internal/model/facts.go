@@ -140,3 +140,24 @@ type ARPDelta struct {
 	FirstTSNs int64
 	LastTSNs  int64
 }
+
+// TCP flag bits stored in Packet.TCPFlags.
+const (
+	TCPFlagFIN uint16 = 1 << iota
+	TCPFlagSYN
+	TCPFlagRST
+	TCPFlagPSH
+	TCPFlagACK
+	TCPFlagURG
+	TCPFlagECE
+	TCPFlagCWR
+	TCPFlagNS
+)
+
+// TCP anomaly bits stored in Packet.TCPAnomalies.
+const (
+	TCPAnomalyRetransmission uint8 = 1 << iota
+	TCPAnomalyDupACK
+	TCPAnomalyZeroWindow
+	TCPAnomalyGap
+)

@@ -203,10 +203,21 @@ func TestDHCPDetail(t *testing.T) {
 }
 
 func TestMalformedFlag(t *testing.T) {
-	data := testpackets.Build(testpackets.Ethernet(layers.EthernetTypeIPv4), testpackets.IPv4(layers.IPProtocolTCP), gopacket.Payload(make([]byte, 6)))
+	data := buildSigned(t, testpackets.Ethernet(layers.EthernetTypeIPv4), testpackets.IPv4(layers.IPProtocolTCP), gopacket.Payload(make([]byte, 6)))
 	res := decodeFrame(t, data, layers.LinkTypeEthernet)
 	if !res.Packet.Malformed {
 		t.Errorf("truncated TCP header: malformed = false, want true")
+	}
+	if res.Packet.ChecksumBad {
+		t.Errorf("truncated TCP header: checksum_bad = true, want false")
+	}
+}
+
+func TestTruncatedUDPHeaderNotChecksumBad(t *testing.T) {
+	data := buildSigned(t, testpackets.Ethernet(layers.EthernetTypeIPv4), testpackets.IPv4(layers.IPProtocolUDP), gopacket.Payload(make([]byte, 4)))
+	res := decodeFrame(t, data, layers.LinkTypeEthernet)
+	if res.Packet.ChecksumBad {
+		t.Errorf("truncated UDP header: checksum_bad = true, want false")
 	}
 }
 

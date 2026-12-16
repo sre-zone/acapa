@@ -273,7 +273,7 @@ func checksumBad(ls []gopacket.Layer, frame model.Frame) bool {
 		case *layers.IPv6Fragment:
 			fragmented = true
 		case *layers.TCP:
-			if fragmented || netLayer == nil {
+			if fragmented || netLayer == nil || len(v.LayerContents()) < 20 {
 				continue
 			}
 			if err := v.SetNetworkLayerForChecksum(netLayer); err != nil {
@@ -283,7 +283,7 @@ func checksumBad(ls []gopacket.Layer, frame model.Frame) bool {
 				return true
 			}
 		case *layers.UDP:
-			if fragmented || netLayer == nil {
+			if fragmented || netLayer == nil || len(v.LayerContents()) < 8 {
 				continue
 			}
 			if v.Checksum == 0 {

@@ -183,6 +183,9 @@ func (f *tcpFlow) observe(tcp *decode.TCPDetail) uint8 {
 
 func (f *tcpFlow) overlaps(start, end int64) bool {
 	for _, iv := range f.intervals {
+		if iv.start >= end {
+			break
+		}
 		if start < iv.end && iv.start < end {
 			return true
 		}
@@ -191,19 +194,42 @@ func (f *tcpFlow) overlaps(start, end int64) bool {
 }
 
 func (f *tcpFlow) addInterval(start, end int64) {
-	f.intervals = append(f.intervals, seqInterval{start: start, end: end})
-	sort.Slice(f.intervals, func(i, j int) bool { return f.intervals[i].start < f.intervals[j].start })
-	merged := f.intervals[:0]
-	for _, iv := range f.intervals {
-		if len(merged) > 0 && iv.start <= merged[len(merged)-1].end {
-			if iv.end > merged[len(merged)-1].end {
-				merged[len(merged)-1].end = iv.end
-			}
-			continue
-		}
-		merged = append(merged, iv)
+	if len(f.intervals) == 0 {
+		f.intervals = append(f.intervals, seqInterval{start: start, end: end})
+		return
 	}
-	f.intervals = merged
+	last := &f.intervals[len(f.intervals)-1]
+	if start >= last.end {
+		if start == last.end {
+			if end > last.end {
+				last.end = end
+			}
+			return
+		}
+		f.intervals = append(f.intervals, seqInterval{start: start, end: end})
+		return
+	}
+	idx := sort.Search(len(f.intervals), func(i int) bool { return f.intervals[i].end >= start })
+	newStart, newEnd := start, end
+	j := idx
+	for j < len(f.intervals) && f.intervals[j].start <= newEnd {
+		if f.intervals[j].start < newStart {
+			newStart = f.intervals[j].start
+		}
+		if f.intervals[j].end > newEnd {
+			newEnd = f.intervals[j].end
+		}
+		j++
+	}
+	if j == idx {
+		f.intervals = append(f.intervals, seqInterval{})
+		copy(f.intervals[idx+1:], f.intervals[idx:])
+		f.intervals[idx] = seqInterval{start: newStart, end: newEnd}
+		return
+	}
+	f.intervals[idx] = seqInterval{start: newStart, end: newEnd}
+	copy(f.intervals[idx+1:], f.intervals[j:])
+	f.intervals = f.intervals[:len(f.intervals)-(j-idx-1)]
 }
 
 type layerKey struct{ parent, layer string }
@@ -325,6 +351,13 @@ func (a *Analyzer) addPort(ip, transport string, port int, bytes int64) {
 
 // Take returns the facts accumulated since the last Take and starts a new batch. The stateful TCP map is kept.
 func (a *Analyzer) Take() model.BatchFacts {
+	facts := a.Snapshot()
+	a.ResetBatch()
+	return facts
+}
+
+// Snapshot returns the facts accumulated since the last ResetBatch without clearing them; the stateful TCP map is untouched.
+func (a *Analyzer) Snapshot() model.BatchFacts {
 	facts := model.BatchFacts{}
 	for key, count := range a.layers {
 		facts.Layers = append(facts.Layers, model.LayerDelta{Parent: key.parent, Layer: key.layer, Packets: count.packets, Bytes: count.bytes})
@@ -373,12 +406,16 @@ func (a *Analyzer) Take() model.BatchFacts {
 		}
 		return facts.ARP[i].MAC < facts.ARP[j].MAC
 	})
-	facts.DHCP = a.dhcp
+	facts.DHCP = append([]model.DHCPEvent(nil), a.dhcp...)
+	return facts
+}
+
+// ResetBatch clears the batch accumulators while keeping the stateful TCP map and the path intern cache.
+func (a *Analyzer) ResetBatch() {
 	a.layers = map[layerKey]*layerCount{}
 	a.hosts = map[string]*hostCount{}
 	a.hostMACs = map[macKey]int64{}
 	a.hostPorts = map[portKey]*portCount{}
 	a.arp = map[arpKey]*arpCount{}
 	a.dhcp = nil
-	return facts
 }

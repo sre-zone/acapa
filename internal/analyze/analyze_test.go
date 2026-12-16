@@ -257,3 +257,63 @@ func TestTCPSequenceWrapAround(t *testing.T) {
 		t.Errorf("wrapped retransmission = %d, want retransmission bit", got)
 	}
 }
+
+func TestSnapshotAndResetBatch(t *testing.T) {
+	a := New()
+	res := tcpPacket("10.0.0.1", "10.0.0.2", 40000, 80, 1000, 0, 65535, model.TCPFlagACK, 10)
+	a.Observe(&res)
+	first := a.Snapshot()
+	second := a.Snapshot()
+	if len(first.Hosts) == 0 || len(first.HostPorts) == 0 {
+		t.Fatalf("snapshot = %+v, want non-empty facts", first)
+	}
+	if !reflect.DeepEqual(first, second) {
+		t.Errorf("second snapshot = %+v, want equal to first %+v", second, first)
+	}
+	a.ResetBatch()
+	empty := a.Snapshot()
+	if len(empty.Layers) != 0 || len(empty.Hosts) != 0 || len(empty.HostMACs) != 0 || len(empty.HostPorts) != 0 || len(empty.ARP) != 0 || len(empty.DHCP) != 0 {
+		t.Errorf("snapshot after ResetBatch = %+v, want empty batch", empty)
+	}
+	retrans := tcpPacket("10.0.0.1", "10.0.0.2", 40000, 80, 1005, 0, 65535, model.TCPFlagACK, 10)
+	a.Observe(&retrans)
+	if retrans.Packet.TCPAnomalies&model.TCPAnomalyRetransmission == 0 {
+		t.Errorf("retransmission across ResetBatch = %d, want retransmission bit", retrans.Packet.TCPAnomalies)
+	}
+}
+
+func TestTCPManyGappedIntervals(t *testing.T) {
+	a := New()
+	observe := func(srcPort uint16, seq uint32, payload int) uint8 {
+		res := tcpPacket("10.0.0.1", "10.0.0.2", srcPort, 80, seq, 0, 65535, model.TCPFlagACK, payload)
+		a.Observe(&res)
+		return res.Packet.TCPAnomalies
+	}
+	for i := 0; i < 50; i++ {
+		got := observe(40030, uint32(1000+2*i), 1)
+		if i == 0 {
+			if got != 0 {
+				t.Errorf("first gapped segment = %d, want 0", got)
+			}
+			continue
+		}
+		if got&model.TCPAnomalyGap == 0 || got&model.TCPAnomalyRetransmission != 0 {
+			t.Errorf("segment %d = %d, want gap without retransmission", i, got)
+		}
+	}
+	if got := observe(40030, 1000, 1); got&model.TCPAnomalyRetransmission == 0 {
+		t.Errorf("retransmission at 1000 = %d, want retransmission bit", got)
+	}
+	if got := observe(40030, 1001, 2); got&model.TCPAnomalyRetransmission == 0 || got&model.TCPAnomalyGap != 0 {
+		t.Errorf("overlapping segment at 1001 = %d, want retransmission and no gap", got)
+	}
+
+	contiguous := New()
+	for i := 0; i < 20; i++ {
+		res := tcpPacket("10.0.0.1", "10.0.0.2", 40031, 80, uint32(2000+5*i), 0, 65535, model.TCPFlagACK, 5)
+		contiguous.Observe(&res)
+		if got := res.Packet.TCPAnomalies; got != 0 {
+			t.Errorf("contiguous segment %d = %d, want no anomalies", i, got)
+		}
+	}
+}

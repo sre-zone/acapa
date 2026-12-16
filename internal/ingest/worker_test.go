@@ -377,6 +377,26 @@ func TestWorkerStopsAndRequeuesWhenCancelled(t *testing.T) {
 	if _, err := os.Stat(env.uploadPath(c.ID)); err != nil {
 		t.Errorf("upload file of a stopped capture: %v, want it kept", err)
 	}
+	layers, err := env.st.LayerStats(context.Background(), c.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ethPackets := int64(-1)
+	for _, l := range layers {
+		if l.Parent == "" && l.Layer == "eth" {
+			ethPackets = l.Packets
+		}
+	}
+	if ethPackets != 3 {
+		t.Errorf("layer stats of the stopped capture = %+v, want eth with 3 packets", layers)
+	}
+	hosts, err := env.st.HostStats(context.Background(), c.ID, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if hosts.Total != 2 || len(hosts.Items) == 0 || hosts.Items[0].IP != "10.0.0.1" || hosts.Items[0].PacketsTx != 3 {
+		t.Errorf("host stats of the stopped capture = %+v, want 10.0.0.1 with 3 sent packets", hosts)
+	}
 
 	decodePacket = original
 	env.svc.process(context.Background(), c.ID)
@@ -395,6 +415,26 @@ func TestWorkerStopsAndRequeuesWhenCancelled(t *testing.T) {
 		if p.Seq != int64(i+1) {
 			t.Errorf("packet %d has seq %d", i, p.Seq)
 		}
+	}
+	layers, err = env.st.LayerStats(context.Background(), c.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ethPackets = -1
+	for _, l := range layers {
+		if l.Parent == "" && l.Layer == "eth" {
+			ethPackets = l.Packets
+		}
+	}
+	if ethPackets != 5 {
+		t.Errorf("layer stats after the resumed capture = %+v, want eth with 5 packets", layers)
+	}
+	hosts, err = env.st.HostStats(context.Background(), c.ID, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if hosts.Total != 2 || len(hosts.Items) == 0 || hosts.Items[0].IP != "10.0.0.1" || hosts.Items[0].PacketsTx != 5 {
+		t.Errorf("host stats after the resumed capture = %+v, want 10.0.0.1 with 5 sent packets", hosts)
 	}
 }
 
