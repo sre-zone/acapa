@@ -128,7 +128,9 @@ export function CapturesTable({ captures, loading }: { captures: Capture[]; load
               打开
             </Button>
             {active ? (
-              <Tooltip title="排队中或解析中的文件不能删除">{deleteButton}</Tooltip>
+              <Tooltip title="排队中或解析中的文件不能删除">
+                <span>{deleteButton}</span>
+              </Tooltip>
             ) : (
               <Popconfirm
                 title="删除文件"

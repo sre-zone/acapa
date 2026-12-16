@@ -35,7 +35,7 @@ export default function CapturesPage() {
         <div style={{ padding: 48, textAlign: 'center' }}>
           <Spin />
         </div>
-      ) : captures.length === 0 ? (
+      ) : query.isError ? null : captures.length === 0 ? (
         <Empty description="还没有上传任何抓包文件" />
       ) : (
         <CapturesTable captures={captures} loading={query.isPending} />
