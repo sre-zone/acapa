@@ -11,6 +11,7 @@ test('upload, browse, link tree and hex, and delete a capture', async ({ page })
     buffer: Buffer.from('this is not a pcap file'),
   });
   await expect(page.locator('.ant-message')).toContainText('not-a-capture.txt');
+  await expect(page.locator('.ant-message')).toContainText('失败');
 
   await page.locator('input[type="file"]').setInputFiles({
     name: 'demo.pcap',
@@ -73,6 +74,10 @@ test('upload, browse, link tree and hex, and delete a capture', async ({ page })
 
   await treePanel.locator('.tree-row', { hasText: 'Destination:' }).first().click();
   await expect.poll(async () => hexPanel.locator('.hex-byte.highlighted').count()).toBe(6);
+  await expect(treePanel.locator('.tree-row.selected')).toContainText('Destination:');
+
+  await treePanel.locator('.tree-row', { hasText: 'Source:' }).first().click();
+  await expect(treePanel.locator('.tree-row.selected')).toContainText('Source:');
 
   await hexPanel.locator('[data-hex-byte="0"]').click();
   await expect(treePanel.locator('.tree-row.selected')).toContainText('Destination:');
