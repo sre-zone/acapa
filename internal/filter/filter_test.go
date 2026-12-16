@@ -67,6 +67,13 @@ func TestCompile(t *testing.T) {
 		{"!(tcp.port==80 && ip.addr==10.0.0.0/8)", "NOT (((COALESCE(src_port = ?, 0) OR COALESCE(dst_port = ?, 0)) AND (acapa_ip_in_cidr(src_ip, ?) OR acapa_ip_in_cidr(dst_ip, ?))))", []any{int64(80), int64(80), "10.0.0.0/8", "10.0.0.0/8"}},
 		{"true", "1 = 1", nil},
 		{"false", "1 = 0", nil},
+		{"dns.qry.name contains \"example\"", `dns_qname LIKE ? ESCAPE '\'`, []any{"%example%"}},
+		{"dns.qry.type == AAAA", "dns_qtype COLLATE NOCASE = ?", []any{"AAAA"}},
+		{"http.host == example.com", "http_host COLLATE NOCASE = ?", []any{"example.com"}},
+		{"http.host contains \"EXAMPLE\"", `http_host LIKE ? ESCAPE '\'`, []any{"%EXAMPLE%"}},
+		{"http.request.method == GET", "http_method COLLATE NOCASE = ?", []any{"GET"}},
+		{"http.request.uri contains \"/api\"", `http_uri LIKE ? ESCAPE '\'`, []any{"%/api%"}},
+		{"http.response.code >= 400", "http_status >= ?", []any{int64(400)}},
 	}
 	for _, tc := range cases {
 		sql, args, err := Compile(tc.expr)
@@ -95,6 +102,7 @@ func TestCompileRejectsInvalidExpressions(t *testing.T) {
 		{"ip.addr == 10.0.0.0/99", "invalid CIDR"},
 		{"ip.addr contains 10.0.0", "not supported for IP"},
 		{"seq > abc", "invalid number"},
+		{"http.response.code == abc", "invalid number"},
 		{"seq contains 1", "not supported for seq"},
 		{"malformed == maybe", "invalid boolean"},
 		{"tcp.flags.syn > true", "not supported for bit fields"},

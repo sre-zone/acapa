@@ -45,6 +45,8 @@ type Result struct {
 	TTL    int
 	TCP    *TCPDetail
 	DHCP   *DHCPDetail
+	DNS    *model.DNSMessage
+	HTTP   *model.HTTPMessage
 }
 
 // options decodes in place and follows TCP payloads into the application layer, as gopacket already does for UDP.
@@ -93,6 +95,25 @@ func Packet(data []byte, linkType layers.LinkType, frame model.Frame) (res Resul
 	}
 	pkt.PayloadLen = payloadLenOf(ls)
 	pkt.AppFlags = appFlagsOf(ls)
+	res.DNS = dnsMessageOf(ls)
+	if res.DNS != nil {
+		res.DNS.Seq = pkt.Seq
+		res.DNS.TSNs = int64(pkt.TSNs)
+		res.DNS.SrcIP, res.DNS.DstIP = pkt.SrcIP, pkt.DstIP
+		pkt.DNSQName, pkt.DNSQType = res.DNS.QName, res.DNS.QType
+	}
+	res.HTTP = httpMessageOf(ls)
+	if res.HTTP != nil {
+		res.HTTP.Seq = pkt.Seq
+		res.HTTP.TSNs = int64(pkt.TSNs)
+		res.HTTP.SrcIP, res.HTTP.DstIP = pkt.SrcIP, pkt.DstIP
+		res.HTTP.SrcPort, res.HTTP.DstPort = pkt.SrcPort, pkt.DstPort
+		if res.HTTP.IsRequest {
+			pkt.HTTPMethod, pkt.HTTPHost, pkt.HTTPURI = res.HTTP.Method, res.HTTP.Host, res.HTTP.URI
+		} else {
+			pkt.HTTPStatus = res.HTTP.StatusCode
+		}
+	}
 	return res
 }
 

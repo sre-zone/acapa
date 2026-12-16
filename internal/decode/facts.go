@@ -25,6 +25,8 @@ package decode
 import (
 	"strings"
 
+	"github.com/sre-zone/acapa/internal/app"
+
 	"github.com/gopacket/gopacket"
 	"github.com/gopacket/gopacket/layers"
 
@@ -321,17 +323,39 @@ func checksumBad(ls []gopacket.Layer, frame model.Frame) bool {
 }
 
 func appFlagsOf(ls []gopacket.Layer) uint32 {
+	var flags uint32
 	for _, l := range ls {
 		switch l.LayerType() {
 		case prototree.LayerTypeHTTPRequest:
-			return model.AppFlagHTTPRequest
+			flags |= model.AppFlagHTTPRequest
 		case prototree.LayerTypeHTTPResponse:
-			return model.AppFlagHTTPResponse
+			flags |= model.AppFlagHTTPResponse
 		case layers.LayerTypeTLS:
 			if c := l.LayerContents(); len(c) > 0 && c[0] == 0x16 {
-				return model.AppFlagTLSHandshake
+				flags |= model.AppFlagTLSHandshake
 			}
 		}
 	}
-	return 0
+	return flags
+}
+
+func dnsMessageOf(ls []gopacket.Layer) *model.DNSMessage {
+	for _, l := range ls {
+		if dns, ok := l.(*layers.DNS); ok {
+			return app.ParseDNS(dns)
+		}
+	}
+	return nil
+}
+
+func httpMessageOf(ls []gopacket.Layer) *model.HTTPMessage {
+	for _, l := range ls {
+		switch l.LayerType() {
+		case prototree.LayerTypeHTTPRequest:
+			return app.ParseHTTP(l.LayerContents(), true)
+		case prototree.LayerTypeHTTPResponse:
+			return app.ParseHTTP(l.LayerContents(), false)
+		}
+	}
+	return nil
 }

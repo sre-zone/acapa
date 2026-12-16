@@ -569,21 +569,22 @@ func escapeLike(s string) string {
 type intField struct{ column string }
 
 var intFields = map[string]intField{
-	"seq":            {"seq"},
-	"frame.number":   {"seq"},
-	"frame.seq":      {"seq"},
-	"frame.len":      {"wire_len"},
-	"frame.wire_len": {"wire_len"},
-	"frame.cap_len":  {"cap_len"},
-	"cap_len":        {"cap_len"},
-	"wire_len":       {"wire_len"},
-	"payload_len":    {"payload_len"},
-	"tcp.len":        {"payload_len"},
-	"tcp.flags":      {"tcp_flags"},
-	"tcp_anomalies":  {"tcp_anomalies"},
-	"app_flags":      {"app_flags"},
-	"ts_ns":          {"ts_ns"},
-	"frame.time_ns":  {"ts_ns"},
+	"seq":                {"seq"},
+	"frame.number":       {"seq"},
+	"frame.seq":          {"seq"},
+	"frame.len":          {"wire_len"},
+	"frame.wire_len":     {"wire_len"},
+	"frame.cap_len":      {"cap_len"},
+	"cap_len":            {"cap_len"},
+	"wire_len":           {"wire_len"},
+	"payload_len":        {"payload_len"},
+	"tcp.len":            {"payload_len"},
+	"tcp.flags":          {"tcp_flags"},
+	"tcp_anomalies":      {"tcp_anomalies"},
+	"app_flags":          {"app_flags"},
+	"ts_ns":              {"ts_ns"},
+	"frame.time_ns":      {"ts_ns"},
+	"http.response.code": {"http_status"},
 }
 
 var boolFields = map[string]string{
@@ -592,13 +593,18 @@ var boolFields = map[string]string{
 }
 
 var stringFields = map[string]stringField{
-	"protocol":  {column: "protocol", nocase: true},
-	"transport": {column: "transport", nocase: true},
-	"network":   {column: "network", nocase: true},
-	"service":   {column: "service", nocase: true, contains: true},
-	"info":      {column: "info", contains: true},
-	"src":       {column: "src", contains: true},
-	"dst":       {column: "dst", contains: true},
+	"protocol":            {column: "protocol", nocase: true},
+	"transport":           {column: "transport", nocase: true},
+	"network":             {column: "network", nocase: true},
+	"service":             {column: "service", nocase: true, contains: true},
+	"info":                {column: "info", contains: true},
+	"src":                 {column: "src", contains: true},
+	"dst":                 {column: "dst", contains: true},
+	"dns.qry.name":        {column: "dns_qname", nocase: true, contains: true},
+	"dns.qry.type":        {column: "dns_qtype", nocase: true},
+	"http.host":           {column: "http_host", nocase: true, contains: true},
+	"http.request.method": {column: "http_method", nocase: true},
+	"http.request.uri":    {column: "http_uri", contains: true},
 }
 
 type bitField struct {
