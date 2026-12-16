@@ -64,11 +64,21 @@ export default function AppHTTP() {
       key: 'body',
       width: 100,
       align: 'right',
-      render: (_, tx) => <span className="mono">{formatBytes(tx.response_body_len)}</span>,
+      render: (_, tx) => <span className="mono">{tx.responded ? formatBytes(tx.response_body_len) : '—'}</span>,
     },
     { title: 'User-Agent', key: 'ua', ellipsis: true, render: (_, tx) => <span className="mono">{tx.user_agent || '—'}</span> },
     { title: '结果', key: 'state', width: 90, render: (_, tx) => statusTag(tx) },
   ];
+
+  const staleErrorAlert = query.isError && query.data && (
+    <Alert
+      type="error"
+      showIcon
+      message="加载 HTTP 事务失败"
+      description={errorMessage(query.error)}
+      style={{ marginBottom: 12 }}
+    />
+  );
 
   let body;
   if (query.isPending && !query.data) {
@@ -77,14 +87,20 @@ export default function AppHTTP() {
         <Spin />
       </div>
     );
-  } else if (query.isError) {
+  } else if (query.isError && !query.data) {
     body = <Alert type="error" showIcon message="加载 HTTP 事务失败" description={errorMessage(query.error)} />;
   } else if (!query.data || query.data.total === 0) {
-    body = <Empty description="暂无 HTTP 事务数据" />;
+    body = (
+      <>
+        {staleErrorAlert}
+        <Empty description="暂无 HTTP 事务数据" />
+      </>
+    );
   } else {
     const summary = query.data.summary;
     body = (
       <>
+        {staleErrorAlert}
         <div className="kpi-grid">
           <div className="kpi-card"><div className="kpi-label">请求</div><div className="kpi-value mono">{formatCount(summary.requests)}</div></div>
           <div className="kpi-card"><div className="kpi-label">响应</div><div className="kpi-value mono">{formatCount(summary.responses)}</div></div>
@@ -93,7 +109,7 @@ export default function AppHTTP() {
           <div className="kpi-card"><div className="kpi-label">孤立响应</div><div className="kpi-value mono">{formatCount(summary.orphans)}</div></div>
           <div className="kpi-card"><div className="kpi-label">4xx</div><div className="kpi-value mono">{formatCount(summary.status_4xx)}</div></div>
           <div className="kpi-card"><div className="kpi-label">5xx</div><div className="kpi-value mono">{formatCount(summary.status_5xx)}</div></div>
-          <div className="kpi-card"><div className="kpi-label">平均耗时</div><div className="kpi-value mono">{summary.avg_duration_ms > 0 ? `${summary.avg_duration_ms.toFixed(1)} ms` : '—'}</div></div>
+          <div className="kpi-card"><div className="kpi-label">平均耗时</div><div className="kpi-value mono">{summary.matched > 0 ? `${summary.avg_duration_ms.toFixed(1)} ms` : '—'}</div></div>
         </div>
         <Table<HTTPTransaction>
           rowKey={(tx) => `${tx.client_ip}-${tx.client_port}-${tx.request_seq}-${tx.response_seq}`}

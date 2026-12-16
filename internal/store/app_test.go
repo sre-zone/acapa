@@ -87,6 +87,16 @@ func TestDNSReport(t *testing.T) {
 	if err != nil || empty.Total != 0 || empty.Items == nil || len(empty.Items) != 0 || empty.Summary != (model.DNSSummary{}) {
 		t.Errorf("empty DNS report = %+v, %v", empty, err)
 	}
+	for _, limit := range []int{0, -1} {
+		zero, err := s.DNSReport(ctx, c.ID, limit, 0)
+		if err != nil || zero.Total != 4 || zero.Items == nil || len(zero.Items) != 0 {
+			t.Errorf("DNS report with limit %d = %+v, %v; want total 4 and no items", limit, zero, err)
+		}
+	}
+	negOffset, err := s.DNSReport(ctx, c.ID, 2, -3)
+	if err != nil || negOffset.Total != 4 || len(negOffset.Items) != 2 || negOffset.Items[0].QuerySeq != 1 || negOffset.Items[1].QuerySeq != 3 {
+		t.Errorf("DNS report with negative offset = %+v, %v", negOffset, err)
+	}
 	if _, err := s.DNSReport(ctx, 999, 10, 0); err == nil {
 		t.Error("missing capture DNS report succeeded")
 	}
@@ -157,6 +167,16 @@ func TestHTTPReport(t *testing.T) {
 	empty, err := s.HTTPReport(ctx, emptyCapture.ID, 10, 0)
 	if err != nil || empty.Total != 0 || empty.Items == nil || len(empty.Items) != 0 || empty.Summary != (model.HTTPSummary{}) {
 		t.Errorf("empty HTTP report = %+v, %v", empty, err)
+	}
+	for _, limit := range []int{0, -1} {
+		zero, err := s.HTTPReport(ctx, c.ID, limit, 0)
+		if err != nil || zero.Total != 4 || zero.Items == nil || len(zero.Items) != 0 {
+			t.Errorf("HTTP report with limit %d = %+v, %v; want total 4 and no items", limit, zero, err)
+		}
+	}
+	negOffset, err := s.HTTPReport(ctx, c.ID, 2, -3)
+	if err != nil || negOffset.Total != 4 || len(negOffset.Items) != 2 || negOffset.Items[0].RequestSeq != 1 || negOffset.Items[1].RequestSeq != 3 {
+		t.Errorf("HTTP report with negative offset = %+v, %v", negOffset, err)
 	}
 	if _, err := s.HTTPReport(ctx, 999, 10, 0); err == nil {
 		t.Error("missing capture HTTP report succeeded")

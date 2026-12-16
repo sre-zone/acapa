@@ -104,13 +104,45 @@ func TestParseHTTP(t *testing.T) {
 		{"GET / HTTP/1.1\r\nHost: example.com\r\n", true},
 		{"GET /only-two HTTP/1.1", true},
 		{"GET / NOPE\r\n\r\n", true},
+		{"GET / HTTP/1.1 extra\r\n\r\n", true},
+		{"GET / HTTP/1.11\r\n\r\n", true},
+		{"GET / HTTP/1\r\n\r\n", true},
 		{"HTTP/1.1 999 Bad\r\n\r\n", false},
 		{"HTTP/1.1 99 Bad\r\n\r\n", false},
 		{"NOPE 200 OK\r\n\r\n", false},
 		{"HTTP/1.1\r\n\r\n", false},
+		{"HTTP/x 200 OK\r\n\r\n", false},
+		{"HTTP/1.11 200 OK\r\n\r\n", false},
+		{"HTTP/1 200 OK\r\n\r\n", false},
 	} {
 		if got := ParseHTTP([]byte(tc.data), tc.isRequest); got != nil {
 			t.Errorf("ParseHTTP(%q, %v) = %+v, want nil", tc.data, tc.isRequest, got)
 		}
+	}
+}
+
+func TestParseHTTPHeaders(t *testing.T) {
+	request := []byte("GET / HTTP/1.1\r\nHost: first.example\r\nHost: second.example\r\nContent-Type: text/plain\r\n \tfolded-continuation\r\n\tstill-continuation\r\nUser-Agent: agent/1.0\r\n\r\n")
+	req := ParseHTTP(request, true)
+	if req == nil {
+		t.Fatal("ParseHTTP(request) = nil")
+	}
+	if req.Host != "first.example" {
+		t.Errorf("duplicate Host = %q, want first.example", req.Host)
+	}
+	if req.ContentType != "text/plain" {
+		t.Errorf("folded Content-Type = %q, want text/plain", req.ContentType)
+	}
+	if req.UserAgent != "agent/1.0" {
+		t.Errorf("User-Agent = %q, want agent/1.0", req.UserAgent)
+	}
+
+	response := []byte("HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Type: text/plain\r\n\tignored: value\r\n\r\n")
+	res := ParseHTTP(response, false)
+	if res == nil {
+		t.Fatal("ParseHTTP(response) = nil")
+	}
+	if res.ContentType != "text/html" {
+		t.Errorf("duplicate Content-Type = %q, want text/html", res.ContentType)
 	}
 }

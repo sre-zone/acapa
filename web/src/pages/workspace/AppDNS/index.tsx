@@ -56,6 +56,16 @@ export default function AppDNS() {
     { title: '结果', key: 'status', width: 90, render: (_, tx) => statusTag(tx) },
   ];
 
+  const staleErrorAlert = query.isError && query.data && (
+    <Alert
+      type="error"
+      showIcon
+      message="加载 DNS 分析失败"
+      description={errorMessage(query.error)}
+      style={{ marginBottom: 12 }}
+    />
+  );
+
   let body;
   if (query.isPending && !query.data) {
     body = (
@@ -63,14 +73,20 @@ export default function AppDNS() {
         <Spin />
       </div>
     );
-  } else if (query.isError) {
+  } else if (query.isError && !query.data) {
     body = <Alert type="error" showIcon message="加载 DNS 分析失败" description={errorMessage(query.error)} />;
   } else if (!query.data || query.data.total === 0) {
-    body = <Empty description="暂无 DNS 事务数据" />;
+    body = (
+      <>
+        {staleErrorAlert}
+        <Empty description="暂无 DNS 事务数据" />
+      </>
+    );
   } else {
     const summary = query.data.summary;
     body = (
       <>
+        {staleErrorAlert}
         <div className="kpi-grid">
           <div className="kpi-card"><div className="kpi-label">查询</div><div className="kpi-value mono">{formatCount(summary.queries)}</div></div>
           <div className="kpi-card"><div className="kpi-label">响应</div><div className="kpi-value mono">{formatCount(summary.responses)}</div></div>
@@ -79,7 +95,7 @@ export default function AppDNS() {
           <div className="kpi-card"><div className="kpi-label">SERVFAIL</div><div className="kpi-value mono">{formatCount(summary.servfail)}</div></div>
           <div className="kpi-card"><div className="kpi-label">未响应</div><div className="kpi-value mono">{formatCount(summary.unanswered)}</div></div>
           <div className="kpi-card"><div className="kpi-label">孤立响应</div><div className="kpi-value mono">{formatCount(summary.orphans)}</div></div>
-          <div className="kpi-card"><div className="kpi-label">平均延迟</div><div className="kpi-value mono">{summary.avg_latency_ms > 0 ? `${summary.avg_latency_ms.toFixed(1)} ms` : '—'}</div></div>
+          <div className="kpi-card"><div className="kpi-label">平均延迟</div><div className="kpi-value mono">{summary.matched > 0 ? `${summary.avg_latency_ms.toFixed(1)} ms` : '—'}</div></div>
         </div>
         <Table<DNSTransaction>
           rowKey={(tx) => `${tx.client_ip}-${tx.query_seq}-${tx.response_seq}-${tx.id}`}

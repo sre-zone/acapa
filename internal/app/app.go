@@ -154,6 +154,11 @@ func hexString(data []byte) string {
 
 const maxHTTPHeaderBytes = 64 * 1024
 
+func validHTTPVersion(v string) bool {
+	return len(v) == 8 && strings.HasPrefix(v, "HTTP/") && v[6] == '.' &&
+		v[5] >= '0' && v[5] <= '9' && v[7] >= '0' && v[7] <= '9'
+}
+
 // ParseHTTP extracts request or response metadata from a single TCP payload segment.
 func ParseHTTP(data []byte, isRequest bool) *model.HTTPMessage {
 	if len(data) == 0 {
@@ -175,13 +180,13 @@ func ParseHTTP(data []byte, isRequest bool) *model.HTTPMessage {
 	start := lines[0]
 	if isRequest {
 		parts := strings.SplitN(start, " ", 3)
-		if len(parts) != 3 || !strings.HasPrefix(parts[2], "HTTP/") {
+		if len(parts) != 3 || !validHTTPVersion(parts[2]) {
 			return nil
 		}
 		msg.Method, msg.URI, msg.Version = parts[0], parts[1], parts[2]
 	} else {
 		parts := strings.SplitN(start, " ", 3)
-		if len(parts) < 2 || !strings.HasPrefix(parts[0], "HTTP/") {
+		if len(parts) < 2 || !validHTTPVersion(parts[0]) {
 			return nil
 		}
 		code, err := strconv.Atoi(parts[1])
@@ -195,11 +200,17 @@ func ParseHTTP(data []byte, isRequest bool) *model.HTTPMessage {
 	}
 	headers := map[string]string{}
 	for _, line := range lines[1:] {
+		if strings.HasPrefix(line, " ") || strings.HasPrefix(line, "\t") {
+			continue // obsolete line folding: ignore continuation lines
+		}
 		colon := strings.IndexByte(line, ':')
 		if colon <= 0 {
 			continue
 		}
 		key := strings.ToLower(strings.TrimSpace(line[:colon]))
+		if _, seen := headers[key]; seen {
+			continue // duplicate headers: keep the first value
+		}
 		headers[key] = strings.TrimSpace(line[colon+1:])
 	}
 	msg.Host = headers["host"]

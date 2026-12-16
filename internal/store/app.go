@@ -44,6 +44,9 @@ func paginate(items int, limit, offset int) (int, int) {
 	if offset >= items {
 		return items, items
 	}
+	if limit <= 0 {
+		return offset, offset
+	}
 	end := offset + limit
 	if end > items {
 		end = items

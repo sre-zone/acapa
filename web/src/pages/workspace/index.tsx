@@ -41,6 +41,7 @@ export default function Workspace() {
       queryClient.invalidateQueries({ queryKey: ['stats'] });
       queryClient.invalidateQueries({ queryKey: ['packets', captureId] });
       queryClient.invalidateQueries({ queryKey: ['traffic'] });
+      queryClient.invalidateQueries({ queryKey: ['app'] });
     }
     wasActive.current = active;
   }, [active, query.data, captureId, queryClient]);
