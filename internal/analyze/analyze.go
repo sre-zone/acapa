@@ -41,6 +41,8 @@ type Analyzer struct {
 	dhcp         []model.DHCPEvent
 	dnsMessages  []model.DNSMessage
 	httpMessages []model.HTTPMessage
+	tlsMessages  []model.TLSMessage
+	certificates []model.Certificate
 	paths        map[pathKey]string
 }
 
@@ -136,6 +138,10 @@ func (a *Analyzer) Observe(res *decode.Result) {
 	if res.HTTP != nil {
 		a.httpMessages = append(a.httpMessages, *res.HTTP)
 	}
+	if res.TLS != nil {
+		a.tlsMessages = append(a.tlsMessages, *res.TLS)
+	}
+	a.certificates = append(a.certificates, res.Certificates...)
 }
 
 func (f *tcpFlow) observe(tcp *decode.TCPDetail) uint8 {
@@ -417,6 +423,8 @@ func (a *Analyzer) Snapshot() model.BatchFacts {
 	facts.DHCP = append([]model.DHCPEvent(nil), a.dhcp...)
 	facts.DNSMessages = append([]model.DNSMessage(nil), a.dnsMessages...)
 	facts.HTTPMessages = append([]model.HTTPMessage(nil), a.httpMessages...)
+	facts.TLSMessages = append([]model.TLSMessage(nil), a.tlsMessages...)
+	facts.Certificates = append([]model.Certificate(nil), a.certificates...)
 	return facts
 }
 
@@ -430,4 +438,6 @@ func (a *Analyzer) ResetBatch() {
 	a.dhcp = nil
 	a.dnsMessages = nil
 	a.httpMessages = nil
+	a.tlsMessages = nil
+	a.certificates = nil
 }

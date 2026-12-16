@@ -165,6 +165,72 @@ func insertFacts(ctx context.Context, tx *sql.Tx, captureID int64, facts *model.
 			}
 		}
 	}
+	if len(facts.TLSMessages) > 0 {
+		stmt, err := tx.PrepareContext(ctx, `INSERT INTO capture_tls_messages
+			(capture_id, seq, ts_ns, src_ip, dst_ip, src_port, dst_port, is_client, sni, version,
+				cipher_suites, selected_cipher, alpn, ja3, ja4)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			ON CONFLICT(capture_id, seq) DO UPDATE SET
+				ts_ns = excluded.ts_ns, src_ip = excluded.src_ip, dst_ip = excluded.dst_ip,
+				src_port = excluded.src_port, dst_port = excluded.dst_port, is_client = excluded.is_client,
+				sni = excluded.sni, version = excluded.version, cipher_suites = excluded.cipher_suites,
+				selected_cipher = excluded.selected_cipher, alpn = excluded.alpn, ja3 = excluded.ja3, ja4 = excluded.ja4`)
+		if err != nil {
+			return fmt.Errorf("prepare capture_tls_messages insert: %w", err)
+		}
+		defer stmt.Close()
+		for _, m := range facts.TLSMessages {
+			ciphers := m.CipherSuites
+			if ciphers == nil {
+				ciphers = []uint16{}
+			}
+			encoded, err := json.Marshal(ciphers)
+			if err != nil {
+				return fmt.Errorf("encode cipher suites of packet %d in capture %d: %w", m.Seq, captureID, err)
+			}
+			if _, err := stmt.ExecContext(ctx, captureID, m.Seq, m.TSNs, m.SrcIP, m.DstIP, nullablePort(m.SrcPort), nullablePort(m.DstPort),
+				boolInt(m.IsClient), m.SNI, m.Version, string(encoded), m.SelectedCipher, m.ALPN, m.JA3, m.JA4); err != nil {
+				return fmt.Errorf("insert TLS message %d of capture %d: %w", m.Seq, captureID, err)
+			}
+		}
+	}
+	if len(facts.Certificates) > 0 {
+		stmt, err := tx.PrepareContext(ctx, `INSERT INTO capture_certs
+			(capture_id, sha256, seq, ts_ns, subject, subject_cn, issuer, issuer_cn, serial,
+				not_before_ns, not_after_ns, signature_algorithm, public_key_algorithm, key_bits,
+				self_signed, sans, der)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			ON CONFLICT(capture_id, sha256) DO NOTHING`)
+		if err != nil {
+			return fmt.Errorf("prepare capture_certs insert: %w", err)
+		}
+		defer stmt.Close()
+		for _, c := range facts.Certificates {
+			sans := c.SANs
+			if sans == nil {
+				sans = []string{}
+			}
+			encoded, err := json.Marshal(sans)
+			if err != nil {
+				return fmt.Errorf("encode SANs of certificate %q in capture %d: %w", c.SHA256, captureID, err)
+			}
+			var tsNS, notBeforeNS, notAfterNS int64
+			if !c.Timestamp.IsZero() {
+				tsNS = c.Timestamp.UnixNano()
+			}
+			if !c.NotBefore.IsZero() {
+				notBeforeNS = c.NotBefore.UnixNano()
+			}
+			if !c.NotAfter.IsZero() {
+				notAfterNS = c.NotAfter.UnixNano()
+			}
+			if _, err := stmt.ExecContext(ctx, captureID, c.SHA256, c.Seq, tsNS, c.Subject, c.SubjectCN,
+				c.Issuer, c.IssuerCN, c.Serial, notBeforeNS, notAfterNS, c.SignatureAlgorithm,
+				c.PublicKeyAlgorithm, c.KeyBits, boolInt(c.SelfSigned), string(encoded), c.DER); err != nil {
+				return fmt.Errorf("insert certificate %q of capture %d: %w", c.SHA256, captureID, err)
+			}
+		}
+	}
 	if len(facts.HTTPMessages) > 0 {
 		stmt, err := tx.PrepareContext(ctx, `INSERT INTO capture_http_messages
 			(capture_id, seq, ts_ns, src_ip, dst_ip, src_port, dst_port, is_request, method, uri, version, host,

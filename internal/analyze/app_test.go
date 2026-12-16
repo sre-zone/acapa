@@ -24,6 +24,7 @@ package analyze
 
 import (
 	"testing"
+	"time"
 
 	"github.com/sre-zone/acapa/internal/decode"
 	"github.com/sre-zone/acapa/internal/model"
@@ -58,5 +59,36 @@ func TestAnalyzerCollectsAppMessagesInBatch(t *testing.T) {
 	}
 	if after := an.Snapshot(); len(after.DNSMessages) != 0 {
 		t.Errorf("messages after Take = %+v", after.DNSMessages)
+	}
+}
+
+func TestAnalyzerCollectsTLSCertificatesInBatch(t *testing.T) {
+	an := New()
+	ts := model.NewNanoTime(time.Date(2026, 7, 29, 11, 58, 42, 0, time.UTC))
+	an.Observe(&decode.Result{
+		Packet: model.Packet{Seq: 1, TSNs: model.Int64(1000)},
+		TLS:    &model.TLSMessage{Seq: 1, TSNs: 1000, SrcIP: "10.0.0.1", DstIP: "93.184.216.34", IsClient: true, SNI: "example.com", Version: "TLS 1.3"},
+		Certificates: []model.Certificate{
+			{SHA256: "aa", Seq: 1, Timestamp: ts, SubjectCN: "example.com", SelfSigned: true, DER: []byte{1, 2, 3}},
+		},
+	})
+	first := an.Snapshot()
+	if len(first.TLSMessages) != 1 || first.TLSMessages[0].SNI != "example.com" || len(first.Certificates) != 1 || first.Certificates[0].SHA256 != "aa" {
+		t.Fatalf("snapshot TLS facts = %+v / %+v", first.TLSMessages, first.Certificates)
+	}
+	if again := an.Snapshot(); len(again.TLSMessages) != 1 || len(again.Certificates) != 1 {
+		t.Errorf("second snapshot TLS facts = %d/%d", len(again.TLSMessages), len(again.Certificates))
+	}
+	an.ResetBatch()
+	if cleared := an.Snapshot(); len(cleared.TLSMessages) != 0 || len(cleared.Certificates) != 0 {
+		t.Errorf("TLS facts after ResetBatch = %+v / %+v", cleared.TLSMessages, cleared.Certificates)
+	}
+	an.Observe(&decode.Result{
+		Packet: model.Packet{Seq: 2, TSNs: model.Int64(2000)},
+		TLS:    &model.TLSMessage{Seq: 2, TSNs: 2000, IsClient: false, Version: "TLS 1.2"},
+	})
+	taken := an.Take()
+	if len(taken.TLSMessages) != 1 || taken.TLSMessages[0].Version != "TLS 1.2" || len(taken.Certificates) != 0 {
+		t.Errorf("Take TLS facts = %+v / %+v", taken.TLSMessages, taken.Certificates)
 	}
 }
