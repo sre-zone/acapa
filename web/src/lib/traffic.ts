@@ -1,4 +1,5 @@
 import type { TrafficConversation } from '../api/types';
+import { formatAxisTime, rfc3339ToNs } from './time';
 
 export type ConversationFilterKind = 'ipv4' | 'ipv6' | 'tcp' | 'udp' | 'eth';
 
@@ -24,4 +25,11 @@ export function endpointFilter(ip: string): string {
 export function portFilter(transport: string, port: number): string {
   const proto = transport.toLowerCase();
   return `${proto} && ${proto}.port==${port}`;
+}
+
+export function timelineLabels(startTs: string, bucketNs: number, count: number): string[] {
+  if (!startTs || count <= 0) return [];
+  const start = rfc3339ToNs(startTs);
+  const step = BigInt(bucketNs);
+  return Array.from({ length: count }, (_, index) => formatAxisTime(start + step * BigInt(index)));
 }

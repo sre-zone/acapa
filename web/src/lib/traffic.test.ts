@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { TrafficConversation } from '../api/types';
-import { conversationFilter, endpointFilter, portFilter } from './traffic';
+import { conversationFilter, endpointFilter, portFilter, timelineLabels } from './traffic';
 
 const base: TrafficConversation = {
   a: '10.0.0.1',
@@ -48,5 +48,13 @@ describe('traffic filter expressions', () => {
     expect(endpointFilter('10.0.0.1')).toBe('ip.addr==10.0.0.1');
     expect(portFilter('TCP', 443)).toBe('tcp && tcp.port==443');
     expect(portFilter('UDP', 53)).toBe('udp && udp.port==53');
+  });
+
+  it('derives bucket labels from a nanosecond start and bucket width', () => {
+    expect(timelineLabels('', 1_000_000_000, 3)).toEqual([]);
+    expect(timelineLabels('2026-07-29T11:58:42Z', 1_000_000_000, 0)).toEqual([]);
+    const labels = timelineLabels('2026-07-29T11:58:42Z', 1_500_000_000, 3);
+    expect(labels).toHaveLength(3);
+    for (const label of labels) expect(label).toMatch(/^\d{2}:\d{2}:\d{2}$/);
   });
 });

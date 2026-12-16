@@ -562,3 +562,30 @@ a:hover {
   color: #8b949e;
   text-align: center;
 }
+
+.chart-card-wide {
+  grid-column: 1 / -1;
+}
+
+.topology-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.topology-legend {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+
+.topology-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}

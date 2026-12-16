@@ -1,0 +1,60 @@
+import type { EChartsOption } from 'echarts';
+import type { Topology, TopologyNode } from '../api/types';
+
+export const TOPOLOGY_KINDS: TopologyNode['kind'][] = ['internal', 'external', 'multicast', 'loopback'];
+
+export const TOPOLOGY_KIND_LABELS: Record<TopologyNode['kind'], string> = {
+  internal: '内网',
+  external: '外网',
+  multicast: '组播',
+  loopback: '环回',
+};
+
+export const TOPOLOGY_KIND_COLORS: Record<TopologyNode['kind'], string> = {
+  internal: '#60a5fa',
+  external: '#f87171',
+  multicast: '#fbbf24',
+  loopback: '#34d399',
+};
+
+export function topologyNodeSize(bytes: number, maxBytes: number): number {
+  const ratio = maxBytes > 0 ? Math.max(0, bytes) / maxBytes : 0;
+  return 18 + Math.round(26 * Math.sqrt(ratio));
+}
+
+export function buildTopologyOption(topology: Topology): EChartsOption {
+  const maxBytes = Math.max(1, ...topology.nodes.map((node) => node.bytes));
+  const maxEdgeBytes = Math.max(1, ...topology.edges.map((edge) => edge.bytes));
+  const data = topology.nodes.map((node) => ({
+    id: node.ip,
+    name: node.ip,
+    value: node.bytes,
+    symbolSize: topologyNodeSize(node.bytes, maxBytes),
+    category: TOPOLOGY_KINDS.indexOf(node.kind),
+    itemStyle: { color: TOPOLOGY_KIND_COLORS[node.kind] },
+  }));
+  const links = topology.edges.map((edge) => ({
+    source: edge.a,
+    target: edge.b,
+    value: edge.bytes,
+    lineStyle: { width: 1 + Math.round(4 * Math.sqrt(edge.bytes / maxEdgeBytes)) },
+  }));
+  return {
+    tooltip: { trigger: 'item' },
+    series: [
+      {
+        type: 'graph',
+        layout: 'force',
+        roam: true,
+        draggable: true,
+        categories: TOPOLOGY_KINDS.map((kind) => ({ name: TOPOLOGY_KIND_LABELS[kind] })),
+        data,
+        links,
+        force: { repulsion: 220, edgeLength: [60, 180], gravity: 0.08 },
+        label: { show: true, position: 'right', color: '#c9d1d9', fontSize: 11 },
+        lineStyle: { color: '#3b4a5c', opacity: 0.7, curveness: 0.1 },
+        emphasis: { focus: 'adjacency' },
+      },
+    ],
+  };
+}
