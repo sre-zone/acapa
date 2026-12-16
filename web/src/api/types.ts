@@ -335,3 +335,61 @@ export interface HTTPReport {
   items: HTTPTransaction[];
   summary: HTTPSummary;
 }
+
+export interface TLSSession {
+  client_ip: string;
+  client_port: number | null;
+  server_ip: string;
+  server_port: number | null;
+  sni: string;
+  version: string;
+  cipher: string;
+  alpn: string;
+  ja3: string;
+  ja4: string;
+  client_seq: number;
+  server_seq: number;
+  client_ts: string | null;
+  server_ts: string | null;
+  responded: boolean;
+}
+
+export interface TLSSummary {
+  client_hellos: number;
+  server_hellos: number;
+  matched: number;
+  incomplete: number;
+  orphans: number;
+  unique_sni: number;
+  old_versions: number;
+}
+
+export interface TLSReport {
+  total: number;
+  items: TLSSession[];
+  summary: TLSSummary;
+}
+
+export interface Certificate {
+  sha256: string;
+  seq: number;
+  timestamp: string | null;
+  subject: string;
+  subject_cn: string;
+  issuer: string;
+  issuer_cn: string;
+  serial: string;
+  not_before: string | null;
+  not_after: string | null;
+  signature_algorithm: string;
+  public_key_algorithm: string;
+  key_bits: number;
+  self_signed: boolean;
+  sans: string[];
+}
+
+export interface CertificateReport {
+  total: number;
+  self_signed: number;
+  items: Certificate[];
+}

@@ -1,5 +1,5 @@
 import { apiGet } from './client';
-import type { DNSReport, HTTPReport } from './types';
+import type { CertificateReport, DNSReport, HTTPReport, TLSReport } from './types';
 
 export interface AppPageOptions {
   limit?: number;
@@ -19,4 +19,16 @@ export function getDNSReport(captureId: number, options: AppPageOptions = {}): P
 
 export function getHTTPReport(captureId: number, options: AppPageOptions = {}): Promise<HTTPReport> {
   return apiGet<HTTPReport>(`/api/v1/captures/${captureId}/app/http?${pageQuery(options)}`);
+}
+
+export function getTLSReport(captureId: number, options: AppPageOptions = {}): Promise<TLSReport> {
+  return apiGet<TLSReport>(`/api/v1/captures/${captureId}/app/tls?${pageQuery(options)}`);
+}
+
+export function getCertificateReport(captureId: number, options: AppPageOptions = {}): Promise<CertificateReport> {
+  return apiGet<CertificateReport>(`/api/v1/captures/${captureId}/app/certs?${pageQuery(options)}`);
+}
+
+export function certificateDownloadURL(captureId: number, sha256: string): string {
+  return `/api/v1/captures/${captureId}/app/certs/${encodeURIComponent(sha256)}/download`;
 }
