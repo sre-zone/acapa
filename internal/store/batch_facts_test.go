@@ -135,6 +135,12 @@ func TestStartCaptureClearsFactsAndDeleteCascades(t *testing.T) {
 		Certificates: []model.Certificate{{
 			SHA256: "abc", Seq: 1, Timestamp: model.NewNanoTime(ts), SubjectCN: "example.com", DER: []byte{1, 2, 3},
 		}},
+		Credentials: []model.Credential{{
+			Seq: 1, TSNs: ts.UnixNano(), SrcIP: "10.0.0.1", DstIP: "10.0.0.2", Source: "http_bearer", Token: "token",
+		}},
+		Files: []model.ExtractedFile{{
+			Seq: 1, TSNs: ts.UnixNano(), Source: "http", Filename: "a.txt", SHA256: "def", Size: 3, Data: []byte{1, 2, 3},
+		}},
 	}
 	if err := s.InsertBatch(ctx, c.ID, nil, nil, &facts); err != nil {
 		t.Fatal(err)
@@ -142,7 +148,7 @@ func TestStartCaptureClearsFactsAndDeleteCascades(t *testing.T) {
 	if err := s.StartCapture(ctx, c.ID, "pcap", 1, "Ethernet"); err != nil {
 		t.Fatal(err)
 	}
-	for _, table := range []string{"capture_layers", "capture_hosts", "capture_host_macs", "capture_host_ports", "capture_arp", "capture_dhcp", "capture_dns_messages", "capture_http_messages", "capture_tls_messages", "capture_certs"} {
+	for _, table := range []string{"capture_layers", "capture_hosts", "capture_host_macs", "capture_host_ports", "capture_arp", "capture_dhcp", "capture_dns_messages", "capture_http_messages", "capture_tls_messages", "capture_certs", "capture_credentials", "capture_files"} {
 		var count int
 		if err := s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM "+table+" WHERE capture_id = ?", c.ID).Scan(&count); err != nil || count != 0 {
 			t.Errorf("%s rows after StartCapture = %d, %v; want 0", table, count, err)
@@ -157,7 +163,7 @@ func TestStartCaptureClearsFactsAndDeleteCascades(t *testing.T) {
 	if err := s.DeleteCapture(ctx, c.ID); err != nil {
 		t.Fatal(err)
 	}
-	for _, table := range []string{"capture_layers", "capture_hosts", "capture_host_macs", "capture_host_ports", "capture_arp", "capture_dhcp", "capture_dns_messages", "capture_http_messages", "capture_tls_messages", "capture_certs"} {
+	for _, table := range []string{"capture_layers", "capture_hosts", "capture_host_macs", "capture_host_ports", "capture_arp", "capture_dhcp", "capture_dns_messages", "capture_http_messages", "capture_tls_messages", "capture_certs", "capture_credentials", "capture_files"} {
 		var count int
 		if err := s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM "+table+" WHERE capture_id = ?", c.ID).Scan(&count); err != nil || count != 0 {
 			t.Errorf("%s rows after DeleteCapture = %d, %v; want 0", table, count, err)

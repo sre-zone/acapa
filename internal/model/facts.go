@@ -101,6 +101,8 @@ type BatchFacts struct {
 	HTTPMessages []HTTPMessage
 	TLSMessages  []TLSMessage
 	Certificates []Certificate
+	Credentials  []Credential
+	Files        []ExtractedFile
 }
 
 type LayerDelta struct {

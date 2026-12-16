@@ -133,3 +133,59 @@ func TestTLSCertificateReportJSON(t *testing.T) {
 		}
 	}
 }
+
+func TestCredentialFileReportJSON(t *testing.T) {
+	ts := NewNanoTime(time.Date(2026, 7, 29, 11, 58, 42, 0, time.UTC))
+	credReport := CredentialReport{
+		Total: 1, WithPassword: 1, WithToken: 0,
+		Items: []CredentialInfo{{
+			Seq: 3, Timestamp: ts, SrcIP: "10.0.0.1", DstIP: "10.0.0.2",
+			SrcPort: ptr(uint16(40000)), DstPort: ptr(uint16(80)),
+			Source: "http_basic", Username: "alice", Password: "secret", Detail: "Authorization: Basic",
+		}},
+	}
+	got, err := json.Marshal(credReport)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, fragment := range []string{
+		`"total":1`, `"with_password":1`, `"with_token":0`, `"source":"http_basic"`,
+		`"src_port":40000`, `"dst_port":80`, `"username":"alice"`, `"password":"secret"`,
+		`"token":""`, `"detail":"Authorization: Basic"`, `"timestamp":"2026-07-29T11:58:42.000000000Z"`,
+	} {
+		if !strings.Contains(string(got), fragment) {
+			t.Errorf("credential report JSON %s is missing %s", got, fragment)
+		}
+	}
+	fileReport := FileReport{
+		Total: 1, TotalBytes: 11,
+		Items: []FileInfo{{
+			Seq: 4, Timestamp: ts, Source: "http", Filename: "secret.txt", ContentType: "text/plain",
+			Size: 11, SHA256: "abc", Magic: "text/plain; charset=utf-8",
+		}},
+	}
+	got, err = json.Marshal(fileReport)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, fragment := range []string{
+		`"total":1`, `"total_bytes":11`, `"seq":4`, `"filename":"secret.txt"`,
+		`"content_type":"text/plain"`, `"size":11`, `"sha256":"abc"`, `"magic":"text/plain; charset=utf-8"`,
+	} {
+		if !strings.Contains(string(got), fragment) {
+			t.Errorf("file report JSON %s is missing %s", got, fragment)
+		}
+	}
+	if strings.Contains(string(got), `"data"`) {
+		t.Errorf("file report JSON %s must not include file bytes", got)
+	}
+	msgJSON, err := json.Marshal(Credential{Seq: 1, Source: "ftp", Username: "bob", Password: "hunter2"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, fragment := range []string{`"source":"ftp"`, `"username":"bob"`, `"password":"hunter2"`, `"src_port":null`} {
+		if !strings.Contains(string(msgJSON), fragment) {
+			t.Errorf("credential JSON %s is missing %s", msgJSON, fragment)
+		}
+	}
+}
