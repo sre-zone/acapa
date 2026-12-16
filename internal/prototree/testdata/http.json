@@ -1,0 +1,65 @@
+{
+  "Request without a body": {"name":"Hypertext Transfer Protocol","abbr":"http","show":"GET /index.html HTTP/1.1","offset":54,"length":84,"children":[
+    {"name":"Request Method","show":"Request Method: GET","field":"http.request.method","value":"GET","offset":54,"length":3},
+    {"name":"Request URI","show":"Request URI: /index.html","field":"http.request.uri","value":"/index.html","offset":58,"length":11},
+    {"name":"Request Version","show":"Request Version: HTTP/1.1","field":"http.request.version","value":"HTTP/1.1","offset":70,"length":8},
+    {"name":"Host","show":"Host: example.com","field":"http.host","value":"example.com","offset":80,"length":19},
+    {"name":"User-Agent","show":"User-Agent: curl/8.5.0","field":"http.user_agent","value":"curl/8.5.0","offset":99,"length":24},
+    {"name":"Accept","show":"Accept: */*","field":"http.accept","value":"*/*","offset":123,"length":13}
+  ]},
+  "Request with a body": {"name":"Hypertext Transfer Protocol","abbr":"http","show":"POST /api/items HTTP/1.1","offset":54,"length":112,"children":[
+    {"name":"Request Method","show":"Request Method: POST","field":"http.request.method","value":"POST","offset":54,"length":4},
+    {"name":"Request URI","show":"Request URI: /api/items","field":"http.request.uri","value":"/api/items","offset":59,"length":10},
+    {"name":"Request Version","show":"Request Version: HTTP/1.1","field":"http.request.version","value":"HTTP/1.1","offset":70,"length":8},
+    {"name":"Host","show":"Host: example.com","field":"http.host","value":"example.com","offset":80,"length":19},
+    {"name":"Content-Type","show":"Content-Type: application/json","field":"http.content_type","value":"application/json","offset":99,"length":32},
+    {"name":"Content-Length","show":"Content-Length: 13","field":"http.content_length_header","value":"13","offset":131,"length":20},
+    {"name":"File Data","show":"File Data: 13 bytes","field":"http.file_data","value":"7b:22:61:22:3a:31:2c:22:62:22:3a:32:7d","offset":153,"length":13}
+  ]},
+  "Response with a body": {"name":"Hypertext Transfer Protocol","abbr":"http","show":"HTTP/1.1 200 OK (text/html; charset=utf-8)","offset":54,"length":116,"children":[
+    {"name":"Response Version","show":"Response Version: HTTP/1.1","field":"http.response.version","value":"HTTP/1.1","offset":54,"length":8},
+    {"name":"Status Code","show":"Status Code: 200","field":"http.response.code","value":"200","offset":63,"length":3},
+    {"name":"Response Phrase","show":"Response Phrase: OK","field":"http.response.phrase","value":"OK","offset":67,"length":2},
+    {"name":"Content-Type","show":"Content-Type: text/html; charset=utf-8","field":"http.content_type","value":"text/html; charset=utf-8","offset":71,"length":40},
+    {"name":"Content-Length","show":"Content-Length: 13","field":"http.content_length_header","value":"13","offset":111,"length":20},
+    {"name":"Connection","show":"Connection: keep-alive","field":"http.connection","value":"keep-alive","offset":131,"length":24},
+    {"name":"File Data","show":"File Data: 13 bytes","field":"http.file_data","value":"3c:68:74:6d:6c:3e:3c:2f:68:74:6d:6c:3e","offset":157,"length":13}
+  ]},
+  "Response without a phrase": {"name":"Hypertext Transfer Protocol","abbr":"http","show":"HTTP/1.1 204","offset":54,"length":16,"children":[
+    {"name":"Response Version","show":"Response Version: HTTP/1.1","field":"http.response.version","value":"HTTP/1.1","offset":54,"length":8},
+    {"name":"Status Code","show":"Status Code: 204","field":"http.response.code","value":"204","offset":63,"length":3}
+  ]},
+  "Request with an unknown header and a folded header": {"name":"Hypertext Transfer Protocol","abbr":"http","show":"GET / HTTP/1.1","offset":54,"length":75,"children":[
+    {"name":"Request Method","show":"Request Method: GET","field":"http.request.method","value":"GET","offset":54,"length":3},
+    {"name":"Request URI","show":"Request URI: /","field":"http.request.uri","value":"/","offset":58,"length":1},
+    {"name":"Request Version","show":"Request Version: HTTP/1.1","field":"http.request.version","value":"HTTP/1.1","offset":60,"length":8},
+    {"name":"X-Trace-Id","show":"X-Trace-Id: abc","field":"http.unknown_header","value":"abc","offset":70,"length":17},
+    {"name":"X-Folded","show":"X-Folded: one two","field":"http.unknown_header","value":"one two","offset":87,"length":21},
+    {"name":"Host","show":"Host: example.com","field":"http.host","value":"example.com","offset":108,"length":19}
+  ]},
+  "Request whose headers end where the segment ends": {"name":"Hypertext Transfer Protocol","abbr":"http","show":"GET / HTTP/1.1","offset":54,"length":33,"children":[
+    {"name":"Request Method","show":"Request Method: GET","field":"http.request.method","value":"GET","offset":54,"length":3},
+    {"name":"Request URI","show":"Request URI: /","field":"http.request.uri","value":"/","offset":58,"length":1},
+    {"name":"Request Version","show":"Request Version: HTTP/1.1","field":"http.request.version","value":"HTTP/1.1","offset":60,"length":8},
+    {"name":"Host","show":"Host: example.com","field":"http.host","value":"example.com","offset":70,"length":17}
+  ]},
+  "Response cut inside a header line": {"name":"Hypertext Transfer Protocol","abbr":"http","show":"HTTP/1.1 200 OK (text/ht)","offset":54,"length":38,"children":[
+    {"name":"Response Version","show":"Response Version: HTTP/1.1","field":"http.response.version","value":"HTTP/1.1","offset":54,"length":8},
+    {"name":"Status Code","show":"Status Code: 200","field":"http.response.code","value":"200","offset":63,"length":3},
+    {"name":"Response Phrase","show":"Response Phrase: OK","field":"http.response.phrase","value":"OK","offset":67,"length":2},
+    {"name":"Content-Type","show":"Content-Type: text/ht","field":"http.content_type","value":"text/ht","offset":71,"length":21}
+  ]},
+  "Request with a line that is not a header": {"name":"Hypertext Transfer Protocol","abbr":"http","show":"GET / HTTP/1.1","offset":54,"length":47,"children":[
+    {"name":"Request Method","show":"Request Method: GET","field":"http.request.method","value":"GET","offset":54,"length":3},
+    {"name":"Request URI","show":"Request URI: /","field":"http.request.uri","value":"/","offset":58,"length":1},
+    {"name":"Request Version","show":"Request Version: HTTP/1.1","field":"http.request.version","value":"HTTP/1.1","offset":60,"length":8},
+    {"name":"Host","show":"Host: example.com","field":"http.host","value":"example.com","offset":70,"length":19},
+    {"name":"[Malformed]","show":"[Malformed: the line is not a header: no name and colon]","offset":89,"length":12}
+  ]},
+  "Request over IPv6": {"name":"Hypertext Transfer Protocol","abbr":"http","show":"OPTIONS * HTTP/1.1","offset":74,"length":41,"children":[
+    {"name":"Request Method","show":"Request Method: OPTIONS","field":"http.request.method","value":"OPTIONS","offset":74,"length":7},
+    {"name":"Request URI","show":"Request URI: *","field":"http.request.uri","value":"*","offset":82,"length":1},
+    {"name":"Request Version","show":"Request Version: HTTP/1.1","field":"http.request.version","value":"HTTP/1.1","offset":84,"length":8},
+    {"name":"Host","show":"Host: example.com","field":"http.host","value":"example.com","offset":94,"length":19}
+  ]}
+}

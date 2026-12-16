@@ -202,3 +202,14 @@ func yesNo(yes bool) string {
 	}
 	return "No"
 }
+
+// maxBlob is how many bytes of a byte-string field are shown; the rest is only counted.
+const maxBlob = 128
+
+// blob shows a byte string the way Wireshark shows a field of bytes, up to maxBlob bytes.
+func blob(b []byte) string {
+	if len(b) <= maxBlob {
+		return colonHex(b)
+	}
+	return fmt.Sprintf("%s… (%d bytes)", colonHex(b[:maxBlob]), len(b))
+}
