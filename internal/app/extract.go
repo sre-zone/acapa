@@ -28,7 +28,9 @@ import (
 	"encoding/hex"
 	"net/http"
 	"net/url"
+	"sort"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/sre-zone/acapa/internal/model"
 )
@@ -47,7 +49,11 @@ func sanitizeText(s string, limit int) string {
 		if r < 0x20 || r == 0x7f {
 			continue
 		}
-		if b.Len() >= limit {
+		size := utf8.RuneLen(r)
+		if size < 0 {
+			size = utf8.RuneLen(utf8.RuneError)
+		}
+		if b.Len()+size > limit {
 			break
 		}
 		b.WriteRune(r)
@@ -88,12 +94,19 @@ func parseContentDispositionFilename(header string) string {
 
 func firstFormValue(values url.Values, candidates []string) (string, string) {
 	for _, candidate := range candidates {
+		if value := sanitizeText(values.Get(candidate), maxCredentialValueBytes); value != "" {
+			return value, candidate
+		}
+		var keys []string
 		for key := range values {
-			if !strings.EqualFold(key, candidate) {
-				continue
+			if strings.EqualFold(key, candidate) {
+				keys = append(keys, key)
 			}
+		}
+		sort.Strings(keys)
+		for _, key := range keys {
 			if value := sanitizeText(values.Get(key), maxCredentialValueBytes); value != "" {
-				return value, strings.ToLower(key)
+				return value, candidate
 			}
 		}
 	}

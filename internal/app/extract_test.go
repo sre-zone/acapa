@@ -103,6 +103,23 @@ func TestExtractHTTPRequestCredentials(t *testing.T) {
 	if len(creds) != 1 || len(creds[0].Token) != maxCredentialValueBytes {
 		t.Errorf("long bearer token length = %d, want %d", len(creds[0].Token), maxCredentialValueBytes)
 	}
+
+	boundaryFit := []byte("GET / HTTP/1.1\r\nAuthorization: Bearer " + strings.Repeat("a", 509) + "界\r\n\r\n")
+	creds, _ = ExtractHTTP(boundaryFit, ParseHTTP(boundaryFit, true))
+	if len(creds) != 1 || len(creds[0].Token) != maxCredentialValueBytes {
+		t.Errorf("boundary bearer token length = %d, want %d", len(creds[0].Token), maxCredentialValueBytes)
+	}
+	boundaryDrop := []byte("GET / HTTP/1.1\r\nAuthorization: Bearer " + strings.Repeat("a", 510) + "界\r\n\r\n")
+	creds, _ = ExtractHTTP(boundaryDrop, ParseHTTP(boundaryDrop, true))
+	if len(creds) != 1 || len(creds[0].Token) != 510 {
+		t.Errorf("boundary drop bearer token length = %d, want 510", len(creds[0].Token))
+	}
+
+	caseVariant := []byte("POST / HTTP/1.1\r\nContent-Type: application/x-www-form-urlencoded\r\n\r\nUser=first&user=second&password=p")
+	creds, _ = ExtractHTTP(caseVariant, ParseHTTP(caseVariant, true))
+	if len(creds) != 1 || creds[0].Username != "second" || creds[0].Password != "p" || creds[0].Detail != "user,password" {
+		t.Errorf("case-variant form credential = %+v", creds)
+	}
 }
 
 func TestExtractHTTPResponseFileAndCookie(t *testing.T) {
