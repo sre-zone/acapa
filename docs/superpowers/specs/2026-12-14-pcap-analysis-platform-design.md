@@ -832,7 +832,7 @@ v1 的 6 份计划（后端基础、解析引擎两期、应用层协议、入�
 |---|---|---|
 | 1. 解析事实与数据模型扩展 | 迁移 002；包级事实（TCP 标志/异常、载荷长度、畸形/校验错、服务识别）；协议分层；主机/MAC/端口/ARP/DHCP 清单；查询 API | **已完成**（第 7 份计划，2026-12-16 合并，提交 `47bc630`） |
 | 2. 数据包工作台增强与流量总览 | 2a（第 8 份计划）：显示过滤器表达式与快捷 chips、端口列与服务端排序、导出 CSV/pcap；2b（第 9 份计划）：时间范围框选、协议分层页、完整会话/端点页、扩展图表、拓扑；跟踪流入口推迟到阶段 4 流重组 | **已完成**：2a（第 8 份计划，2026-12-16 合并，提交 `9a70da1`）；2b（第 9 份计划，2026-12-16 合并，提交 `802e09b`） |
-| 3. 应用层分析 | DNS/HTTP/TLS 事务与会话、X.509 证书解析、JA3/JA4、文件提取、明文凭据与令牌 | 待规划 |
+| 3. 应用层分析 | 3a（第 10 份计划）：DNS/HTTP 事务配对与报表 API、应用层过滤字段与 DNS/HTTP 页面；3b（待规划）：TLS SNI/版本/密码套件/ALPN、X.509 证书、JA3/JA4、文件提取、明文凭据与令牌 | 3a 计划中；3b 待规划 |
 | 4. TCP/UDP 流与取证基础 | 流重组与 Follow Stream、RTT/重传/状态/排序；主机清单页、凭据/文件页 | 待规划 |
 | 5. 安全分析与研判 | 安全诊断规则引擎、威胁研判 IoC/ATT&CK、态势研判告警队列与攻击链、案件/证据导出、资产风险榜 | 待规划 |
 | 6. 报告与平台能力 | Markdown/HTML/JSON/CSV/pcap/IoC 报告导出、工作区换文件、顶部吞吐缩略时间轴、帮助、中/英文切换、TLS 密钥导入与解密、HTTP/2 明文还原 | 待规划 |
@@ -1004,3 +1004,64 @@ TCP 异常以方向流 `(src_ip, src_port, dst_ip, dst_port)` 为状态单位，
 - 拓扑页：ECharts `graph` 力导向图（可缩放/拖拽节点）；节点大小 `18 + round(26 * sqrt(bytes/maxBytes))`，颜色按 `kind`（内网蓝、外网红、组播黄、环回绿），连线宽度 `1 + round(4 * sqrt(bytes/maxEdgeBytes))`；节点上限可选 20/50/100；图例与“显示主机 N / total_hosts，连线 M 条”提示；双击节点跳转数据包页 `filter=ip.addr==<ip>`。
 - 数据包页时间范围框选：新增 `TimeRangeBrush`，读取 `/stats/timeline`（120 桶）渲染紧凑柱状条；在柱状区域按下拖动选择桶区间（指针捕获，预览高亮），松开后取首桶开始时间到末桶结束时间（`末桶开始 + bucket_ns - 1ns`）写入 URL `from`/`to`（RFC3339Nano，含边界）并回到第 1 页、清除选中包；双击或“清除范围”清空 `from`/`to`。`PacketQuery` 增加 `from`/`to`（解析时用 `rfc3339ToNs` 校验，非法值丢弃；序列化与 `toApiParams`/`toExportParams` 都携带合法 `from`/`to`），重置按钮一并清空。`nsToRfc3339` 输出 UTC 时间并裁剪小数尾零；`bandRange`/`isWithinRange` 负责区间与服务端过滤。
 - Playwright 验收追加：协议分层表、IPv4 会话 3 行并点击首行跳转 35 包、TCP 会话/IPv4 端点/服务端口 Tab、图表页 5 个 canvas、拓扑页 1 个 canvas 与图例、数据包页拖动时间范围后包数下降且 URL 含 `from`/`to`、双击清除恢复 105 包；原有上传/过滤/chips/排序/导出/树与十六进制/删除断言全部保留。
+
+### 17.4 阶段 3a：应用层分析（一）：DNS/HTTP 事务与过滤器字段（第 10 份计划）
+
+本阶段落地应用层分析第一部分：从单包解码结果提取 DNS 消息与 HTTP 请求/响应元数据，按批入库；提供交易配对查询 API；把 DNS/HTTP 字段接入显示过滤器与数据包列；新增 DNS 分析和 HTTP 事务页面。TLS 握手/证书、JA3/JA4、文件提取、明文凭据/令牌留到阶段 3b（第 11 份计划）；跨 TCP 段的请求/响应体/头部重组、HTTP/2、HTTP 响应体预览与 DNS 隧道/DGA 研判留到后续阶段。应用层提取只处理**单个 TCP 载荷段**，不改变现有 v1/阶段 2 的 API 与表语义。
+
+#### 17.4.1 迁移 004 与应用层模型
+
+`internal/store/migrations/004_app.sql`：
+
+- `packets` 增加 6 列（旧数据取默认值，旧捕获不自动重解析）：`dns_qname TEXT NOT NULL DEFAULT ''`、`dns_qtype TEXT NOT NULL DEFAULT ''`、`http_method TEXT NOT NULL DEFAULT ''`、`http_host TEXT NOT NULL DEFAULT ''`、`http_uri TEXT NOT NULL DEFAULT ''`、`http_status INTEGER NOT NULL DEFAULT 0`。`model.Packet` JSON 增加 `dns_qname`、`dns_qtype`、`http_method`、`http_host`、`http_uri`、`http_status`。
+- 新表（均 `REFERENCES captures(id) ON DELETE CASCADE`、`WITHOUT ROWID`、主键 `(capture_id, seq)`；`StartCapture` 清空列表加入两张表）：
+  - `capture_dns_messages(capture_id, seq, ts_ns, src_ip, dst_ip, id, is_response, qname, qtype, rcode, answers)`：`id` 为 16 位 DNS 事务 ID，`is_response` 0/1，`answers` 为 JSON 字符串数组。
+  - `capture_http_messages(capture_id, seq, ts_ns, src_ip, dst_ip, src_port, dst_port, is_request, method, uri, version, host, status_code, reason, content_type, content_length, user_agent, body_len)`：端口可空。
+- `internal/model/app.go` 定义 `DNSMessage`、`DNSTransaction`、`DNSSummary`、`DNSReport`、`HTTPMessage`、`HTTPTransaction`、`HTTPSummary`、`HTTPReport`（JSON 字段名与上述表/报表一致；时间戳为 `*NanoTime`，缺省为 `null`；空数组序列化为 `[]`）。
+
+#### 17.4.2 解析器、解码接入与过滤器字段
+
+新增 `internal/app`（纯解析，只依赖 gopacket 与 model）：
+
+- `ParseDNS(*layers.DNS) *model.DNSMessage`：提取 ID、`QR`、`Opcode` 之外的响应码（规范化字符串 `NOERROR`/`FORMERR`/`SERVFAIL`/`NXDOMAIN`/`NOTIMP`/`REFUSED`，其余为十进制数）、首个问题的 `qname`/`qtype`（类型名 `A`/`NS`/`CNAME`/`SOA`/`PTR`/`MX`/`TXT`/`AAAA`/`SRV`/`OPT`/`HTTPS`/`SVCB`/`URI`，其余十进制）、所有回答格式化为 `"<name> <TYPE> <value>"`（A/AAAA 用 IP；NS/CNAME/PTR 用域名；TXT 多段空格连接；MX 为 `pref name`；SRV 为 `priority weight port name`；SOA 为 `mname rname`；其他优先 IP 或 `0x` 十六进制）。无问题列表时 `qname/qtype` 为空；查询消息 `rcode` 为空；`answers` 始终非 nil。
+- `ParseHTTP(data []byte, isRequest bool) *model.HTTPMessage`：仅解析包含 `\r\n\r\n` 的单个 TCP 载荷段（头部搜索最多 64 KiB）；按 `\r\n` 拆行；请求行必须为 `METHOD URI HTTP/x`，响应行必须为 `HTTP/x CODE [REASON]` 且状态码 100–599；头部键小写化去空白，提取 `Host`、`Content-Type`、`Content-Length`（非负整数，否则 0）、`User-Agent`；`body_len = len(data) - (headerEnd+4)`；不符合格式返回 nil。
+- `decode.Result` 增加 `DNS *model.DNSMessage`、`HTTP *model.HTTPMessage`；`decode.Packet` 为消息填充 `seq/ts_ns/src_ip/dst_ip`（HTTP 另填端口）并写入包列：DNS 消息写 `dns_qname`/`dns_qtype`；HTTP 请求写 `http_method`/`http_host`/`http_uri`，HTTP 响应写 `http_status`。`appFlagsOf` 改为对多个应用层标志按位 OR 累计（不再首个命中即返回）。
+- 显示过滤器新增字段（`internal/filter`）：
+  - 字符串：`dns.qry.name`（`dns_qname`，大小写不敏感，支持 `contains`）、`dns.qry.type`（`dns_qtype`，大小写不敏感）、`http.host`（`http_host`，大小写不敏感，支持 `contains`）、`http.request.method`（`http_method`，大小写不敏感）、`http.request.uri`（`http_uri`，支持 `contains`）。
+  - 整数：`http.response.code`（`http_status`，支持 `==`/`!=`/`<`/`<=`/`>`/`>=`）。
+  - 其余语法、参数化 SQL 与 400 错误规则不变。
+
+#### 17.4.3 批事实存储与事务报表查询（`internal/store`）
+
+- `model.BatchFacts` 增加 `DNSMessages []DNSMessage`、`HTTPMessages []HTTPMessage`。`analyze.Analyzer` 在 `Observe` 中把 `decode.Result.DNS/HTTP` 追加到当前批；`Snapshot` 浅拷贝两切片、`ResetBatch` 清空；`InsertBatch` 在同一事务内 upsert 到 `capture_dns_messages`/`capture_http_messages`（端口指针写入 NULL/integer，DNS answers JSON 编码，答案 nil 写 `[]`）。配对在查询时完成，不在解析期维护跨批状态。
+- `Store.DNSReport(ctx, captureID, limit, offset)`：
+  - 按 `seq` 读取消息。查询（`is_response=false`）进入 pending 队列，键 `(src_ip, dst_ip, id)`；响应键为 `(dst_ip, src_ip, id)`，按 FIFO 匹配最早未匹配查询。匹配交易取查询的 `qname/qtype`（查询为空时回退响应）、响应的 `rcode/answers`，`latency_ms = round((response.ts_ns - query.ts_ns)/1e3)/1000`（负值按 0），`responded=true`。
+  - 无匹配查询生成 `response_seq=0/responded=false` 的未响应交易；无匹配响应生成 `query_seq=0` 的孤立交易（`client=dst_ip`、`server=src_ip`）。`answers` 始终为数组。
+  - 汇总：`queries` 查询消息数、`responses` 响应消息数、`matched`、`nxdomain`/`servfail`（对全部响应按规范化 RCode 计数）、`unanswered`、`orphans`、`avg_latency_ms`（匹配交易平均，四舍五入 3 位小数）。
+  - 交易按首包序号（`query_seq`，无则 `response_seq`）升序、并列按 `id` 升序排序；`total` 为排序后总交易数（不受分页影响）；`limit/offset` 切片；空捕获返回 `total:0, items:[], summary` 零值；缺失捕获返回 `ErrNotFound`。
+- `Store.HTTPReport(ctx, captureID, limit, offset)`：
+  - 按 `seq` 读取消息；连接键为无序端点 `ip:port`（端口零填充 5 位，缺失端口按 0）按字典序连接。请求进入该连接 FIFO 队列；响应弹出最早未匹配请求，交易取请求的 `client/server/端口/method/uri/version/host/user_agent/request_body_len` 与响应的 `status_code/reason/content_type/content_length/response_body_len`，`duration_ms` 同延迟舍入规则，`responded=true`。
+  - 孤立响应：`client=dst`、`server=src`、`request_seq=0`、`method=""`、`responded=false`；扫描结束后剩余请求为未完成交易（`response_seq=0`、`responded=false`、`status_code=0`）。
+  - 汇总：`requests`、`responses`、`matched`、`incomplete`、`orphans`、`status_4xx`（400–499）、`status_5xx`（500–599）、`avg_duration_ms`（匹配交易平均，3 位小数）。
+  - 排序/分页/空捕获/缺失捕获同 DNS 报告。
+- `Total` 为全部交易数；`limit/offset` 由 API 校验并传入存储层（`offset` 越界返回空 `items: []`）。
+
+#### 17.4.4 应用层报表 API
+
+新增两个 GET 路由（错误响应与 405 规则沿用既有）：
+
+- `GET /api/v1/captures/{id}/app/dns?limit=&offset=`、`GET /api/v1/captures/{id}/app/http?limit=&offset=`
+  - `limit` 默认 200，范围 1–1000；`offset` 默认 0，范围 0–1073741824；非法值 400 `bad_request`；捕获不存在 404。
+  - 返回 `DNSReport` / `HTTPReport` JSON：`{total, items:[...], summary:{...}}`；缺失时间戳为 `null`，空数组为 `[]`。
+  - 两个路由加入 405 方法表（`Allow: GET`）。
+
+#### 17.4.5 前端应用层页面
+
+- `web/src/api/types.ts`：`Packet` 增加 6 个应用列字段；新增 `DNSTransaction`/`DNSSummary`/`DNSReport`/`HTTPTransaction`/`HTTPSummary`/`HTTPReport` 类型。
+- `web/src/api/app.ts`：`getDNSReport(captureId,{limit=50,offset=0})`、`getHTTPReport(...)` 请求对应路由。
+- `web/src/lib/app.ts`：`quoteFilterValue`、`dnsTransactionFilter(tx)`（两端 `ip.addr==` + `dns.qry.name=="<转义>"`，无字段时退化为 `dns`）、`httpTransactionFilter(tx)`（两端 `ip.addr==` + 去重 `tcp.port==` + 有方法时追加 `http`，无字段时退化为 `http`）；配单元测试。
+- 工作区侧栏新增“应用层”分组：`DNS 分析`（`/app/dns`）与 `HTTP 事务`（`/app/http`）；`App.tsx` 注册对应子路由。
+- DNS 分析页：摘要 KPI（查询/响应/匹配/NXDOMAIN/SERVFAIL/未响应/孤立响应/平均延迟）；表格列 ID（十六进制）、客户端、服务器、域名、类型、响应码标签、延迟、回答、结果标签（匹配/未响应/孤立响应）；服务端分页（`limit=pageSize`、`offset=(page-1)*pageSize`，总数用 API `total`，默认 50）；点击行导航到数据包页 `filter=dnsTransactionFilter(tx)`。
+- HTTP 事务页：摘要 KPI（请求/响应/匹配/未完成/孤立响应/4xx/5xx/平均耗时）；表格列序号、客户端 `ip:port`、服务器 `ip:port`、方法、Host、URI、状态码标签、耗时、响应体大小、User-Agent、结果标签（匹配/未完成/孤立响应）；服务端分页同 DNS；点击行导航到数据包页 `filter=httpTransactionFilter(tx)`。
+- 两页均有加载/错误/空状态（空数据用 `Empty`），活动捕获时每秒刷新。
+- Playwright 验收追加：侧栏进入 DNS 分析（35 行 `example.com`、页脚“共 35 条”、点击首行跳转数据包页显示 35 包）与 HTTP 事务（35 行、含 `GET`、点击首行跳转显示 1 包）；既有上传/过滤/chips/排序/导出/树与十六进制/流量视图/时间轴/删除断言保留。
