@@ -63,6 +63,8 @@ func (a *API) Routes() http.Handler {
 	mux.HandleFunc("GET /api/v1/captures/{id}/traffic/endpoints", a.trafficEndpoints)
 	mux.HandleFunc("GET /api/v1/captures/{id}/traffic/services", a.trafficServices)
 	mux.HandleFunc("GET /api/v1/captures/{id}/traffic/topology", a.trafficTopology)
+	mux.HandleFunc("GET /api/v1/captures/{id}/app/dns", a.appDNS)
+	mux.HandleFunc("GET /api/v1/captures/{id}/app/http", a.appHTTP)
 	mux.HandleFunc("GET /api/v1/captures/{id}/hosts", a.hostStats)
 	mux.HandleFunc("GET /api/v1/captures/{id}/hosts/arp", a.hostARP)
 	mux.HandleFunc("GET /api/v1/captures/{id}/hosts/dhcp", a.hostDHCP)
@@ -88,6 +90,8 @@ func (a *API) Routes() http.Handler {
 		"/api/v1/captures/{id}/traffic/endpoints":       "GET",
 		"/api/v1/captures/{id}/traffic/services":        "GET",
 		"/api/v1/captures/{id}/traffic/topology":        "GET",
+		"/api/v1/captures/{id}/app/dns":                 "GET",
+		"/api/v1/captures/{id}/app/http":                "GET",
 		"/api/v1/captures/{id}/hosts":                   "GET",
 		"/api/v1/captures/{id}/hosts/arp":               "GET",
 		"/api/v1/captures/{id}/hosts/dhcp":              "GET",
