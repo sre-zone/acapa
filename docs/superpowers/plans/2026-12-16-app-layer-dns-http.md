@@ -6642,3 +6642,49 @@ git commit -m "feat: add DNS and HTTP transaction pages"
 ```
 
 ---
+
+## 执行后修订（2026-12-16）
+
+按 Subagent-driven 方式在 worktree `app-dns-http` 执行 6 个任务并合并本地 `main`。实现提交为 `beb9ea5`（Task 1）、`1dbc092`（Task 2）、`161e633`（Task 3）、`d829066`（Task 4）、`d8e392b`（Task 5）、`46bcdb4`（Task 6）；整分支终审结论 **Ready to merge: With fixes**（无 Critical，1 个 Important 与若干 Minor），随后一轮收尾修复 `c5dee65`，定向复审 Approved。
+
+### 最终验证（合并后 main，`c5dee65`）
+
+- Go：`gofmt -l internal cmd` 无输出，`go vet ./...` 无输出，`go test -count=1 -v ./...` 全通过，顶层 `--- PASS` 261 行（起点 251）；`go.mod`、`go.sum`、`web/pnpm-lock.yaml` 未变化。
+- 前端：`npx tsc --noEmit` 通过；`pnpm test` 13 个文件 60 个测试通过；`pnpm build` 成功；`pnpm e2e` 1 个 Playwright 验收通过（约 12.2 秒）。
+- 任务评审：Task 1–6 均 Approved；各任务结束时 Go 顶层 `--- PASS` 行数为 252、255、258、259、259、259；Vitest 在任务 5/6 为 13 文件 60 个通过；任务 6 的 Playwright 验收 1 个通过；终审修复新增 parser 测试、防御性分页测试与 ingest 端到端测试后为 261。
+
+### 整分支终审发现与裁定
+
+1. **Important — 活动捕获完成后 `['app']` 未失效**：Workspace 的 active→terminal effect 只失效 `['stats']`/`['packets', id]`/`['traffic']`，DNS/HTTP 页面在 `refetchInterval` 变 false 后不会自动重取，可能停留最后 1 秒轮询的旧数据。已修复：加入 `queryClient.invalidateQueries({ queryKey: ['app'] })`（`c5dee65`），定向复审确认前缀键匹配两页查询。
+2. **Minor — ParseHTTP 版本/头部边界**：已修复严格校验 `HTTP/<digit>.<digit>`（拒绝 `HTTP/1.1 extra`、`HTTP/x`、`HTTP/1.11`、`HTTP/1`）、跳过 obs-fold 折行、重复头首次优先，并补测试。空 A/AAAA 记录的 `net.IP(nil)` 显示 `<nil>` 与 import 分组风格作为极低风险延后项记录。
+3. **Minor — store `paginate` 负 limit 防御**：已修复 `limit <= 0` 返回非 nil 空页并补 DNS/HTTP 报告测试（total 保持、offset 负值钳制）。
+4. **Minor — 前端细节**：已修复已有数据时刷新错误保留旧表格并在上方提示（整页错误仅在无数据时）、平均延迟/耗时按 `matched > 0` 显示、HTTP 未响应事务响应体显示 `—`。
+5. **Minor — 测试覆盖**：已将 `capture_dns_messages`/`capture_http_messages` 加入 `TestStartCaptureClearsFactsAndDeleteCascades` 的清空/级联断言，并新增 `internal/ingest/app_e2e_test.go` 走真实上传→worker→API 验证配对 DNS/HTTP 事务与包列。复审指出该 store 测试在插入后未先断言行数 >0（与既有所有事实表测试相同的写法，若插入路径静默失效会空泛通过），但新 ingest e2e 已覆盖真实插入路径；接受该现状，延后优化该测试模板。
+
+### 终审“Declined to judge”各项裁定
+
+- **非标准端口 HTTP 不解码**（如 8080/8000）：保留既有仅 TCP 80 识别 HTTP 的限制（spec §5/§17.4）；后续若扩展需同步 prototree 检测、服务识别与过滤/测试，避免误识别。
+- **mDNS 不进入 DNS 事务/包 DNS 列**：spec §17.4 仅基于 gopacket DNS 层（端口 53）；mDNS 仍是独立 prototree 层/服务，接受。
+- **跨 TCP 段 HTTP 头/体重组、HTTP/2、TLS、文件提取、凭据**：明确推迟到阶段 3b/4；本阶段仅单包载荷段。
+- **单 TCP 段内多条 HTTP 消息与 LF-only 行尾**：按 spec §17.4.2 仅解析单个 `\r\n\r\n` 消息；接受。
+- **HTTP 1xx 临时响应按最终响应 FIFO 配对**：接受 spec 的通用 FIFO；若后续需要正确关联 1xx 再扩展配对状态机。
+- **DNS/HTTP 重传包生成独立消息/事务（不去重）**：接受 spec 的按包存储 + FIFO 配对，不维护跨批去重状态。
+- **HTTP 行点击过滤使用 `http` 谓词**会同时匹配端口 80 的 TCP 控制/非 HTTP 包（`service` 端口回退）：按 spec §17.4.5/§17.2.2 接受；若需严格 HTTP 消息可在后续计划批准后改为 `http.request || http.response`。
+- **旧捕获保留空应用列/消息直到重新解析**：按 spec §17.4.1 接受，不自动重解析。
+- **SOA 回答仅 `mname rname`、畸形 A/AAAA 空 IP 可能显示 `<nil>`**：SOA 格式按 spec 接受；gopacket 在进入 ParseDNS 前已拒绝畸形 A/AAAA，空 IP 仅防御性边界，延后。
+- **平均延迟/耗时由已舍入的逐事务值求平均**：按 spec §17.4.3 接受，差异为亚微秒舍入噪声。
+- **大捕获查询时全量扫描配对**：按 spec §17.4.3 接受，当前无报表延迟目标；活动捕获 1 Hz 轮询会重复全量配对，后续可加配对结果缓存或增量持久化，记录为扩展项。
+- **DNS 配对键忽略端口、只提取首个问题**：按 spec §17.4.2/§17.4.3 明确规则接受。
+
+### 延后的既有任务评审 Minor
+
+- Task 1：`scanPacketValues` 将 `http_status` 读入临时 `int` 的写法风格（与其它字段不一致，纯外观）。
+- Task 2：空 DNS IP 显示 `<nil>`；`decode/facts.go` import 分组风格；上述已修复项外无其他行为问题。
+- Task 3：HTTP 事务排序并列键用 response seq 降序而非 spec 的 `id` 升序（`seq` 唯一，实际不可达）；平均值基于舍入后逐事务值（按 spec）。
+- Task 5：`app.test.ts` 一行超宽（外观）；`dnsTransactionFilter` 仅一端 IP 非空时省略两端 IP 约束（按 brief 参考实现）。
+- Task 6：HTTP 结果标签把无 request/response seq 的事务视为孤立响应（API 保证不会出现）；浏览器验收仅覆盖未匹配的 DNS 查询/HTTP 请求，匹配响应 UI 与耗时显示由后端/单测覆盖，留待后续夹具扩展。
+- 终审修复复审 Minor：`batch_facts_test` 插入后未先断言行数 >0（见上）。
+
+### 阶段 3b 交接
+
+阶段 3a 已交付迁移 004、DNS/HTTP 单包解析与包列、应用过滤字段（`dns.qry.name`、`dns.qry.type`、`http.host`、`http.request.method`、`http.request.uri`、`http.response.code`）、消息批存储与 FIFO 配对报表 API（`/app/dns`、`/app/http`）、前端 DNS 分析与 HTTP 事务页面及下钻。阶段 3b（第 11 份计划）继续：TLS ClientHello/ServerHello（SNI/版本/密码套件/ALPN/JA3/JA4）、X.509 证书解析、文件提取、明文凭据/令牌；可沿用 `internal/app` + 包列/过滤器扩展 + `BatchFacts` 消息表 + 查询时配对模式；`appFlagsOf` 已按位 OR，可在多应用层同时置位时继续复用；HTTP 非标准端口检测、跨段重组与更大规模报表的性能优化可在 3b/阶段 4 规划。清理：worktree、分支、SDD 工作区与 `/tmp/acapa-plan10` 已删除；本计划与 spec 同步提交到仓库。

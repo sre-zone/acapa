@@ -832,7 +832,7 @@ v1 的 6 份计划（后端基础、解析引擎两期、应用层协议、入�
 |---|---|---|
 | 1. 解析事实与数据模型扩展 | 迁移 002；包级事实（TCP 标志/异常、载荷长度、畸形/校验错、服务识别）；协议分层；主机/MAC/端口/ARP/DHCP 清单；查询 API | **已完成**（第 7 份计划，2026-12-16 合并，提交 `47bc630`） |
 | 2. 数据包工作台增强与流量总览 | 2a（第 8 份计划）：显示过滤器表达式与快捷 chips、端口列与服务端排序、导出 CSV/pcap；2b（第 9 份计划）：时间范围框选、协议分层页、完整会话/端点页、扩展图表、拓扑；跟踪流入口推迟到阶段 4 流重组 | **已完成**：2a（第 8 份计划，2026-12-16 合并，提交 `9a70da1`）；2b（第 9 份计划，2026-12-16 合并，提交 `802e09b`） |
-| 3. 应用层分析 | 3a（第 10 份计划）：DNS/HTTP 事务配对与报表 API、应用层过滤字段与 DNS/HTTP 页面；3b（待规划）：TLS SNI/版本/密码套件/ALPN、X.509 证书、JA3/JA4、文件提取、明文凭据与令牌 | 3a 计划中；3b 待规划 |
+| 3. 应用层分析 | 3a（第 10 份计划）：DNS/HTTP 事务配对与报表 API、应用层过滤字段与 DNS/HTTP 页面；3b（待规划）：TLS SNI/版本/密码套件/ALPN、X.509 证书、JA3/JA4、文件提取、明文凭据与令牌 | 3a **已完成**（第 10 份计划，2026-12-16 合并，提交 `c5dee65`）；3b 待规划 |
 | 4. TCP/UDP 流与取证基础 | 流重组与 Follow Stream、RTT/重传/状态/排序；主机清单页、凭据/文件页 | 待规划 |
 | 5. 安全分析与研判 | 安全诊断规则引擎、威胁研判 IoC/ATT&CK、态势研判告警队列与攻击链、案件/证据导出、资产风险榜 | 待规划 |
 | 6. 报告与平台能力 | Markdown/HTML/JSON/CSV/pcap/IoC 报告导出、工作区换文件、顶部吞吐缩略时间轴、帮助、中/英文切换、TLS 密钥导入与解密、HTTP/2 明文还原 | 待规划 |
@@ -1024,7 +1024,7 @@ TCP 异常以方向流 `(src_ip, src_port, dst_ip, dst_port)` 为状态单位，
 新增 `internal/app`（纯解析，只依赖 gopacket 与 model）：
 
 - `ParseDNS(*layers.DNS) *model.DNSMessage`：提取 ID、`QR`、`Opcode` 之外的响应码（规范化字符串 `NOERROR`/`FORMERR`/`SERVFAIL`/`NXDOMAIN`/`NOTIMP`/`REFUSED`，其余为十进制数）、首个问题的 `qname`/`qtype`（类型名 `A`/`NS`/`CNAME`/`SOA`/`PTR`/`MX`/`TXT`/`AAAA`/`SRV`/`OPT`/`HTTPS`/`SVCB`/`URI`，其余十进制）、所有回答格式化为 `"<name> <TYPE> <value>"`（A/AAAA 用 IP；NS/CNAME/PTR 用域名；TXT 多段空格连接；MX 为 `pref name`；SRV 为 `priority weight port name`；SOA 为 `mname rname`；其他优先 IP 或 `0x` 十六进制）。无问题列表时 `qname/qtype` 为空；查询消息 `rcode` 为空；`answers` 始终非 nil。
-- `ParseHTTP(data []byte, isRequest bool) *model.HTTPMessage`：仅解析包含 `\r\n\r\n` 的单个 TCP 载荷段（头部搜索最多 64 KiB）；按 `\r\n` 拆行；请求行必须为 `METHOD URI HTTP/x`，响应行必须为 `HTTP/x CODE [REASON]` 且状态码 100–599；头部键小写化去空白，提取 `Host`、`Content-Type`、`Content-Length`（非负整数，否则 0）、`User-Agent`；`body_len = len(data) - (headerEnd+4)`；不符合格式返回 nil。
+- `ParseHTTP(data []byte, isRequest bool) *model.HTTPMessage`：仅解析包含 `\r\n\r\n` 的单个 TCP 载荷段（头部搜索最多 64 KiB）；按 `\r\n` 拆行；请求行必须为 `METHOD URI HTTP/x.y`，响应行必须为 `HTTP/x.y CODE [REASON]`（版本严格为 `HTTP/<数字>.<数字>` 共 8 字符，多余 token 拒绝）且状态码 100–599；头部键小写化去空白，跳过以空格/制表符开头的折行（obs-fold），重复头首次出现优先（first-wins），提取 `Host`、`Content-Type`、`Content-Length`（非负整数，否则 0）、`User-Agent`；`body_len = len(data) - (headerEnd+4)`；不符合格式返回 nil。
 - `decode.Result` 增加 `DNS *model.DNSMessage`、`HTTP *model.HTTPMessage`；`decode.Packet` 为消息填充 `seq/ts_ns/src_ip/dst_ip`（HTTP 另填端口）并写入包列：DNS 消息写 `dns_qname`/`dns_qtype`；HTTP 请求写 `http_method`/`http_host`/`http_uri`，HTTP 响应写 `http_status`。`appFlagsOf` 改为对多个应用层标志按位 OR 累计（不再首个命中即返回）。
 - 显示过滤器新增字段（`internal/filter`）：
   - 字符串：`dns.qry.name`（`dns_qname`，大小写不敏感，支持 `contains`）、`dns.qry.type`（`dns_qtype`，大小写不敏感）、`http.host`（`http_host`，大小写不敏感，支持 `contains`）、`http.request.method`（`http_method`，大小写不敏感）、`http.request.uri`（`http_uri`，支持 `contains`）。
@@ -1044,7 +1044,7 @@ TCP 异常以方向流 `(src_ip, src_port, dst_ip, dst_port)` 为状态单位，
   - 孤立响应：`client=dst`、`server=src`、`request_seq=0`、`method=""`、`responded=false`；扫描结束后剩余请求为未完成交易（`response_seq=0`、`responded=false`、`status_code=0`）。
   - 汇总：`requests`、`responses`、`matched`、`incomplete`、`orphans`、`status_4xx`（400–499）、`status_5xx`（500–599）、`avg_duration_ms`（匹配交易平均，3 位小数）。
   - 排序/分页/空捕获/缺失捕获同 DNS 报告。
-- `Total` 为全部交易数；`limit/offset` 由 API 校验并传入存储层（`offset` 越界返回空 `items: []`）。
+- `Total` 为全部交易数；`limit/offset` 由 API 校验并传入存储层（`offset` 越界返回空 `items: []`；存储层防御性将 `limit <= 0` 视为空页）。
 
 #### 17.4.4 应用层报表 API
 
@@ -1063,5 +1063,5 @@ TCP 异常以方向流 `(src_ip, src_port, dst_ip, dst_port)` 为状态单位，
 - 工作区侧栏新增“应用层”分组：`DNS 分析`（`/app/dns`）与 `HTTP 事务`（`/app/http`）；`App.tsx` 注册对应子路由。
 - DNS 分析页：摘要 KPI（查询/响应/匹配/NXDOMAIN/SERVFAIL/未响应/孤立响应/平均延迟）；表格列 ID（十六进制）、客户端、服务器、域名、类型、响应码标签、延迟、回答、结果标签（匹配/未响应/孤立响应）；服务端分页（`limit=pageSize`、`offset=(page-1)*pageSize`，总数用 API `total`，默认 50）；点击行导航到数据包页 `filter=dnsTransactionFilter(tx)`。
 - HTTP 事务页：摘要 KPI（请求/响应/匹配/未完成/孤立响应/4xx/5xx/平均耗时）；表格列序号、客户端 `ip:port`、服务器 `ip:port`、方法、Host、URI、状态码标签、耗时、响应体大小、User-Agent、结果标签（匹配/未完成/孤立响应）；服务端分页同 DNS；点击行导航到数据包页 `filter=httpTransactionFilter(tx)`。
-- 两页均有加载/错误/空状态（空数据用 `Empty`），活动捕获时每秒刷新。
+- 两页均有加载/错误/空状态（空数据用 `Empty`）；已有数据时后台刷新失败保留旧表格并在上方显示错误提示；平均延迟/耗时在 `matched > 0` 时显示，HTTP 未响应事务响应体显示 `—`；活动捕获时每秒刷新，捕获进入终态时失效 `['app']` 查询以拉取最后一批。
 - Playwright 验收追加：侧栏进入 DNS 分析（35 行 `example.com`、页脚“共 35 条”、点击首行跳转数据包页显示 35 包）与 HTTP 事务（35 行、含 `GET`、点击首行跳转显示 1 包）；既有上传/过滤/chips/排序/导出/树与十六进制/流量视图/时间轴/删除断言保留。
