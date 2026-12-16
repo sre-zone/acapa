@@ -5372,3 +5372,50 @@ git commit -m "feat: take the Info of the application protocols from the tree"
 ```
 
 ---
+
+## 执行后修订（2026-12-16）
+
+计划于 2026-12-16 按 Subagent-driven 执行完毕：6 个任务各过一次独立评审，整分支终审和随后的一轮修复（提交 `f273d18`），最终 163 个测试、`gofmt -l .` 无输出、`go vet ./...` 无输出，两个模糊测试目标的种子都在。下面是执行结果与计划文字不一致的地方，以这里为准；各任务里的代码保持计划写作时的原样。
+
+### 代码与计划不同的地方
+
+1. **DNS 名字解析按偏移缓存**（终审后修复，提交 `f273d18`）。评审查出 `dnsName` 对每个问题、每条记录都从头走一遍压缩指针链：Q 个问题指向长 L 的指针链时开销是 O(Q×L)。实测一条约 24 KB 的构造消息（497 个问题、3000 长的链）约 284 ms，也是任务 6 里 FuzzDecoders 执行速率中途降到 0 的原因。现在 `dnsReader` 按偏移缓存每条消息里已经解出的名字（`resolveName`），每个偏移最多解一次；原有的 `[Malformed]` 文本、位置、字节范围、255 字节上限和全部已有 golden 不变。新增 `TestDNSResolvesASharedPointerChainOnce`（400 个问题指向 3000 长的指针链）。修复后 20 秒 FuzzDecoders 约 113 万次（每秒 2.4–9.6 万次）。
+2. **OPT 记录的 TTL 字段按 Wireshark 修正**（终审后修复，提交 `f273d18`；计划与 golden 本身带着同样的错误）。RFC 6891 的 OPT 记录 TTL 4 个字节依次是：`dns.resp.ext_rcode`（`Higher bits in extended RCODE`，1 字节，十六进制两位）、`dns.resp.edns0_version`（1 字节，十进制）、`dns.resp.z` 和 `dns.resp.z.do`（2 字节）。原来把 EDNS0 version 放在第 1 个字节并取了扩展 RCODE 的值，Z/DO 的偏移少 1，而且没有 `ext_rcode` 字段。`testdata/dns.json` 的 "Response with an OPT record" 用例随之更新（Z/DO 的偏移从 81 改为 82），并新增 golden 用例 "Response with an OPT record whose extended RCODE and version are not zero"（TTL `0x01028000`：扩展 RCODE `0x01`、版本 2、Z `0x8000`、DO 置位）。
+3. 任务 6 的 `summary.go` 摘要块是"替换一行"（`if len(l.LayerContents()) == 0 {`）：新块后面的原有 `return ""` 和 `}` 保留下来，成为 `OwnSummary` 分支的函数体。按计划的替换规则执行得到的正是最终代码（重放也是这个结果），任务 6 实现者报告过这一处读起来像缺了括号。
+
+### 计划文字不准确的地方
+
+- 测试数：计划记的各任务结束时 152、154、157、161、161、162 与重放一致；终审修复新增 1 个 DNS 测试，最终 163 个。
+- 任务 3 的评审分派里有一句约束措辞（"DNS 沿用 gopacket 的层（只认端口 53）"）不准确：按计划，mDNS 是任务 1 自定义的 `LayerTypeMDNS` 层，DNS 解码器同时登记 `LayerTypeDNS` 和 `LayerTypeMDNS`；实现与计划一致。
+- 取舍与出入第 7 条写"OPT 记录按 Wireshark 的字段"，但计划里的 golden 用的 TTL 值（`0x00008000`）掩盖了偏移错误，以第 2 条为准。
+- 任务 2 的 `httpStart.complete` 字段在任务 2 里就计算了但最终没有读取；任务 4 的评审记的"被分段切开的记录没有 `[Malformed]`"是取舍第 10 条的本意。
+
+### 与 spec 相关、需要知道的
+
+- spec 已按本计划的"取舍与出入"同步：6.3（应用层识别与 TLS 端口上的层）、6.4（mDNS 归一为 `mDNS`）、6.5（DNS、HTTP、TLS 的 Info 细节与退回规则）、7.1（应用层协议节点的 `show` 是 Info）、7.2（DNS、HTTP、TLS 的覆盖内容，长字节串字段的 128 字节上限）。
+- TLS 名字表整表取自 Wireshark 的 `packet-tls-utils.c`（0x001e 有重复的密码套件，取第一次出现的名字）；证书不解析 X.509。
+
+### 留给入库管线
+
+- 应用层协议节点的 `show` 就是包的 Info；`Layers` 列不包含 Data 层；HTTP 请求和响应的协议列都是 `HTTP`，mDNS 的协议列是 `mDNS`。
+- 节点 JSON 里长字节串字段的 `value` 最多 384 个字符（128 字节的冒号十六进制）。
+
+### 留给前端
+
+- TLS 记录、握手消息、扩展，DNS 区段与记录，HTTP 头部都是分组节点，可直接折叠；`Packet is truncated` 与 `[Malformed]` 是按名称识别的节点。
+
+### 性能参考（单线程，合并后的代码）
+
+- BenchmarkPacket：TCP 约 10.3 微秒/包（181 次分配），TLS 约 21.5 微秒/包（374 次分配），ARP 约 5.2 微秒/包（100 次分配）。上一份计划记录的 TLS 约 23 微秒/包。
+
+### 搁置的次要问题（评审裁定可以等）
+
+- `prototree.Summary` 跳过 `show` 为空的应用层节点继续往前找；现有调用里只有被切开的 TLS 记录会走到（applayers.go）。
+- `ShortName` 用 `typeName` 的英文文本判断 HTTP 请求/响应（names.go）；按计划原样。
+- 折行的 HTTP 头部重建 `show` 时头名没有过 `printable`；没有冒号且不完整的头行没有 `value`（http.go）。
+- `builder` 的 `u8`/`u16`/`u32`/`bytes` 直接索引 `b.buf[at]`，若调用方传入 `has` 允许的负数位置会 panic；现在只有 `field`/`add` 用负数位置。
+- `dnsJoin` 测试辅助函数没有被用到；`dnsClassName` 在记录标题里遇到未知类返回裸 `Unknown`。
+- DNS 名字超过 255 字节且溢出发生在缓存的指针后缀之后时，`[Malformed]` 的位置报指针处而不是溢出的标签（文本不变）；多偏移的指针环复用第一次解析的失败位置（自指测试的精确文本保留）。
+- DNS 消息短于 12 字节时协议节点没有 `show`（Info 退回传输层）；区段失败后后续非空区段仍会生成空的分组节点；未处理 `dns.resp.z` 的 CO/Reserved 子位。
+- TLS：Change Cipher Spec 长度大于 1 时只显示第 1 个字节；长度为 0 或 1 的告警记作 `Encrypted Alert` 不给 `[Malformed]`；扩展循环、密码套件的单数字节、key_share 的尾随字节静默略过；TLS 1.3 每证书扩展块里内层扩展长度越界时不再退回 TLS 1.2 布局；`serverName` 往 `r.info` 最后一项追加依赖 `handshake` 先写名字；`!fits` 分支排在 `!known` 之前，第一条之后类型未知且放不下的消息仍显示 `Encrypted Handshake Message (fragment)`；没有内容类型 25（Connection ID）和"已知消息后跟未知类型消息"的 golden 用例。
+- `app_test.go` 里 DNS over TCP 的长度前缀用 `byte(len(query))`（测试查询固定 29 字节）。
