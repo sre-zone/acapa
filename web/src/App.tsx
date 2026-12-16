@@ -1,3 +1,47 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { App as AntdApp, ConfigProvider, theme } from 'antd';
+import zhCN from 'antd/locale/zh_CN';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
+import CapturesPage from './pages/CapturesPage';
+
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      retry: 1,
+      refetchOnWindowFocus: false,
+    },
+  },
+});
+
 export function App() {
-  return <div>acapa</div>;
+  return (
+    <ConfigProvider
+      locale={zhCN}
+      button={{ autoInsertSpace: false }}
+      theme={{
+        algorithm: theme.darkAlgorithm,
+        token: {
+          colorBgLayout: '#0f1216',
+          colorBgContainer: '#161b22',
+          colorBgElevated: '#1c222b',
+          colorBorderSecondary: '#2a313a',
+          colorText: '#c9d1d9',
+          colorTextSecondary: '#8b949e',
+          colorPrimary: '#3b82f6',
+          borderRadius: 6,
+        },
+      }}
+    >
+      <AntdApp>
+        <QueryClientProvider client={queryClient}>
+          <BrowserRouter>
+            <Routes>
+              <Route path="/" element={<CapturesPage />} />
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+          </BrowserRouter>
+        </QueryClientProvider>
+      </AntdApp>
+    </ConfigProvider>
+  );
 }
