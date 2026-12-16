@@ -319,3 +319,19 @@ func checksumBad(ls []gopacket.Layer, frame model.Frame) bool {
 	}
 	return false
 }
+
+func appFlagsOf(ls []gopacket.Layer) uint32 {
+	for _, l := range ls {
+		switch l.LayerType() {
+		case prototree.LayerTypeHTTPRequest:
+			return model.AppFlagHTTPRequest
+		case prototree.LayerTypeHTTPResponse:
+			return model.AppFlagHTTPResponse
+		case layers.LayerTypeTLS:
+			if c := l.LayerContents(); len(c) > 0 && c[0] == 0x16 {
+				return model.AppFlagTLSHandshake
+			}
+		}
+	}
+	return 0
+}

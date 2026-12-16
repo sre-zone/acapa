@@ -83,3 +83,9 @@ func TestTCPFlagAndAnomalyBits(t *testing.T) {
 		}
 	}
 }
+
+func TestAppFlagBits(t *testing.T) {
+	if AppFlagHTTPRequest != 1 || AppFlagHTTPResponse != 2 || AppFlagTLSHandshake != 4 {
+		t.Errorf("app flags = %d, %d, %d; want 1, 2, 4", AppFlagHTTPRequest, AppFlagHTTPResponse, AppFlagTLSHandshake)
+	}
+}

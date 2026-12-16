@@ -42,7 +42,7 @@ func TestInsertPacketsStoresPacketFactColumns(t *testing.T) {
 			Src: "10.0.0.1", Dst: "10.0.0.2", SrcIP: "10.0.0.1", DstIP: "10.0.0.2", DstPort: &port,
 			Network: "IPv4", Transport: "TCP", Protocol: "HTTP", Info: "GET / HTTP/1.1", Layers: []string{"eth", "ipv4", "tcp", "http"},
 			TCPFlags: model.TCPFlagPSH | model.TCPFlagACK, TCPAnomalies: model.TCPAnomalyRetransmission | model.TCPAnomalyZeroWindow,
-			PayloadLen: 42, Malformed: true, ChecksumBad: true, Service: "http",
+			PayloadLen: 42, Malformed: true, ChecksumBad: true, Service: "http", AppFlags: model.AppFlagHTTPRequest | model.AppFlagTLSHandshake,
 		},
 		Tree: []byte(`{"name":"Frame","offset":0,"length":0}`), Raw: []byte{1, 2, 3},
 	}
@@ -55,14 +55,14 @@ func TestInsertPacketsStoresPacketFactColumns(t *testing.T) {
 	}
 	p := page.Items[0]
 	if p.TCPFlags != row.Packet.TCPFlags || p.TCPAnomalies != row.Packet.TCPAnomalies || p.PayloadLen != 42 ||
-		!p.Malformed || !p.ChecksumBad || p.Service != "http" {
+		!p.Malformed || !p.ChecksumBad || p.Service != "http" || p.AppFlags != model.AppFlagHTTPRequest|model.AppFlagTLSHandshake {
 		t.Errorf("stored packet facts = %+v", p)
 	}
 	detail, err := s.GetPacket(ctx, p.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if detail.Service != "http" || detail.TCPFlags != row.Packet.TCPFlags || !detail.Malformed || !detail.ChecksumBad {
+	if detail.Service != "http" || detail.TCPFlags != row.Packet.TCPFlags || !detail.Malformed || !detail.ChecksumBad || detail.AppFlags != row.Packet.AppFlags {
 		t.Errorf("packet detail facts = %+v", detail.Packet)
 	}
 }

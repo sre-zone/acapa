@@ -92,6 +92,7 @@ func Packet(data []byte, linkType layers.LinkType, frame model.Frame) (res Resul
 		pkt.TCPFlags = res.TCP.Flags
 	}
 	pkt.PayloadLen = payloadLenOf(ls)
+	pkt.AppFlags = appFlagsOf(ls)
 	return res
 }
 

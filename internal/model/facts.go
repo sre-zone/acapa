@@ -161,3 +161,10 @@ const (
 	TCPAnomalyZeroWindow
 	TCPAnomalyGap
 )
+
+// Application-layer facts stored in Packet.AppFlags.
+const (
+	AppFlagHTTPRequest uint32 = 1 << iota
+	AppFlagHTTPResponse
+	AppFlagTLSHandshake
+)

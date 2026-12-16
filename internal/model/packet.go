@@ -51,6 +51,7 @@ type Packet struct {
 	Malformed    bool     `json:"malformed"`
 	ChecksumBad  bool     `json:"checksum_bad"`
 	Service      string   `json:"service"`
+	AppFlags     uint32   `json:"app_flags"`
 }
 
 // Node is one line of the protocol tree. Offset and Length locate its bytes within the packet; Length is 0 when it maps to no bytes.

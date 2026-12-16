@@ -356,3 +356,31 @@ func TestFragmentedICMPv6SkipsChecksum(t *testing.T) {
 		t.Fatalf("fragmented packet has %d ipv6_frag spans, want 1", fragSpans)
 	}
 }
+
+func TestAppFlags(t *testing.T) {
+	request := []byte("GET / HTTP/1.1\r\nHost: example.com\r\n\r\n")
+	response := []byte("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n")
+	hello := testpackets.TLSClientHello()
+	applicationData := []byte{0x17, 0x03, 0x03, 0x00, 0x01, 0x00}
+	tcp := func(sport, dport uint16) *layers.TCP {
+		v := testpackets.TCP(sport, dport)
+		v.PSH, v.ACK = true, true
+		return v
+	}
+	cases := []struct {
+		name string
+		data []byte
+		want uint32
+	}{
+		{"HTTP request", buildSigned(t, testpackets.Ethernet(layers.EthernetTypeIPv4), testpackets.IPv4(layers.IPProtocolTCP), tcp(40000, 80), gopacket.Payload(request)), model.AppFlagHTTPRequest},
+		{"HTTP response", buildSigned(t, testpackets.Ethernet(layers.EthernetTypeIPv4), testpackets.IPv4(layers.IPProtocolTCP), tcp(80, 40000), gopacket.Payload(response)), model.AppFlagHTTPResponse},
+		{"TLS handshake", buildSigned(t, testpackets.Ethernet(layers.EthernetTypeIPv4), testpackets.IPv4(layers.IPProtocolTCP), tcp(40000, 443), gopacket.Payload(hello)), model.AppFlagTLSHandshake},
+		{"TLS application data", buildSigned(t, testpackets.Ethernet(layers.EthernetTypeIPv4), testpackets.IPv4(layers.IPProtocolTCP), tcp(40000, 443), gopacket.Payload(applicationData)), 0},
+		{"DNS", buildSigned(t, testpackets.Ethernet(layers.EthernetTypeIPv4), testpackets.IPv4(layers.IPProtocolUDP), testpackets.UDP(40000, 53), gopacket.Payload(testpackets.DNSQuery(1, "example.com"))), 0},
+	}
+	for _, tc := range cases {
+		if got := decodeFrame(t, tc.data, layers.LinkTypeEthernet).Packet.AppFlags; got != tc.want {
+			t.Errorf("%s: app_flags = %d, want %d", tc.name, got, tc.want)
+		}
+	}
+}
