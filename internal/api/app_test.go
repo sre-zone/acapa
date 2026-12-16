@@ -226,6 +226,7 @@ func TestAppTLSAPI(t *testing.T) {
 	}
 	wantError(t, call(t, h, http.MethodGet, "/api/v1/captures/abc/app/tls"), http.StatusBadRequest, "bad_request")
 	wantError(t, call(t, h, http.MethodGet, base+"certs/short/download"), http.StatusBadRequest, "bad_request")
+	wantError(t, call(t, h, http.MethodGet, base+"certs/"+strings.Repeat("z", 64)+"/download"), http.StatusBadRequest, "bad_request")
 	wantError(t, call(t, h, http.MethodGet, base+"certs/"+strings.Repeat("b", 64)+"/download"), http.StatusNotFound, "not_found")
 	wantError(t, call(t, h, http.MethodGet, "/api/v1/captures/999/app/certs/"+sha+"/download"), http.StatusNotFound, "not_found")
 	wantError(t, call(t, h, http.MethodPost, base+"certs/"+sha+"/download"), http.StatusMethodNotAllowed, "method_not_allowed")

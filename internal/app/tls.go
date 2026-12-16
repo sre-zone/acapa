@@ -532,7 +532,7 @@ func parseCertificates(body []byte) []model.Certificate {
 	list, _ := r.take(totalLen)
 	lr := &bytesReader{b: list}
 	var out []model.Certificate
-	for attempts := 0; lr.remaining() > 0 && attempts < 32; attempts++ {
+	for lr.remaining() > 0 && len(out) < 32 {
 		n, ok := lr.u24()
 		if !ok {
 			break

@@ -272,4 +272,14 @@ func TestParseCertificatesRobustness(t *testing.T) {
 	if len(certs) != 32 {
 		t.Errorf("repeated certificates = %d, want 32", len(certs))
 	}
+
+	zeroPrefixed := make([][]byte, 0, 33)
+	for i := 0; i < 32; i++ {
+		zeroPrefixed = append(zeroPrefixed, nil)
+	}
+	zeroPrefixed = append(zeroPrefixed, der)
+	_, certs = ParseTLS(tlsRecord(tlsRecordHandshake, tlsHandshake(tlsHandshakeCert, certificateHandshakeBody(zeroPrefixed...))))
+	if len(certs) != 1 || certs[0].SHA256 != wantSHA {
+		t.Errorf("certificate after 32 zero-length entries = %+v, want single %s", certs, wantSHA)
+	}
 }
