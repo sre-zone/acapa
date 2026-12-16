@@ -3,6 +3,8 @@ import { App as AntdApp, ConfigProvider, theme } from 'antd';
 import zhCN from 'antd/locale/zh_CN';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import CapturesPage from './pages/CapturesPage';
+import Workspace from './pages/workspace';
+import Overview from './pages/workspace/Overview';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -37,6 +39,10 @@ export function App() {
           <BrowserRouter>
             <Routes>
               <Route path="/" element={<CapturesPage />} />
+              <Route path="/captures/:id" element={<Workspace />}>
+                <Route index element={<Navigate to="overview" replace />} />
+                <Route path="overview" element={<Overview />} />
+              </Route>
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
           </BrowserRouter>
