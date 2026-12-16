@@ -249,11 +249,10 @@ a:hover {
   border-radius: 3px;
 }
 
-.filter-bar {
+.filter-panel {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   gap: 10px;
-  align-items: center;
   background: #161b22;
   border: 1px solid #2a313a;
   border-radius: 8px;
@@ -261,8 +260,39 @@ a:hover {
   margin-bottom: 12px;
 }
 
+.filter-expression-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.filter-expression-row .ant-input {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+}
+
+.filter-label {
+  color: #8b949e;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  flex: none;
+}
+
+.filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
 .filter-bar .ant-select {
   min-width: 240px;
+}
+
+.filter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 .table-toolbar {

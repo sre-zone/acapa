@@ -1,20 +1,37 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Alert, Segmented, Spin, Table } from 'antd';
+import { Alert, Button, Dropdown, Segmented, Spin, Table } from 'antd';
 import type { TableProps } from 'antd';
 import { useOutletContext, useSearchParams } from 'react-router';
 import { errorMessage } from '../../../api/client';
 import { isActiveStatus } from '../../../api/hooks';
-import { getPacket, listPackets } from '../../../api/packets';
+import { getPacket, listPackets, packetExportUrl } from '../../../api/packets';
 import type { Capture, Packet } from '../../../api/types';
 import { formatCount } from '../../../lib/format';
-import { PAGE_SIZES, defaultPacketQuery, parsePacketQuery, serializePacketQuery, toApiParams, type PacketQuery } from '../../../lib/filters';
+import {
+  defaultPacketQuery,
+  PAGE_SIZES,
+  parsePacketQuery,
+  serializePacketQuery,
+  toApiParams,
+  type PacketQuery,
+  type PacketSort,
+} from '../../../lib/filters';
 import { protocolColor } from '../../../lib/protocol';
 import { formatAbsoluteNs, formatRelativeNs, rfc3339ToNs } from '../../../lib/time';
 import { FilterBar } from './FilterBar';
 import { PacketDetail } from './PacketDetail';
 
 type TimeMode = 'relative' | 'absolute';
+
+function triggerDownload(url: string) {
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = '';
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+}
 
 export default function Packets() {
   const capture = useOutletContext<Capture>();
@@ -99,38 +116,89 @@ export default function Packets() {
     }
   };
 
+  const sortOrderFor = (key: PacketSort): 'ascend' | 'descend' | null => {
+    if (query.sort !== key) return null;
+    return query.order === 'asc' ? 'ascend' : 'descend';
+  };
+
   const columns: TableProps<Packet>['columns'] = [
-    { title: '序号', dataIndex: 'seq', width: 80, align: 'right' },
+    { title: '序号', key: 'seq', dataIndex: 'seq', width: 80, align: 'right', sorter: true, sortOrder: sortOrderFor('seq') },
     {
       title: '时间',
       key: 'time',
       width: 190,
+      sorter: true,
+      sortOrder: sortOrderFor('time'),
       render: (_, packet) => <span className="mono">{formatPacketTime(packet)}</span>,
     },
-    { title: '源', dataIndex: 'src', ellipsis: true },
-    { title: '目的', dataIndex: 'dst', ellipsis: true },
+    { title: '源', key: 'src', dataIndex: 'src', ellipsis: true, sorter: true, sortOrder: sortOrderFor('src') },
+    {
+      title: '源端口',
+      key: 'src_port',
+      dataIndex: 'src_port',
+      width: 90,
+      align: 'right',
+      sorter: true,
+      sortOrder: sortOrderFor('src_port'),
+      render: (value: number | null) => <span className="mono">{value ?? '—'}</span>,
+    },
+    { title: '目的', key: 'dst', dataIndex: 'dst', ellipsis: true, sorter: true, sortOrder: sortOrderFor('dst') },
+    {
+      title: '目的端口',
+      key: 'dst_port',
+      dataIndex: 'dst_port',
+      width: 90,
+      align: 'right',
+      sorter: true,
+      sortOrder: sortOrderFor('dst_port'),
+      render: (value: number | null) => <span className="mono">{value ?? '—'}</span>,
+    },
     {
       title: '协议',
+      key: 'protocol',
       dataIndex: 'protocol',
       width: 100,
+      sorter: true,
+      sortOrder: sortOrderFor('protocol'),
       render: (value: string) => (
         <span style={{ color: protocolColor(value), fontWeight: 500 }}>{value || '—'}</span>
       ),
     },
     {
       title: '长度',
+      key: 'length',
       dataIndex: 'wire_len',
-      width: 80,
+      width: 90,
       align: 'right',
+      sorter: true,
+      sortOrder: sortOrderFor('length'),
       render: (value: number) => <span className="mono">{value}</span>,
     },
     {
       title: 'Info',
+      key: 'info',
       dataIndex: 'info',
       ellipsis: true,
       render: (value: string) => <span className="mono">{value}</span>,
     },
   ];
+
+  const handleTableChange: TableProps<Packet>['onChange'] = (_pagination, _filters, sorter, extra) => {
+    if (extra.action !== 'sort') return;
+    const result = Array.isArray(sorter) ? sorter[0] : sorter;
+    if (!result?.order) {
+      updateQuery({ ...query, sort: 'seq', order: 'asc', page: 1, packetId: null });
+      return;
+    }
+    const sort = (result.columnKey ?? 'seq') as PacketSort;
+    updateQuery({
+      ...query,
+      sort,
+      order: result.order === 'ascend' ? 'asc' : 'desc',
+      page: 1,
+      packetId: null,
+    });
+  };
 
   return (
     <div className="packet-layout">
@@ -138,12 +206,7 @@ export default function Packets() {
         query={query}
         protocolOptions={(capture.protocols ?? []).map((item) => item.name)}
         onApply={(filters) => updateQuery({ ...query, ...filters, page: 1, packetId: null })}
-        onReset={() =>
-          updateQuery({
-            ...defaultPacketQuery(),
-            pageSize: query.pageSize,
-          })
-        }
+        onReset={() => updateQuery({ ...defaultPacketQuery(), pageSize: query.pageSize })}
       />
       {packetsQuery.isError && (
         <Alert type="error" showIcon message="加载数据包失败" description={errorMessage(packetsQuery.error)} />
@@ -163,6 +226,17 @@ export default function Packets() {
         </div>
         <div className="table-toolbar-right">
           <span className="page-subtitle">↑ ↓ 键在当前页移动选中行</span>
+          <Dropdown
+            menu={{
+              items: [
+                { key: 'csv', label: '导出 CSV' },
+                { key: 'pcap', label: '导出 PCAP' },
+              ],
+              onClick: ({ key }) => triggerDownload(packetExportUrl(capture.id, query, key as 'csv' | 'pcap')),
+            }}
+          >
+            <Button size="small">导出结果</Button>
+          </Dropdown>
         </div>
       </div>
       <Table<Packet>
@@ -172,6 +246,7 @@ export default function Packets() {
         columns={columns}
         dataSource={items}
         loading={packetsQuery.isPending}
+        onChange={handleTableChange}
         onRow={(packet) => ({
           onClick: () => updateQuery({ ...query, packetId: packet.id }, true),
           style: { cursor: 'pointer' },
@@ -192,7 +267,7 @@ export default function Packets() {
             }
           },
         }}
-        scroll={{ x: 1100 }}
+        scroll={{ x: 1250 }}
       />
       {selectedId === null ? (
         <div className="detail-placeholder">选择数据包查看协议树与十六进制内容</div>

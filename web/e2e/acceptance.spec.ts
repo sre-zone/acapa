@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 import { buildDemoPcap } from './fixtures';
 
@@ -52,6 +53,74 @@ test('upload, browse, link tree and hex, and delete a capture', async ({ page })
   await page.reload();
   await expect(rows).toHaveCount(35);
   await expect(page.getByText('共 35 个包')).toBeVisible();
+
+  await page.getByRole('button', { name: '重置' }).click();
+  await expect(rows).toHaveCount(100);
+  await expect(page.getByText('共 105 个包')).toBeVisible();
+
+  // Quick chips and the Wireshark-style display filter drive the same URL state.
+  await page.getByRole('button', { name: 'TCP', exact: true }).click();
+  await expect.poll(() => new URL(page.url()).searchParams.get('filter')).toBe('tcp');
+  await expect(page.getByText('共 70 个包')).toBeVisible();
+  await expect(rows).toHaveCount(70);
+
+  await page.getByRole('button', { name: 'HTTP 请求', exact: true }).click();
+  await expect.poll(() => new URL(page.url()).searchParams.get('filter')).toBe('http.request');
+  await expect(page.getByText('共 35 个包')).toBeVisible();
+  await expect(rows).toHaveCount(35);
+
+  await page.getByRole('button', { name: '全部', exact: true }).click();
+  await expect(page.getByText('共 105 个包')).toBeVisible();
+
+  const filterInput = page.getByPlaceholder('显示过滤器，例如 tcp.port==443 && ip.addr==192.168.1.0/24');
+  await filterInput.fill('tcp.port==8080');
+  await filterInput.press('Enter');
+  await expect.poll(() => new URL(page.url()).searchParams.get('filter')).toBe('tcp.port==8080');
+  await expect(page.getByText('共 35 个包')).toBeVisible();
+  await expect(rows).toHaveCount(35);
+
+  await page.getByRole('button', { name: '重置' }).click();
+  await expect(page.getByText('共 105 个包')).toBeVisible();
+
+  // Clicking a column header sorts on the server; the tie-breaker keeps paging stable.
+  await page.getByRole('columnheader', { name: /长度/ }).click();
+  await expect(page).toHaveURL(/sort=length/);
+  await expect(rows.first().locator('td').nth(7)).toHaveText('60');
+  await page.getByRole('columnheader', { name: /长度/ }).click();
+  await expect(page).toHaveURL(/order=desc/);
+  await expect.poll(async () => Number(await rows.first().locator('td').nth(7).textContent())).toBeGreaterThan(
+    Number(await rows.last().locator('td').nth(7).textContent()),
+  );
+
+  await page.getByRole('button', { name: '重置' }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/packets$/);
+  await expect(rows).toHaveCount(100);
+
+  // Exports use the current filters in capture sequence order.
+  await page.getByRole('button', { name: 'TCP', exact: true }).click();
+  await expect(page.getByText('共 70 个包')).toBeVisible();
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    (async () => {
+      await page.getByRole('button', { name: '导出结果' }).click();
+      await page.getByText('导出 CSV', { exact: true }).click();
+    })(),
+  ]);
+  expect(download.suggestedFilename()).toMatch(/^capture-\d+-packets\.csv$/);
+  const csvText = await readFile((await download.path()) as string, 'utf8');
+  expect(csvText).toContain('seq,time,src,src_port,dst,dst_port,protocol,length,info');
+  expect(csvText.trim().split('\n')).toHaveLength(71);
+
+  const [pcapDownload] = await Promise.all([
+    page.waitForEvent('download'),
+    (async () => {
+      await page.getByRole('button', { name: '导出结果' }).click();
+      await page.getByText('导出 PCAP', { exact: true }).click();
+    })(),
+  ]);
+  expect(pcapDownload.suggestedFilename()).toMatch(/^capture-\d+-packets\.pcap$/);
+  const pcapBytes = await readFile((await pcapDownload.path()) as string);
+  expect(pcapBytes.length).toBeGreaterThan(24);
 
   await page.getByRole('button', { name: '重置' }).click();
   await expect(rows).toHaveCount(100);
