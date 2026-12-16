@@ -832,7 +832,7 @@ v1 的 6 份计划（后端基础、解析引擎两期、应用层协议、入�
 |---|---|---|
 | 1. 解析事实与数据模型扩展 | 迁移 002；包级事实（TCP 标志/异常、载荷长度、畸形/校验错、服务识别）；协议分层；主机/MAC/端口/ARP/DHCP 清单；查询 API | **已完成**（第 7 份计划，2026-12-16 合并，提交 `47bc630`） |
 | 2. 数据包工作台增强与流量总览 | 2a（第 8 份计划）：显示过滤器表达式与快捷 chips、端口列与服务端排序、导出 CSV/pcap；2b（第 9 份计划）：时间范围框选、协议分层页、完整会话/端点页、扩展图表、拓扑；跟踪流入口推迟到阶段 4 流重组 | **已完成**：2a（第 8 份计划，2026-12-16 合并，提交 `9a70da1`）；2b（第 9 份计划，2026-12-16 合并，提交 `802e09b`） |
-| 3. 应用层分析 | 3a（第 10 份计划）：DNS/HTTP 事务配对与报表 API、应用层过滤字段与 DNS/HTTP 页面；3b（待规划）：TLS SNI/版本/密码套件/ALPN、X.509 证书、JA3/JA4、文件提取、明文凭据与令牌 | 3a **已完成**（第 10 份计划，2026-12-16 合并，提交 `c5dee65`）；3b 待规划 |
+| 3. 应用层分析 | 3a（第 10 份计划）：DNS/HTTP 事务配对与报表 API、应用层过滤字段与 DNS/HTTP 页面；3b-1（第 11 份计划）：TLS SNI/版本/密码套件/ALPN、JA3/JA4、X.509 证书、TLS/证书页面；3b-2（待规划）：文件提取、明文凭据与令牌 | 3a **已完成**（第 10 份计划，2026-12-16 合并，提交 `c5dee65`）；3b-1 计划已编写（第 11 份计划）；3b-2 待规划 |
 | 4. TCP/UDP 流与取证基础 | 流重组与 Follow Stream、RTT/重传/状态/排序；主机清单页、凭据/文件页 | 待规划 |
 | 5. 安全分析与研判 | 安全诊断规则引擎、威胁研判 IoC/ATT&CK、态势研判告警队列与攻击链、案件/证据导出、资产风险榜 | 待规划 |
 | 6. 报告与平台能力 | Markdown/HTML/JSON/CSV/pcap/IoC 报告导出、工作区换文件、顶部吞吐缩略时间轴、帮助、中/英文切换、TLS 密钥导入与解密、HTTP/2 明文还原 | 待规划 |
@@ -1065,3 +1065,79 @@ TCP 异常以方向流 `(src_ip, src_port, dst_ip, dst_port)` 为状态单位，
 - HTTP 事务页：摘要 KPI（请求/响应/匹配/未完成/孤立响应/4xx/5xx/平均耗时）；表格列序号、客户端 `ip:port`、服务器 `ip:port`、方法、Host、URI、状态码标签、耗时、响应体大小、User-Agent、结果标签（匹配/未完成/孤立响应）；服务端分页同 DNS；点击行导航到数据包页 `filter=httpTransactionFilter(tx)`。
 - 两页均有加载/错误/空状态（空数据用 `Empty`）；已有数据时后台刷新失败保留旧表格并在上方显示错误提示；平均延迟/耗时在 `matched > 0` 时显示，HTTP 未响应事务响应体显示 `—`；活动捕获时每秒刷新，捕获进入终态时失效 `['app']` 查询以拉取最后一批。
 - Playwright 验收追加：侧栏进入 DNS 分析（35 行 `example.com`、页脚“共 35 条”、点击首行跳转数据包页显示 35 包）与 HTTP 事务（35 行、含 `GET`、点击首行跳转显示 1 包）；既有上传/过滤/chips/排序/导出/树与十六进制/流量视图/时间轴/删除断言保留。
+### 17.5 阶段 3b-1：应用层分析（二）：TLS 握手、JA3/JA4 与 X.509 证书（第 11 份计划）
+
+本阶段落地 TLS 握手与证书取证的第一个子阶段：从单个 TCP 载荷段内的 TLS 记录中解析 ClientHello/ServerHello（SNI、版本、密码套件、ALPN、JA3、JA4）与 X.509 Certificate 消息，按批写入消息表与证书表；提供 TLS 会话配对报表、证书列表与 DER 下载 API；把 `tls.sni`/`tls.version` 接入显示过滤器与数据包列；新增“TLS / 证书”前端页面。文件提取、明文凭据与令牌留到阶段 3b-2（第 12 份计划）；TLS 记录跨 TCP 段重组、加密应用数据解密、TLS 1.3 加密握手消息（EncryptedExtensions/CertificateVerify 等）与 HTTP/2 留到后续阶段。与 17.4 相同，本阶段仅处理单包载荷，不改变既有 v1/阶段 2/3a 的 API 与表语义。
+
+#### 17.5.1 迁移 005 与 TLS/证书模型
+
+`internal/store/migrations/005_tls.sql`：
+
+- `packets` 增加 2 列（旧数据取默认值，旧捕获不自动重新解析）：`tls_sni TEXT NOT NULL DEFAULT ''`、`tls_version TEXT NOT NULL DEFAULT ''`。`model.Packet` JSON 增加 `tls_sni`、`tls_version`。
+- 新表（均 `REFERENCES captures(id) ON DELETE CASCADE`、`WITHOUT ROWID`；`StartCapture` 清空列表加入两张表）：
+  - `capture_tls_messages`，主键 `(capture_id, seq)`：`capture_id, seq, ts_ns, src_ip, dst_ip, src_port, dst_port, is_client, sni, version, cipher_suites, selected_cipher, alpn, ja3, ja4`。端口可空；`cipher_suites` 为 JSON 数字数组（线上顺序、包含 GREASE）；`is_client` 0/1；`selected_cipher` 形如 `0x%04x`。
+  - `capture_certs`，主键 `(capture_id, sha256)`：`capture_id, sha256, seq, ts_ns, subject, subject_cn, issuer, issuer_cn, serial, not_before_ns, not_after_ns, signature_algorithm, public_key_algorithm, key_bits, self_signed, sans, der`。`sans` 为 JSON 字符串数组；`der` 为原始 DER 字节；插入冲突时 `DO NOTHING`（同一捕获同一证书保留首次出现）。
+- `internal/model/app_tls.go` 定义：
+  - `TLSMessage`：包身份字段 `seq/ts_ns/src_ip/dst_ip/src_port/dst_port`，以及 `is_client/sni/version/cipher_suites/selected_cipher/alpn/ja3/ja4`。
+  - `TLSSession`：`client_ip/client_port/server_ip/server_port/sni/version/cipher/alpn/ja3/ja4/client_seq/server_seq/client_ts/server_ts/responded`；时间戳为 `*NanoTime`，缺失为 `null`。
+  - `TLSSummary`：`client_hellos/server_hellos/matched/incomplete/orphans/unique_sni/old_versions`；`TLSReport {total, items, summary}`。
+  - `Certificate`：`sha256/seq/timestamp/subject/subject_cn/issuer/issuer_cn/serial/not_before/not_after/signature_algorithm/public_key_algorithm/key_bits/self_signed/sans`，`DER []byte` 使用 `json:"-"` 不进入 JSON；`CertificateReport {total, self_signed, items}`。
+
+#### 17.5.2 TLS 解析器、解码接入与过滤器字段
+
+新增 `internal/app/tls.go`（纯解析，只依赖标准库与 model）：
+
+- `ParseTLS(data []byte) (*model.TLSMessage, []model.Certificate)`：从单个 TCP 载荷段顺序扫描 TLS 记录（记录头 5 字节：content type、版本、长度；长度超过剩余数据则停止）。只处理 handshake 记录（content type `0x16`），在记录内循环解析握手消息（type 1 字节 + 3 字节长度；长度超过剩余数据则停止）。
+  - ClientHello（类型 1）：解析 legacy version、32 字节 random、session id、密码套件列表（保留顺序）、压缩方法、扩展列表。仅取首个 Hello（ClientHello 或 ServerHello）；同一记录中可继续解析 Certificate。
+    - 扩展：`server_name(0)` 取首个 `host_name` 类型的 SNI；`ALPN(16)` 取首个协议；`supported_groups(10)`、`ec_point_formats(11)`、`signature_algorithms(13)` 供 JA3/JA4；`supported_versions(43)` 客户端取列表中最大数值作为有效版本（无该扩展时取 legacy version）；`padding(21)` 保留在扩展列表但 JA4 计算时忽略。
+    - 版本名：`0x0304 -> "TLS 1.3"`、`0x0303 -> "TLS 1.2"`、`0x0302 -> "TLS 1.1"`、`0x0301 -> "TLS 1.0"`、`0x0300 -> "SSL 3.0"`，其余 `0x%04x`。
+    - 结果：`IsClient=true`，`Version` 为有效版本名，`CipherSuites` 为线上原始列表，`SNI`、`ALPN`、`JA3`、`JA4`；`SelectedCipher` 为空。
+  - ServerHello（类型 2）：解析 legacy version、random、session id、选中密码套件（`SelectedCipher = "0x%04x"`）、压缩方法、扩展；扩展 `supported_versions(43)` 为 2 字节选中版本（无则沿用 legacy），`ALPN(16)` 取首个协议。`IsClient=false`，`SNI/JA3/JA4` 为空，`CipherSuites` 为空数组。
+  - JA3（仅 ClientHello）：对 `legacyVersion`（十进制）与排除 GREASE 后的密码套件、扩展类型（保持线上顺序）、supported_groups、ec_point_formats 分别用十进制逗号连接为五段，段内以 `-` 连接：`<legacyVersion>,<ciphers>,<extensions>,<curves>,<pointFormats>`；对该字符串计算 MD5 小写十六进制。GREASE 判定 `v&0x0f0f == 0x0a0a`。
+  - JA4（仅 ClientHello）：`a_b_c` 三段：
+    - `a = "t" + 版本码 + SNI 标志 + 两位密码套件数 + 两位扩展数 + ALPN 首末字符`；版本码 `13/12/11/10/s` 对应 `0x0304/0x0303/0x0302/0x0301/0x0300`，其余 `00`；SNI 非空为 `d`，否则 `i`；计数统计排除 GREASE 的密码套件与排除 GREASE 及 padding(21) 的扩展（上限 99，`%02d`）；ALPN 为空为 `00`，否则取首个 ALPN 首字节与末字节。
+    - `b`：对排除 GREASE 的密码套件按数值升序格式化为 4 位小写十六进制，逗号连接，计算 SHA-256，取十六进制前 12 位。
+    - `c`：对排除 GREASE 与 padding(21) 的扩展类型按数值升序格式化为 4 位小写十六进制，逗号连接；若存在 `signature_algorithms(13)` 扩展且含非 GREASE 算法，追加 `_` 与升序、4 位小写十六进制、逗号连接的算法列表；对组合字符串计算 SHA-256，取十六进制前 12 位。
+  - Certificate（类型 11）：读取 3 字节证书列表总长与每张证书的 3 字节 DER 长度（多证书最多解析 32 张；不完整或越界停止）。每张 DER 用 `crypto/x509` 解析，失败则跳过；字段：`SHA256` 为 DER 的 SHA-256 小写十六进制，`Subject/Issuer` 为 `pkix.Name.String()`，`SubjectCN/IssuerCN` 为 CommonName，`Serial` 为无前导零大写十六进制，`NotBefore/NotAfter` 为 UTC `NanoTime`，`SignatureAlgorithm/PublicKeyAlgorithm` 为 `String()`，`KeyBits`（RSA 模位数/ECDSA 曲线位数/Ed25519 位数 256），`SelfSigned` 为 `RawSubject==RawIssuer` 且证书自签名可用自身公钥验证（不要求 CA 约束），`SANs` 为 DNSNames 后接 IPAddresses 字符串，`DER` 复制原始字节。解析器不修改包的 `Seq/Timestamp`，由解码层填充。
+  - 畸形/截断/越界输入返回 nil 或跳过而不 panic。
+- `decode.Result` 增加 `TLS *model.TLSMessage`、`Certificates []model.Certificate`；`decode.Packet` 在 TLS 层（`layers.LayerTypeTLS`）调用 `ParseTLS(l.LayerContents())`，为 TLS 消息填充 `seq/ts_ns/src_ip/dst_ip/src_port/dst_port`，为每张证书填充 `seq` 与 `timestamp`；把 TLS 消息的 `sni`/`version` 写入包列 `tls_sni`/`tls_version`（ServerHello 的 SNI 为空，版本为协商版本）。
+- 显示过滤器（`internal/filter`）新增字符串字段：
+  - `tls.sni` 与别名 `tls.handshake.extensions_server_name`：列 `tls_sni`，大小写不敏感，支持 `contains`。
+  - `tls.version` 与别名 `tls.handshake.version`：列 `tls_version`，大小写不敏感。
+  - 其余语法、参数化 SQL 与 400 错误规则不变。
+
+#### 17.5.3 批事实存储、TLS 会话报表与证书查询（`internal/store`）
+
+- `model.BatchFacts` 增加 `TLSMessages []TLSMessage`、`Certificates []Certificate`。`analyze.Analyzer` 在 `Observe` 中追加 `res.TLS`（非 nil）与 `res.Certificates`；`Snapshot` 浅拷贝两切片、`ResetBatch` 清空；`InsertBatch` 在同一事务内写入 `capture_tls_messages`（按 `(capture_id, seq)` upsert，密码套件 JSON 编码，nil 写 `[]`）与 `capture_certs`（按 `(capture_id, sha256)` 冲突保留首次，SANs JSON 编码，nil 写 `[]`，零值时间戳存 0）。
+- `Store.TLSReport(ctx, captureID, limit, offset)`：
+  - 按 `seq` 读取消息；连接键与 HTTP 一样为无序 `ip:port` 端点（端口 5 位零填充、缺失按 0）按字典序连接。ClientHello 进入该连接 FIFO 队列；ServerHello 弹出最早未匹配 ClientHello 配对：`client` 侧取 ClientHello 的端点/SNI/JA3/JA4，`version` 取 ServerHello 版本（为空回退 ClientHello 版本），`cipher` 取 ServerHello `selected_cipher`，`alpn` 取 ServerHello ALPN（为空回退 ClientHello），`client_seq/server_seq/client_ts/server_ts` 取两侧，`responded=true`。
+  - ServerHello 无等待 ClientHello：生成孤立会话（`client=dst`、`server=src`、`client_seq=0`、`responded=false`，取服务端版本/密码套件/ALPN）；扫描结束剩余 ClientHello 生成未完成会话（`server_seq=0`、`responded=false`，保留 SNI/版本/ALPN/JA3/JA4/Client 端点）。
+  - 汇总：`client_hellos`、`server_hellos`、`matched`、`incomplete`、`orphans`、`unique_sni`（ClientHello 中非空 SNI 去重数量）、`old_versions`（全部会话中有效版本为 `SSL 3.0`/`TLS 1.0`/`TLS 1.1` 的数量）。
+  - 会话按首包序号（`client_seq`，无则 `server_seq`）升序，并列按 `client_seq`、`server_seq` 升序；`total` 为全部会话数；`limit/offset` 切片，空捕获返回 `total:0, items:[], summary` 零值，缺失捕获 `ErrNotFound`；存储层防御性将 `limit <= 0` 视为空页（`items` 非 nil）。
+- `Store.CertificateReport(ctx, captureID, limit, offset)`：按 `seq, sha256` 升序读取 `capture_certs`（SQL 不读取 `der` 列），扫描字段并还原时间戳、`SelfSigned`、SANs JSON；`total` 与 `self_signed` 统计全部证书，`items` 按 `limit/offset` 分页（空数组 `[]`，`limit <= 0` 空页）；缺失捕获 `ErrNotFound`。
+- `Store.CertificateDER(ctx, captureID, sha256)`：先检查捕获存在，再按小写去空白后的摘要查询 `der`；证书不存在或捕获不存在均返回 `ErrNotFound`。
+
+#### 17.5.4 TLS/证书 API
+
+新增 GET 路由（错误响应与 405 规则沿用既有）：
+
+- `GET /api/v1/captures/{id}/app/tls?limit=&offset=`：分页规则同 DNS/HTTP（`limit` 默认 200、1–1000；`offset` 默认 0、0–1073741824），返回 `TLSReport` JSON。
+- `GET /api/v1/captures/{id}/app/certs?limit=&offset=`：分页规则同上，返回 `CertificateReport` JSON（`der` 不出现在 JSON 中；空数组为 `[]`）。
+- `GET /api/v1/captures/{id}/app/certs/{sha}/download`：
+  - `{sha}` 必须为 64 位十六进制（大小写均可），否则 400 `bad_request`；捕获不存在或证书不存在 404 `not_found`。
+  - 响应头 `Content-Type: application/pkix-cert`、`Content-Disposition: attachment; filename="capture-<id>-cert-<sha 小写>.der"`、`X-Content-Type-Options: nosniff`；响应体为原始 DER 字节。
+- 三个路由加入 405 方法表（`Allow: GET`）。
+
+#### 17.5.5 前端 TLS 与证书页面
+
+- `web/src/api/types.ts`：`Packet` 增加 `tls_sni`、`tls_version`；新增 `TLSSession`、`TLSSummary`、`TLSReport`、`Certificate`、`CertificateReport`。
+- `web/src/api/app.ts`：`getTLSReport(captureId,{limit,offset})`、`getCertificateReport(...)` 与 `certificateDownloadURL(captureId,sha256)`（`/api/v1/captures/{id}/app/certs/{sha}/download`）。
+- `web/src/lib/app.ts`：`tlsSessionFilter(tx)`（两端 `ip.addr==` + 去重 `tcp.port==` + 有字段时追加 `tls`，无字段退化为 `tls`）；配单元测试。
+- 工作区侧栏“应用层”分组新增 `TLS / 证书`（`/app/tls`），`App.tsx` 注册子路由。
+- TLS 分析页（`web/src/pages/workspace/AppTLS/index.tsx`）：
+  - 两个卡片：“TLS 分析”（会话）与“证书”。
+  - TLS 分析卡片：摘要 KPI（ClientHello/ServerHello/匹配握手/未完成/孤立响应/唯一 SNI/旧版本握手/证书总数/自签证书）；会话表列序号、客户端 `ip:port`、服务器 `ip:port`、SNI、版本、密码套件、ALPN、JA3、JA4、结果标签（匹配/未完成/孤立响应）；服务端分页（默认 50，`total` 用 API `total`）；点击行跳转数据包页 `filter=tlsSessionFilter(tx)`。
+  - 证书卡片：列序号、Subject（优先 CN，title 全名）、Issuer、序列号、有效期（本地日期范围）、签名算法、公钥算法/位数、SAN、自签标签、SHA-256（短摘要，title 全摘要）、下载链接（`certificateDownloadURL`，`download`）；服务端分页（默认 50）。
+  - 两卡片均有加载/错误/空状态（空数据用 `Empty`）；已有数据时后台刷新失败保留旧表格并上方提示；活动捕获每秒刷新，捕获进入终态时由既有 `['app']` 失效刷新。
+- Playwright 验收追加第二个独立用例：上传 `buildTLSPcap()` 生成的 2 帧 TLS 抓包（ClientHello SNI `example.com`、支持 TLS 1.3/ALPN `h2`；ServerHello 选 `0x1302` 并携带自签 `example.com` ECDSA 证书），在“TLS / 证书”页断言会话与证书表格、KPI、下载 DER 文件名与内容大小、点击会话行跳转数据包页显示 2 包；既有验收用例保留。
+- 本阶段明确限制：仅单个 TCP 载荷段内的 TLS 记录与握手消息；不做跨段重组、不做加密应用数据解密、不解析 TLS 1.3 加密扩展/证书验证消息；证书仅解析同段内完整 DER；旧捕获不自动重解析；明文凭据/令牌与 HTTP 文件提取留到阶段 3b-2。
