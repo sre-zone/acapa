@@ -139,8 +139,8 @@ func TestInfoFallsBackToTheProtocol(t *testing.T) {
 }
 
 func TestInfoIgnoresAFailedDecode(t *testing.T) {
-	data := ethernet(testpackets.IPv4(layers.IPProtocolTCP), testpackets.TCP(40000, 443), gopacket.Payload([]byte("hello")))
-	want := "40000 → 443 [.] Seq=0 Ack=0 Win=65535 Len=5"
+	data := ethernet(testpackets.IPv4(layers.IPProtocolTCP), testpackets.TCP(40000, 53), gopacket.Payload([]byte("hello")))
+	want := "40000 → 53 [.] Seq=0 Ack=0 Win=65535 Len=5"
 	if got := info(t, data, layers.LinkTypeEthernet); got != want {
 		t.Errorf("info of TCP with an undecodable payload = %q, want the TCP line %q", got, want)
 	}

@@ -42,7 +42,7 @@ func frameOf(data []byte) model.Frame {
 }
 
 func decode(data []byte, linkType layers.LinkType) []gopacket.Layer {
-	return gopacket.NewPacket(data, linkType, gopacket.DecodeOptions{NoCopy: true, DecodeStreamsAsDatagrams: true}).Layers()
+	return ApplicationLayers(gopacket.NewPacket(data, linkType, gopacket.DecodeOptions{NoCopy: true, DecodeStreamsAsDatagrams: true}).Layers())
 }
 
 // outline lists the layer nodes of a tree, skipping the frame's own fields and notices, as abbr@offset+length.
@@ -138,7 +138,8 @@ func TestBuildLayersGopacketCannotDecode(t *testing.T) {
 		want  string
 		error string
 	}{
-		{"TCP payload that is not TLS", testpackets.Build(testpackets.Ethernet(layers.EthernetTypeIPv4), testpackets.IPv4(layers.IPProtocolTCP), testpackets.TCP(443, 40000), gopacket.Payload([]byte("hello"))), layers.LinkTypeEthernet, "eth@0+14 ipv4@14+20 tcp@34+20 malformed@54+6", "Unknown TLS record type"},
+		{"TCP payload that is not DNS", testpackets.Build(testpackets.Ethernet(layers.EthernetTypeIPv4), testpackets.IPv4(layers.IPProtocolTCP), testpackets.TCP(40000, 53), gopacket.Payload([]byte("hello"))), layers.LinkTypeEthernet, "eth@0+14 ipv4@14+20 tcp@34+20 malformed@54+6", "DNS packet too short"},
+		{"TCP payload that is not TLS", testpackets.Build(testpackets.Ethernet(layers.EthernetTypeIPv4), testpackets.IPv4(layers.IPProtocolTCP), testpackets.TCP(443, 40000), gopacket.Payload([]byte("hello"))), layers.LinkTypeEthernet, "eth@0+14 ipv4@14+20 tcp@34+20 tls@54+5 data@59+1", ""},
 		{"IPv4 header cut short", truncatedIP, layers.LinkTypeEthernet, "eth@0+14 ipv4@14+0 malformed@14+4", "Invalid ip4 header"},
 		{"TCP header shorter than 20 bytes", shortTCP, layers.LinkTypeEthernet, "eth@0+14 ipv4@14+20 tcp@34+0 malformed@34+26", "Invalid TCP header"},
 		{"ARP frame padded to 60 bytes", arpWithPadding, layers.LinkTypeEthernet, "eth@0+14 arp@14+28 data@42+18", ""},

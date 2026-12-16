@@ -64,7 +64,7 @@ func Packet(data []byte, linkType layers.LinkType, frame model.Frame) (res Resul
 		return res
 	}
 
-	ls := newPacket(data, linkType, options).Layers()
+	ls := prototree.ApplicationLayers(newPacket(data, linkType, options).Layers())
 	s := newSummary(ls)
 	res = newResult(frame)
 	pkt := &res.Packet

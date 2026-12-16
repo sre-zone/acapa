@@ -55,6 +55,9 @@ var layerNames = map[gopacket.LayerType]layerName{
 	layers.LayerTypeDHCPv4:             {"Dynamic Host Configuration Protocol", "dhcp"},
 	layers.LayerTypeDHCPv6:             {"Dynamic Host Configuration Protocol v6", "dhcpv6"},
 	layers.LayerTypeTLS:                {"Transport Layer Security", "tls"},
+	LayerTypeMDNS:                      {"Multicast Domain Name System", "mdns"},
+	LayerTypeHTTPRequest:               {"Hypertext Transfer Protocol", "http"},
+	LayerTypeHTTPResponse:              {"Hypertext Transfer Protocol", "http"},
 	layers.LayerTypeNTP:                {"Network Time Protocol", "ntp"},
 	layers.LayerTypeLinuxSLL:           {"Linux cooked capture", "sll"},
 	layers.LayerTypeLinuxSLL2:          {"Linux cooked capture v2", "sll2"},
@@ -90,18 +93,33 @@ func DisplayName(t gopacket.LayerType) string {
 		// gopacket gives every ICMPv6 message its own layer type, such as ICMPv6NeighborSolicitation.
 		return "ICMPv6 " + words(strings.TrimPrefix(name, "ICMPv6"))
 	}
+	return typeName(t)
+}
+
+// typeName is the name of a layer type; the ones this package defines itself are not known to gopacket.
+func typeName(t gopacket.LayerType) string {
+	switch t {
+	case LayerTypeMDNS:
+		return "mDNS"
+	case LayerTypeHTTPRequest:
+		return "HTTP request"
+	case LayerTypeHTTPResponse:
+		return "HTTP response"
+	}
 	return t.String()
 }
 
 // ShortName returns the name used in the protocol column of the packet list.
 func ShortName(t gopacket.LayerType) string {
-	switch name := t.String(); {
+	switch name := typeName(t); {
 	case t == layers.LayerTypeICMPv4:
 		return "ICMP"
 	case strings.HasPrefix(name, "ICMPv6"):
 		return "ICMPv6"
 	case t == layers.LayerTypeDot1Q:
 		return "VLAN"
+	case name == "HTTP request" || name == "HTTP response":
+		return "HTTP"
 	default:
 		return name
 	}
@@ -112,7 +130,7 @@ func Abbr(t gopacket.LayerType) string {
 	if n, ok := layerNames[t]; ok {
 		return n.abbr
 	}
-	name := t.String()
+	name := typeName(t)
 	if strings.HasPrefix(name, "ICMPv6") {
 		return "icmpv6"
 	}
