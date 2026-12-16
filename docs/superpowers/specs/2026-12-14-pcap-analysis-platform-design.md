@@ -830,7 +830,7 @@ v1 的 6 份计划（后端基础、解析引擎两期、应用层协议、入�
 
 | 阶段 | 内容 | 状态 |
 |---|---|---|
-| 1. 解析事实与数据模型扩展 | 迁移 002；包级事实（TCP 标志/异常、载荷长度、畸形/校验错、服务识别）；协议分层；主机/MAC/端口/ARP/DHCP 清单；查询 API | 第 7 份计划（本节先规定需求） |
+| 1. 解析事实与数据模型扩展 | 迁移 002；包级事实（TCP 标志/异常、载荷长度、畸形/校验错、服务识别）；协议分层；主机/MAC/端口/ARP/DHCP 清单；查询 API | **已完成**（第 7 份计划，2026-12-16 合并，提交 `47bc630`） |
 | 2. 数据包工作台增强与流量总览 | 显示过滤器表达式与快捷 chips、端口列与排序、时间范围框选、跟踪流入口、导出 CSV/pcap；协议分层页、完整会话/端点页、扩展图表、拓扑 | 待规划 |
 | 3. 应用层分析 | DNS/HTTP/TLS 事务与会话、X.509 证书解析、JA3/JA4、文件提取、明文凭据与令牌 | 待规划 |
 | 4. TCP/UDP 流与取证基础 | 流重组与 Follow Stream、RTT/重传/状态/排序；主机清单页、凭据/文件页 | 待规划 |
@@ -868,20 +868,20 @@ v1 的 6 份计划（后端基础、解析引擎两期、应用层协议、入�
 `decode.Result` 在原有 `Packet`/`Tree` 之外提供状态分析与聚合所需的临时事实：`Layers []LayerSpan`（按最外层到最内层，`Name` 和 `Bytes`）、`TTL int`（最外层 IPv4 TTL 或 IPv6 Hop Limit）、`TCP *TCPDetail`（最外层有效 TCP 段的 `Seq/Ack/Window/Flags/PayloadLen`）、`DHCP *DHCPDetail`。
 
 - **服务识别 `service`**：先看已解码的层（DNS→`dns`、mDNS→`mdns`、HTTP 请求/响应→`http`、TLS→`tls`、DHCPv4→`dhcp`、DHCPv6→`dhcpv6`、NTP→`ntp`、SIP→`sip`）；否则 TCP/UDP 按端口表取目的端口优先、再取源端口：20 `ftp-data`、21 `ftp`、22 `ssh`、23 `telnet`、25 `smtp`、53 `dns`、67/68 `dhcp`、69 `tftp`、80 `http`、110 `pop3`、123 `ntp`、137/138/139 `smb`、143 `imap`、161/162 `snmp`、443 `tls`、445 `smb`、514 `syslog`、853 `dot`、1900 `ssdp`、2049 `nfs`、3306 `mysql`、5353 `mdns`、5432 `postgresql`、6379 `redis`、8080 `http-proxy`、8443 `tls`。未识别为空串。
-- **协议分层路径**：遍历解码后的层列表（含 Data 层），每层名字取协议缩写（`eth`、`ipv4`、`tcp`、`udp`、`http`、`tls`、`dns`、`mdns`、`dhcp`、`data` 等）；Data 层在 `service` 非空时用 `service` 替换 `data`；每层字节数为 `len(LayerContents()) + len(LayerPayload())`（从该层起点到帧尾的字节数，因此上层字节是下层字节的子集，各自占比相对于总帧字节）。
+- **协议分层路径**：遍历解码后的层列表（含 Data 层），每层名字取协议缩写（`eth`、`ipv4`、`tcp`、`udp`、`http`、`tls`、`dns`、`mdns`、`dhcp`、`data` 等）；Data 层在 `service` 非空时用 `service` 替换 `data`；与包的 `layers` 列一致，gopacket 在 `ICMPv6` 头之后附加的消息类型子层（如 `ICMPv6Echo`）不再单独计入 span；每层字节数为 `len(LayerContents()) + len(LayerPayload())`（从该层起点到帧尾的字节数，因此上层字节是下层字节的子集，各自占比相对于总帧字节）。
 - **畸形 `malformed`**：协议树递归查找节点名等于 `Malformed Packet` 或以 `[Malformed` 开头；解码 panic 走 `Undecoded` 时也为真。
-- **校验和 `checksum_bad`**：当 `wire_len > cap_len`（抓包截断）时跳过全部校验；否则校验最外层 IPv4 头（`VerifyChecksum`）、TCP、UDP（IPv4 下校验和为 0 表示未启用，视为有效）、ICMPv4、ICMPv6（TCP/UDP/ICMPv6 用最近的外层 IP 设置伪首部）；IP 分片（IPv4 分片标志/偏移非 0 或存在 IPv6 Fragment 头）跳过传输层校验；校验函数返回错误视为不支持并跳过，只有明确 `Valid=false` 时才置 `checksum_bad`。
+- **校验和 `checksum_bad`**：当 `wire_len > cap_len`（抓包截断）时跳过全部校验；否则校验最外层 IPv4 头（`VerifyChecksum`，内层隧道 IPv4 头只在更新伪首部/分片状态时不校验）、TCP、UDP、ICMPv4、ICMPv6（TCP/UDP/ICMPv6 用最近的外层 IP 设置伪首部；头长度不足最小值 TCP <20 字节、UDP <8 字节时跳过该层）；IPv4 UDP 校验和为 0 表示未启用，视为有效；IPv6 UDP 校验和为 0 按 RFC 8200 视为错误；IP 分片（IPv4 分片标志/偏移非 0 或存在 IPv6 Fragment 头）跳过 TCP/UDP/ICMP 的传输层校验；校验函数返回错误视为不支持并跳过，只有明确 `Valid=false` 时才置 `checksum_bad`。
 - **DHCP 详情**：取解码出的 `DHCPv4` 层，按 17.1.1 的字段规则提取。
 
 `model.Packet` 的 JSON 增加 `tcp_flags`、`tcp_anomalies`、`payload_len`、`malformed`、`checksum_bad`、`service` 六个字段（旧客户端可忽略）。`tcp_flags`/`tcp_anomalies` 位常量定义在 `internal/model/facts.go`。
 
 #### 17.1.3 TCP 异常与事实聚合（`internal/analyze`）
 
-每次解析一个捕获创建一个 `analyze.Analyzer`；`Observe(*decode.Result)` 在解码后、入库前更新该包的 `tcp_anomalies` 并累计批内事实；`Take()` 返回自上次调用以来的一批 `model.BatchFacts` 并清空批累计（TCP 流状态跨批保留，重启/重新解析时从头计算）。
+每次解析一个捕获创建一个 `analyze.Analyzer`；`Observe(*decode.Result)` 在解码及协议树编码成功后、入库前更新该包的 `tcp_anomalies` 并累计批内事实；`Snapshot()` 返回自上次清空以来的一批 `model.BatchFacts` 但不清理累计，`ResetBatch()` 清空批累计（保留 TCP 流状态与路径缓存），`Take()` 等价于 `Snapshot` 后 `ResetBatch`（TCP 流状态跨批保留，重启/重新解析时从头计算）。worker 在批次入库事务成功后才调用 `ResetBatch()`；入库失败或取消时保留未提交的批与事实，随关闭/重试再次写入。批满判断在解码下一包之前进行，并按 `len(p.Data)` 判断 8 MiB 阈值。
 
 TCP 异常以方向流 `(src_ip, src_port, dst_ip, dst_port)` 为状态单位，序号比较用相对该方向首个序号的 32 位有符号偏移（处理回绕）：
 
-- **重传**：同一方向流再次看到相同序号的 SYN；或携带载荷的段 `[seq, seq+payload_len)` 与已见过的载荷区间有重叠。区间按起始排序合并。
+- **重传**：同一方向流再次看到相同序号的 SYN；或携带载荷的段与已见过的载荷区间有重叠。SYN 消耗一个序号，带载荷的 SYN 的载荷区间为 `[seq+1, seq+1+payload_len)`；其他段的载荷区间为 `[seq, seq+payload_len)`。区间按起始有序、不重叠且不相接，增量合并（顺序流走尾部追加/合并的常数快路径，乱序用二分查找局部合并）。
 - **缺口**：已有期望下一序号（开始于 SYN 序号 + 1 或首段载荷末尾）时，新载荷段的起始偏移大于期望值。
 - **零窗口**：TCP 窗口字段为 0 的段。
 - **重复 ACK**：纯 ACK（ACK 置位，SYN/FIN/RST 均未置位，`payload_len = 0`）的 Ack 号与窗口都等于同一方向流上一个纯 ACK。
