@@ -64,6 +64,12 @@ export interface Packet {
   checksum_bad: boolean;
   service: string;
   app_flags: number;
+  dns_qname: string;
+  dns_qtype: string;
+  http_method: string;
+  http_host: string;
+  http_uri: string;
+  http_status: number;
 }
 
 export interface TreeNode {
@@ -254,4 +260,78 @@ export interface Topology {
   nodes: TopologyNode[];
   edges: TopologyEdge[];
   total_hosts: number;
+}
+
+export interface DNSTransaction {
+  id: number;
+  client_ip: string;
+  server_ip: string;
+  qname: string;
+  qtype: string;
+  rcode: string;
+  answers: string[];
+  query_seq: number;
+  response_seq: number;
+  query_ts: string | null;
+  response_ts: string | null;
+  latency_ms: number;
+  responded: boolean;
+}
+
+export interface DNSSummary {
+  queries: number;
+  responses: number;
+  matched: number;
+  nxdomain: number;
+  servfail: number;
+  unanswered: number;
+  orphans: number;
+  avg_latency_ms: number;
+}
+
+export interface DNSReport {
+  total: number;
+  items: DNSTransaction[];
+  summary: DNSSummary;
+}
+
+export interface HTTPTransaction {
+  client_ip: string;
+  client_port: number | null;
+  server_ip: string;
+  server_port: number | null;
+  request_seq: number;
+  response_seq: number;
+  request_ts: string | null;
+  response_ts: string | null;
+  method: string;
+  uri: string;
+  version: string;
+  host: string;
+  status_code: number;
+  reason: string;
+  content_type: string;
+  content_length: number;
+  user_agent: string;
+  request_body_len: number;
+  response_body_len: number;
+  duration_ms: number;
+  responded: boolean;
+}
+
+export interface HTTPSummary {
+  requests: number;
+  responses: number;
+  matched: number;
+  incomplete: number;
+  orphans: number;
+  status_4xx: number;
+  status_5xx: number;
+  avg_duration_ms: number;
+}
+
+export interface HTTPReport {
+  total: number;
+  items: HTTPTransaction[];
+  summary: HTTPSummary;
 }
