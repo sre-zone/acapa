@@ -106,10 +106,7 @@ func (f *tcpFlow) offset(seq uint32) int64 {
 func (a *Analyzer) Observe(res *decode.Result) {
 	pkt := &res.Packet
 	if res.TCP != nil {
-		var key flowKey
-		if pkt.SrcIP != "" {
-			key.srcIP, key.dstIP = pkt.SrcIP, pkt.DstIP
-		}
+		key := flowKey{srcIP: pkt.SrcIP, dstIP: pkt.DstIP}
 		if pkt.SrcPort != nil {
 			key.srcPort = *pkt.SrcPort
 		}
@@ -150,14 +147,17 @@ func (f *tcpFlow) observe(tcp *decode.TCPDetail) uint8 {
 		}
 	}
 	if tcp.PayloadLen > 0 {
-		off := f.offset(tcp.Seq)
-		end := off + int64(tcp.PayloadLen)
-		if f.overlaps(off, end) {
+		start := f.offset(tcp.Seq)
+		if tcp.Flags&model.TCPFlagSYN != 0 {
+			start++
+		}
+		end := start + int64(tcp.PayloadLen)
+		if f.overlaps(start, end) {
 			anomalies |= model.TCPAnomalyRetransmission
 		}
-		f.addInterval(off, end)
+		f.addInterval(start, end)
 		if f.hasExpected {
-			if off > f.expected {
+			if start > f.expected {
 				anomalies |= model.TCPAnomalyGap
 			}
 			if end > f.expected {

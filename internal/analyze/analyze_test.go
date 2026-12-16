@@ -218,3 +218,42 @@ func TestDHCPFactAndTCPStateAcrossBatches(t *testing.T) {
 		t.Errorf("retransmission across Take = %d, want retransmission bit", tcp2.Packet.TCPAnomalies)
 	}
 }
+
+func TestSYNWithPayloadSequence(t *testing.T) {
+	a := New()
+	observe := func(seq uint32, flags uint16, payload int) uint8 {
+		res := tcpPacket("10.0.0.1", "10.0.0.2", 40010, 80, seq, 0, 65535, flags, payload)
+		a.Observe(&res)
+		return res.Packet.TCPAnomalies
+	}
+	if got := observe(1000, model.TCPFlagSYN, 5); got != 0 {
+		t.Errorf("SYN with payload = %d, want 0", got)
+	}
+	if got := observe(1006, model.TCPFlagACK, 5); got != 0 {
+		t.Errorf("segment after SYN payload = %d, want no gap or retransmission", got)
+	}
+	if got := observe(1000, model.TCPFlagSYN, 5); got&model.TCPAnomalyRetransmission == 0 || got&model.TCPAnomalyGap != 0 {
+		t.Errorf("retransmitted SYN payload = %d, want retransmission and no gap", got)
+	}
+	if got := observe(1011, model.TCPFlagACK, 5); got != 0 {
+		t.Errorf("segment after retransmitted SYN payload = %d, want no gap", got)
+	}
+}
+
+func TestTCPSequenceWrapAround(t *testing.T) {
+	a := New()
+	observe := func(srcPort uint16, seq uint32, payload int) uint8 {
+		res := tcpPacket("10.0.0.1", "10.0.0.2", srcPort, 80, seq, 0, 65535, model.TCPFlagACK, payload)
+		a.Observe(&res)
+		return res.Packet.TCPAnomalies
+	}
+	if got := observe(40020, 0xfffffffe, 4); got != 0 {
+		t.Errorf("first payload = %d, want 0", got)
+	}
+	if got := observe(40020, 2, 4); got != 0 {
+		t.Errorf("wrapped payload = %d, want no gap or retransmission", got)
+	}
+	if got := observe(40020, 0xffffffff, 2); got&model.TCPAnomalyRetransmission == 0 {
+		t.Errorf("wrapped retransmission = %d, want retransmission bit", got)
+	}
+}
