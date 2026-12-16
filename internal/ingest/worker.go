@@ -24,7 +24,6 @@ package ingest
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -248,10 +247,7 @@ func decodeRow(p *pcapfile.Packet) (row store.PacketRow, err error) {
 	}()
 	frame := model.Frame{Seq: p.Seq, Timestamp: p.Timestamp, CapLen: p.CapLen, WireLen: p.WireLen}
 	res := decodePacket(p.Data, p.LinkType, frame)
-	tree, jerr := json.Marshal(res.Tree)
-	if jerr != nil {
-		return store.PacketRow{}, fmt.Errorf("encode the tree of packet %d: %w", p.Seq, jerr)
-	}
+	tree := model.MarshalNode(res.Tree)
 	raw := append([]byte(nil), p.Data...)
 	return store.PacketRow{Packet: res.Packet, Tree: tree, Raw: raw}, nil
 }
