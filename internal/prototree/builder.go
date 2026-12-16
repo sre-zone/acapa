@@ -44,6 +44,7 @@ type builder struct {
 	node *model.Node
 	buf  []byte
 	base int
+	lead int
 	root *builder
 	at   int
 	why  string
@@ -51,9 +52,15 @@ type builder struct {
 
 // newBuilder starts a builder for the header of node: contents are its bytes and they start at offset of the packet.
 func newBuilder(node *model.Node, data []byte, offset int, contents []byte) *builder {
+	return newBuilderBehind(node, data, offset, 0, contents)
+}
+
+// newBuilderBehind is newBuilder for a header that gopacket handed over without the lead bytes in front of it (the
+// length prefix of a DNS message over TCP). They belong to the node and can be given positions from -lead to 0.
+func newBuilderBehind(node *model.Node, data []byte, offset, lead int, contents []byte) *builder {
 	node.Offset = min(offset, len(data))
-	node.Length = min(len(contents), len(data)-node.Offset)
-	b := &builder{node: node, buf: contents, base: node.Offset}
+	node.Length = min(lead+len(contents), len(data)-node.Offset)
+	b := &builder{node: node, buf: contents, base: min(node.Offset+lead, len(data)), lead: lead}
 	b.root = b
 	return b
 }
@@ -90,7 +97,7 @@ func (b *builder) bytes(at, n int) []byte {
 
 // has reports whether the header holds n bytes from at; when it does not, that becomes the header's problem.
 func (b *builder) has(at, n int) bool {
-	if at < 0 || n < 0 || at+n > len(b.buf) {
+	if at < -b.lead || n < 0 || at+n > len(b.buf) {
 		b.fail(at, "%d byte(s) at %d lie beyond the %d-byte header", n, at, len(b.buf))
 		return false
 	}
@@ -135,8 +142,8 @@ func (b *builder) group(parent *model.Node, at, size int, name, show string) *mo
 }
 
 func (b *builder) add(parent, n *model.Node, at, size int) *model.Node {
-	n.Offset = b.base + min(max(at, 0), len(b.buf))
-	n.Length = min(size, max(len(b.buf)-max(at, 0), 0))
+	n.Offset = b.base + min(max(at, -b.lead), len(b.buf))
+	n.Length = min(size, max(len(b.buf)-max(at, -b.lead), 0))
 	parent.Children = append(parent.Children, n)
 	return n
 }

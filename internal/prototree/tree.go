@@ -23,6 +23,7 @@ THE SOFTWARE.
 package prototree
 
 import (
+	"encoding/binary"
 	"fmt"
 	"reflect"
 	"strconv"
@@ -49,7 +50,8 @@ func Build(data []byte, frame model.Frame, ls []gopacket.Layer, describe func(ls
 			i += extra
 			contents = data[offset:min(offset+len(contents)+len(l.LayerPayload()), len(data))]
 		}
-		node := layerNode(l, contents, data, offset)
+		lead := lead(ls, i, contents)
+		node := layerNode(l, contents, data, offset, lead)
 		if describe != nil && node.Abbr != "data" && node.Abbr != "malformed" {
 			node.Show = describe(ls, header)
 		}
@@ -59,7 +61,7 @@ func Build(data []byte, frame model.Frame, ls []gopacket.Layer, describe func(ls
 			return root
 		}
 		headerLen, payloadLen := len(l.LayerContents()), len(l.LayerPayload())
-		next := offset + len(contents)
+		next := offset + len(contents) + lead
 		// A payload too long to lie behind the layer's header inside the frame lies within the header itself (802.11
 		// information elements), so the next layers start there.
 		if inside := offset + headerLen - payloadLen; headerLen+payloadLen > len(data)-offset && inside > offset {
@@ -120,7 +122,23 @@ func withHeader(ls []gopacket.Layer, i int) int {
 	return n
 }
 
-func layerNode(l gopacket.Layer, contents, data []byte, offset int) *model.Node {
+// lead returns how many bytes in front of the contents belong to the layer: gopacket hands a DNS message over TCP to
+// the tree without the two-byte length in front of it.
+func lead(ls []gopacket.Layer, i int, contents []byte) int {
+	if i == 0 {
+		return 0
+	}
+	if _, dns := ls[i].(*layers.DNS); !dns {
+		return 0
+	}
+	payload := ls[i-1].LayerPayload()
+	if len(payload) >= len(contents)+2 && int(binary.BigEndian.Uint16(payload)) == len(contents) {
+		return 2
+	}
+	return 0
+}
+
+func layerNode(l gopacket.Layer, contents, data []byte, offset, lead int) *model.Node {
 	switch v := l.(type) {
 	case *gopacket.Payload, *gopacket.Fragment:
 		return dataNode(contents, offset)
@@ -129,7 +147,7 @@ func layerNode(l gopacket.Layer, contents, data []byte, offset int) *model.Node 
 		return &model.Node{Name: "Malformed Packet", Abbr: "malformed", Show: "Malformed Packet: " + v.Error().Error(),
 			Offset: offset, Length: max(len(data)-offset, 0)}
 	}
-	b := newBuilder(&model.Node{Name: DisplayName(l.LayerType()), Abbr: Abbr(l.LayerType())}, data, offset, contents)
+	b := newBuilderBehind(&model.Node{Name: DisplayName(l.LayerType()), Abbr: Abbr(l.LayerType())}, data, offset, lead, contents)
 	if b.node.Length == 0 {
 		// A layer gopacket listed but failed to decode has no header bytes, so its fields are all zero.
 		return b.node

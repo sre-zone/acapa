@@ -1,0 +1,488 @@
+{
+  "Query for an A record": {"name":"Domain Name System","abbr":"dns","show":"Standard query 0x1a2b A www.example.com","offset":42,"length":33,"children":[
+    {"name":"Transaction ID","show":"Transaction ID: 0x1a2b","field":"dns.id","value":"0x1a2b","offset":42,"length":2},
+    {"name":"Flags","show":"Flags: 0x0100 Standard query","field":"dns.flags","value":"0x0100","offset":44,"length":2,"children":[
+      {"name":"Response","show":"Response: Message is a query","field":"dns.flags.response","value":"0","offset":44,"length":2},
+      {"name":"Opcode","show":"Opcode: Standard query (0)","field":"dns.flags.opcode","value":"0","offset":44,"length":2},
+      {"name":"Truncated","show":"Truncated: Message is not truncated","field":"dns.flags.truncated","value":"0","offset":44,"length":2},
+      {"name":"Recursion desired","show":"Recursion desired: Do query recursively","field":"dns.flags.recdesired","value":"1","offset":44,"length":2},
+      {"name":"Z","show":"Z: reserved (0)","field":"dns.flags.z","value":"0","offset":44,"length":2},
+      {"name":"Non-authenticated data","show":"Non-authenticated data: Unacceptable","field":"dns.flags.checkdisable","value":"0","offset":44,"length":2}
+    ]},
+    {"name":"Questions","show":"Questions: 1","field":"dns.count.queries","value":"1","offset":46,"length":2},
+    {"name":"Answer RRs","show":"Answer RRs: 0","field":"dns.count.answers","value":"0","offset":48,"length":2},
+    {"name":"Authority RRs","show":"Authority RRs: 0","field":"dns.count.auth_rr","value":"0","offset":50,"length":2},
+    {"name":"Additional RRs","show":"Additional RRs: 0","field":"dns.count.add_rr","value":"0","offset":52,"length":2},
+    {"name":"Queries","offset":54,"length":21,"children":[
+      {"name":"www.example.com: type A, class IN","offset":54,"length":21,"children":[
+        {"name":"Name","show":"Name: www.example.com","field":"dns.qry.name","value":"www.example.com","offset":54,"length":17},
+        {"name":"Type","show":"Type: A (1) (Host Address)","field":"dns.qry.type","value":"1","offset":71,"length":2},
+        {"name":"Class","show":"Class: IN (0x0001)","field":"dns.qry.class","value":"0x0001","offset":73,"length":2}
+      ]}
+    ]}
+  ]},
+  "Query with two questions": {"name":"Domain Name System","abbr":"dns","show":"Standard query 0x0001 A www.example.com, AAAA example.com","offset":42,"length":50,"children":[
+    {"name":"Transaction ID","show":"Transaction ID: 0x0001","field":"dns.id","value":"0x0001","offset":42,"length":2},
+    {"name":"Flags","show":"Flags: 0x0120 Standard query","field":"dns.flags","value":"0x0120","offset":44,"length":2,"children":[
+      {"name":"Response","show":"Response: Message is a query","field":"dns.flags.response","value":"0","offset":44,"length":2},
+      {"name":"Opcode","show":"Opcode: Standard query (0)","field":"dns.flags.opcode","value":"0","offset":44,"length":2},
+      {"name":"Truncated","show":"Truncated: Message is not truncated","field":"dns.flags.truncated","value":"0","offset":44,"length":2},
+      {"name":"Recursion desired","show":"Recursion desired: Do query recursively","field":"dns.flags.recdesired","value":"1","offset":44,"length":2},
+      {"name":"Z","show":"Z: reserved (0)","field":"dns.flags.z","value":"0","offset":44,"length":2},
+      {"name":"AD bit","show":"AD bit: Set","field":"dns.flags.ad","value":"1","offset":44,"length":2},
+      {"name":"Non-authenticated data","show":"Non-authenticated data: Unacceptable","field":"dns.flags.checkdisable","value":"0","offset":44,"length":2}
+    ]},
+    {"name":"Questions","show":"Questions: 2","field":"dns.count.queries","value":"2","offset":46,"length":2},
+    {"name":"Answer RRs","show":"Answer RRs: 0","field":"dns.count.answers","value":"0","offset":48,"length":2},
+    {"name":"Authority RRs","show":"Authority RRs: 0","field":"dns.count.auth_rr","value":"0","offset":50,"length":2},
+    {"name":"Additional RRs","show":"Additional RRs: 0","field":"dns.count.add_rr","value":"0","offset":52,"length":2},
+    {"name":"Queries","offset":54,"length":38,"children":[
+      {"name":"www.example.com: type A, class IN","offset":54,"length":21,"children":[
+        {"name":"Name","show":"Name: www.example.com","field":"dns.qry.name","value":"www.example.com","offset":54,"length":17},
+        {"name":"Type","show":"Type: A (1) (Host Address)","field":"dns.qry.type","value":"1","offset":71,"length":2},
+        {"name":"Class","show":"Class: IN (0x0001)","field":"dns.qry.class","value":"0x0001","offset":73,"length":2}
+      ]},
+      {"name":"example.com: type AAAA, class IN","offset":75,"length":17,"children":[
+        {"name":"Name","show":"Name: example.com","field":"dns.qry.name","value":"example.com","offset":75,"length":13},
+        {"name":"Type","show":"Type: AAAA (28) (IP6 Address)","field":"dns.qry.type","value":"28","offset":88,"length":2},
+        {"name":"Class","show":"Class: IN (0x0001)","field":"dns.qry.class","value":"0x0001","offset":90,"length":2}
+      ]}
+    ]}
+  ]},
+  "Query with an opcode Wireshark does not know": {"name":"Domain Name System","abbr":"dns","show":"Unknown operation (9) 0x0002 A www.example.com","offset":42,"length":33,"children":[
+    {"name":"Transaction ID","show":"Transaction ID: 0x0002","field":"dns.id","value":"0x0002","offset":42,"length":2},
+    {"name":"Flags","show":"Flags: 0x4800 Unknown operation","field":"dns.flags","value":"0x4800","offset":44,"length":2,"children":[
+      {"name":"Response","show":"Response: Message is a query","field":"dns.flags.response","value":"0","offset":44,"length":2},
+      {"name":"Opcode","show":"Opcode: Unknown (9)","field":"dns.flags.opcode","value":"9","offset":44,"length":2},
+      {"name":"Truncated","show":"Truncated: Message is not truncated","field":"dns.flags.truncated","value":"0","offset":44,"length":2},
+      {"name":"Recursion desired","show":"Recursion desired: Don't do query recursively","field":"dns.flags.recdesired","value":"0","offset":44,"length":2},
+      {"name":"Z","show":"Z: reserved (0)","field":"dns.flags.z","value":"0","offset":44,"length":2},
+      {"name":"Non-authenticated data","show":"Non-authenticated data: Unacceptable","field":"dns.flags.checkdisable","value":"0","offset":44,"length":2}
+    ]},
+    {"name":"Questions","show":"Questions: 1","field":"dns.count.queries","value":"1","offset":46,"length":2},
+    {"name":"Answer RRs","show":"Answer RRs: 0","field":"dns.count.answers","value":"0","offset":48,"length":2},
+    {"name":"Authority RRs","show":"Authority RRs: 0","field":"dns.count.auth_rr","value":"0","offset":50,"length":2},
+    {"name":"Additional RRs","show":"Additional RRs: 0","field":"dns.count.add_rr","value":"0","offset":52,"length":2},
+    {"name":"Queries","offset":54,"length":21,"children":[
+      {"name":"www.example.com: type A, class IN","offset":54,"length":21,"children":[
+        {"name":"Name","show":"Name: www.example.com","field":"dns.qry.name","value":"www.example.com","offset":54,"length":17},
+        {"name":"Type","show":"Type: A (1) (Host Address)","field":"dns.qry.type","value":"1","offset":71,"length":2},
+        {"name":"Class","show":"Class: IN (0x0001)","field":"dns.qry.class","value":"0x0001","offset":73,"length":2}
+      ]}
+    ]}
+  ]},
+  "Response with answers that use name compression": {"name":"Domain Name System","abbr":"dns","show":"Standard query response 0x1a2b A www.example.com CNAME example.com A 93.184.216.34 NS ns1.example.com A 192.0.2.53","offset":42,"length":119,"children":[
+    {"name":"Transaction ID","show":"Transaction ID: 0x1a2b","field":"dns.id","value":"0x1a2b","offset":42,"length":2},
+    {"name":"Flags","show":"Flags: 0x8180 Standard query response, No error","field":"dns.flags","value":"0x8180","offset":44,"length":2,"children":[
+      {"name":"Response","show":"Response: Message is a response","field":"dns.flags.response","value":"1","offset":44,"length":2},
+      {"name":"Opcode","show":"Opcode: Standard query (0)","field":"dns.flags.opcode","value":"0","offset":44,"length":2},
+      {"name":"Authoritative","show":"Authoritative: Server is not an authority for domain","field":"dns.flags.authoritative","value":"0","offset":44,"length":2},
+      {"name":"Truncated","show":"Truncated: Message is not truncated","field":"dns.flags.truncated","value":"0","offset":44,"length":2},
+      {"name":"Recursion desired","show":"Recursion desired: Do query recursively","field":"dns.flags.recdesired","value":"1","offset":44,"length":2},
+      {"name":"Recursion available","show":"Recursion available: Server can do recursive queries","field":"dns.flags.recavail","value":"1","offset":44,"length":2},
+      {"name":"Z","show":"Z: reserved (0)","field":"dns.flags.z","value":"0","offset":44,"length":2},
+      {"name":"Answer authenticated","show":"Answer authenticated: Answer/authority portion was not authenticated by the server","field":"dns.flags.authenticated","value":"0","offset":44,"length":2},
+      {"name":"Non-authenticated data","show":"Non-authenticated data: Unacceptable","field":"dns.flags.checkdisable","value":"0","offset":44,"length":2},
+      {"name":"Reply code","show":"Reply code: No error (0)","field":"dns.flags.rcode","value":"0","offset":44,"length":2}
+    ]},
+    {"name":"Questions","show":"Questions: 1","field":"dns.count.queries","value":"1","offset":46,"length":2},
+    {"name":"Answer RRs","show":"Answer RRs: 2","field":"dns.count.answers","value":"2","offset":48,"length":2},
+    {"name":"Authority RRs","show":"Authority RRs: 1","field":"dns.count.auth_rr","value":"1","offset":50,"length":2},
+    {"name":"Additional RRs","show":"Additional RRs: 1","field":"dns.count.add_rr","value":"1","offset":52,"length":2},
+    {"name":"Queries","offset":54,"length":21,"children":[
+      {"name":"www.example.com: type A, class IN","offset":54,"length":21,"children":[
+        {"name":"Name","show":"Name: www.example.com","field":"dns.qry.name","value":"www.example.com","offset":54,"length":17},
+        {"name":"Type","show":"Type: A (1) (Host Address)","field":"dns.qry.type","value":"1","offset":71,"length":2},
+        {"name":"Class","show":"Class: IN (0x0001)","field":"dns.qry.class","value":"0x0001","offset":73,"length":2}
+      ]}
+    ]},
+    {"name":"Answers","offset":75,"length":41,"children":[
+      {"name":"www.example.com: type CNAME, class IN","offset":75,"length":25,"children":[
+        {"name":"Name","show":"Name: www.example.com","field":"dns.resp.name","value":"www.example.com","offset":75,"length":2},
+        {"name":"Type","show":"Type: CNAME (5) (Canonical NAME for an alias)","field":"dns.resp.type","value":"5","offset":77,"length":2},
+        {"name":"Class","show":"Class: IN (0x0001)","field":"dns.resp.class","value":"0x0001","offset":79,"length":2},
+        {"name":"Time to live","show":"Time to live: 300 (5 minutes)","field":"dns.resp.ttl","value":"300","offset":81,"length":4},
+        {"name":"Data length","show":"Data length: 13","field":"dns.resp.len","value":"13","offset":85,"length":2},
+        {"name":"CNAME","show":"CNAME: example.com","field":"dns.cname","value":"example.com","offset":87,"length":13}
+      ]},
+      {"name":"www.example.com: type A, class IN","offset":100,"length":16,"children":[
+        {"name":"Name","show":"Name: www.example.com","field":"dns.resp.name","value":"www.example.com","offset":100,"length":2},
+        {"name":"Type","show":"Type: A (1) (Host Address)","field":"dns.resp.type","value":"1","offset":102,"length":2},
+        {"name":"Class","show":"Class: IN (0x0001)","field":"dns.resp.class","value":"0x0001","offset":104,"length":2},
+        {"name":"Time to live","show":"Time to live: 60 (1 minute)","field":"dns.resp.ttl","value":"60","offset":106,"length":4},
+        {"name":"Data length","show":"Data length: 4","field":"dns.resp.len","value":"4","offset":110,"length":2},
+        {"name":"Address","show":"Address: 93.184.216.34","field":"dns.a","value":"93.184.216.34","offset":112,"length":4}
+      ]}
+    ]},
+    {"name":"Authoritative nameservers","offset":116,"length":29,"children":[
+      {"name":"www.example.com: type NS, class IN","offset":116,"length":29,"children":[
+        {"name":"Name","show":"Name: www.example.com","field":"dns.resp.name","value":"www.example.com","offset":116,"length":2},
+        {"name":"Type","show":"Type: NS (2) (authoritative Name Server)","field":"dns.resp.type","value":"2","offset":118,"length":2},
+        {"name":"Class","show":"Class: IN (0x0001)","field":"dns.resp.class","value":"0x0001","offset":120,"length":2},
+        {"name":"Time to live","show":"Time to live: 3600 (1 hour)","field":"dns.resp.ttl","value":"3600","offset":122,"length":4},
+        {"name":"Data length","show":"Data length: 17","field":"dns.resp.len","value":"17","offset":126,"length":2},
+        {"name":"Name Server","show":"Name Server: ns1.example.com","field":"dns.ns","value":"ns1.example.com","offset":128,"length":17}
+      ]}
+    ]},
+    {"name":"Additional records","offset":145,"length":16,"children":[
+      {"name":"www.example.com: type A, class IN","offset":145,"length":16,"children":[
+        {"name":"Name","show":"Name: www.example.com","field":"dns.resp.name","value":"www.example.com","offset":145,"length":2},
+        {"name":"Type","show":"Type: A (1) (Host Address)","field":"dns.resp.type","value":"1","offset":147,"length":2},
+        {"name":"Class","show":"Class: IN (0x0001)","field":"dns.resp.class","value":"0x0001","offset":149,"length":2},
+        {"name":"Time to live","show":"Time to live: 3600 (1 hour)","field":"dns.resp.ttl","value":"3600","offset":151,"length":4},
+        {"name":"Data length","show":"Data length: 4","field":"dns.resp.len","value":"4","offset":155,"length":2},
+        {"name":"Address","show":"Address: 192.0.2.53","field":"dns.a","value":"192.0.2.53","offset":157,"length":4}
+      ]}
+    ]}
+  ]},
+  "Response with no such name": {"name":"Domain Name System","abbr":"dns","show":"Standard query response 0x1a2c No such name A www.example.com","offset":42,"length":33,"children":[
+    {"name":"Transaction ID","show":"Transaction ID: 0x1a2c","field":"dns.id","value":"0x1a2c","offset":42,"length":2},
+    {"name":"Flags","show":"Flags: 0x8183 Standard query response, No such name","field":"dns.flags","value":"0x8183","offset":44,"length":2,"children":[
+      {"name":"Response","show":"Response: Message is a response","field":"dns.flags.response","value":"1","offset":44,"length":2},
+      {"name":"Opcode","show":"Opcode: Standard query (0)","field":"dns.flags.opcode","value":"0","offset":44,"length":2},
+      {"name":"Authoritative","show":"Authoritative: Server is not an authority for domain","field":"dns.flags.authoritative","value":"0","offset":44,"length":2},
+      {"name":"Truncated","show":"Truncated: Message is not truncated","field":"dns.flags.truncated","value":"0","offset":44,"length":2},
+      {"name":"Recursion desired","show":"Recursion desired: Do query recursively","field":"dns.flags.recdesired","value":"1","offset":44,"length":2},
+      {"name":"Recursion available","show":"Recursion available: Server can do recursive queries","field":"dns.flags.recavail","value":"1","offset":44,"length":2},
+      {"name":"Z","show":"Z: reserved (0)","field":"dns.flags.z","value":"0","offset":44,"length":2},
+      {"name":"Answer authenticated","show":"Answer authenticated: Answer/authority portion was not authenticated by the server","field":"dns.flags.authenticated","value":"0","offset":44,"length":2},
+      {"name":"Non-authenticated data","show":"Non-authenticated data: Unacceptable","field":"dns.flags.checkdisable","value":"0","offset":44,"length":2},
+      {"name":"Reply code","show":"Reply code: No such name (3)","field":"dns.flags.rcode","value":"3","offset":44,"length":2}
+    ]},
+    {"name":"Questions","show":"Questions: 1","field":"dns.count.queries","value":"1","offset":46,"length":2},
+    {"name":"Answer RRs","show":"Answer RRs: 0","field":"dns.count.answers","value":"0","offset":48,"length":2},
+    {"name":"Authority RRs","show":"Authority RRs: 0","field":"dns.count.auth_rr","value":"0","offset":50,"length":2},
+    {"name":"Additional RRs","show":"Additional RRs: 0","field":"dns.count.add_rr","value":"0","offset":52,"length":2},
+    {"name":"Queries","offset":54,"length":21,"children":[
+      {"name":"www.example.com: type A, class IN","offset":54,"length":21,"children":[
+        {"name":"Name","show":"Name: www.example.com","field":"dns.qry.name","value":"www.example.com","offset":54,"length":17},
+        {"name":"Type","show":"Type: A (1) (Host Address)","field":"dns.qry.type","value":"1","offset":71,"length":2},
+        {"name":"Class","show":"Class: IN (0x0001)","field":"dns.qry.class","value":"0x0001","offset":73,"length":2}
+      ]}
+    ]}
+  ]},
+  "Response with MX, TXT and SRV records": {"name":"Domain Name System","abbr":"dns","show":"Standard query response 0x0003 A www.example.com MX 10 mail.example.com TXT SRV svc.example.com","offset":42,"length":162,"children":[
+    {"name":"Transaction ID","show":"Transaction ID: 0x0003","field":"dns.id","value":"0x0003","offset":42,"length":2},
+    {"name":"Flags","show":"Flags: 0x8180 Standard query response, No error","field":"dns.flags","value":"0x8180","offset":44,"length":2,"children":[
+      {"name":"Response","show":"Response: Message is a response","field":"dns.flags.response","value":"1","offset":44,"length":2},
+      {"name":"Opcode","show":"Opcode: Standard query (0)","field":"dns.flags.opcode","value":"0","offset":44,"length":2},
+      {"name":"Authoritative","show":"Authoritative: Server is not an authority for domain","field":"dns.flags.authoritative","value":"0","offset":44,"length":2},
+      {"name":"Truncated","show":"Truncated: Message is not truncated","field":"dns.flags.truncated","value":"0","offset":44,"length":2},
+      {"name":"Recursion desired","show":"Recursion desired: Do query recursively","field":"dns.flags.recdesired","value":"1","offset":44,"length":2},
+      {"name":"Recursion available","show":"Recursion available: Server can do recursive queries","field":"dns.flags.recavail","value":"1","offset":44,"length":2},
+      {"name":"Z","show":"Z: reserved (0)","field":"dns.flags.z","value":"0","offset":44,"length":2},
+      {"name":"Answer authenticated","show":"Answer authenticated: Answer/authority portion was not authenticated by the server","field":"dns.flags.authenticated","value":"0","offset":44,"length":2},
+      {"name":"Non-authenticated data","show":"Non-authenticated data: Unacceptable","field":"dns.flags.checkdisable","value":"0","offset":44,"length":2},
+      {"name":"Reply code","show":"Reply code: No error (0)","field":"dns.flags.rcode","value":"0","offset":44,"length":2}
+    ]},
+    {"name":"Questions","show":"Questions: 1","field":"dns.count.queries","value":"1","offset":46,"length":2},
+    {"name":"Answer RRs","show":"Answer RRs: 3","field":"dns.count.answers","value":"3","offset":48,"length":2},
+    {"name":"Authority RRs","show":"Authority RRs: 0","field":"dns.count.auth_rr","value":"0","offset":50,"length":2},
+    {"name":"Additional RRs","show":"Additional RRs: 0","field":"dns.count.add_rr","value":"0","offset":52,"length":2},
+    {"name":"Queries","offset":54,"length":21,"children":[
+      {"name":"www.example.com: type A, class IN","offset":54,"length":21,"children":[
+        {"name":"Name","show":"Name: www.example.com","field":"dns.qry.name","value":"www.example.com","offset":54,"length":17},
+        {"name":"Type","show":"Type: A (1) (Host Address)","field":"dns.qry.type","value":"1","offset":71,"length":2},
+        {"name":"Class","show":"Class: IN (0x0001)","field":"dns.qry.class","value":"0x0001","offset":73,"length":2}
+      ]}
+    ]},
+    {"name":"Answers","offset":75,"length":129,"children":[
+      {"name":"example.com: type MX, class IN","offset":75,"length":43,"children":[
+        {"name":"Name","show":"Name: example.com","field":"dns.resp.name","value":"example.com","offset":75,"length":13},
+        {"name":"Type","show":"Type: MX (15) (Mail eXchange)","field":"dns.resp.type","value":"15","offset":88,"length":2},
+        {"name":"Class","show":"Class: IN (0x0001)","field":"dns.resp.class","value":"0x0001","offset":90,"length":2},
+        {"name":"Time to live","show":"Time to live: 600 (10 minutes)","field":"dns.resp.ttl","value":"600","offset":92,"length":4},
+        {"name":"Data length","show":"Data length: 20","field":"dns.resp.len","value":"20","offset":96,"length":2},
+        {"name":"Preference","show":"Preference: 10","field":"dns.mx.preference","value":"10","offset":98,"length":2},
+        {"name":"Mail Exchange","show":"Mail Exchange: mail.example.com","field":"dns.mx.mail_exchange","value":"mail.example.com","offset":100,"length":18}
+      ]},
+      {"name":"example.com: type TXT, class IN","offset":118,"length":29,"children":[
+        {"name":"Name","show":"Name: example.com","field":"dns.resp.name","value":"example.com","offset":118,"length":13},
+        {"name":"Type","show":"Type: TXT (16) (Text strings)","field":"dns.resp.type","value":"16","offset":131,"length":2},
+        {"name":"Class","show":"Class: IN (0x0001)","field":"dns.resp.class","value":"0x0001","offset":133,"length":2},
+        {"name":"Time to live","show":"Time to live: 60 (1 minute)","field":"dns.resp.ttl","value":"60","offset":135,"length":4},
+        {"name":"Data length","show":"Data length: 6","field":"dns.resp.len","value":"6","offset":139,"length":2},
+        {"name":"TXT Length","show":"TXT Length: 5","field":"dns.txt.length","value":"5","offset":141,"length":1},
+        {"name":"TXT","show":"TXT: hello","field":"dns.txt","value":"hello","offset":142,"length":5}
+      ]},
+      {"name":"_http._tcp.example.com: type SRV, class IN","offset":147,"length":57,"children":[
+        {"name":"Name","show":"Name: _http._tcp.example.com","field":"dns.resp.name","value":"_http._tcp.example.com","offset":147,"length":24},
+        {"name":"Type","show":"Type: SRV (33) (Server Selection)","field":"dns.resp.type","value":"33","offset":171,"length":2},
+        {"name":"Class","show":"Class: IN (0x0001)","field":"dns.resp.class","value":"0x0001","offset":173,"length":2},
+        {"name":"Time to live","show":"Time to live: 120 (2 minutes)","field":"dns.resp.ttl","value":"120","offset":175,"length":4},
+        {"name":"Data length","show":"Data length: 23","field":"dns.resp.len","value":"23","offset":179,"length":2},
+        {"name":"Priority","show":"Priority: 1","field":"dns.srv.priority","value":"1","offset":181,"length":2},
+        {"name":"Weight","show":"Weight: 5","field":"dns.srv.weight","value":"5","offset":183,"length":2},
+        {"name":"Port","show":"Port: 8080","field":"dns.srv.port","value":"8080","offset":185,"length":2},
+        {"name":"Target","show":"Target: svc.example.com","field":"dns.srv.target","value":"svc.example.com","offset":187,"length":17}
+      ]}
+    ]}
+  ]},
+  "Response with an SOA record": {"name":"Domain Name System","abbr":"dns","show":"Standard query response 0x0004 A www.example.com SOA","offset":42,"length":117,"children":[
+    {"name":"Transaction ID","show":"Transaction ID: 0x0004","field":"dns.id","value":"0x0004","offset":42,"length":2},
+    {"name":"Flags","show":"Flags: 0x8580 Standard query response, No error","field":"dns.flags","value":"0x8580","offset":44,"length":2,"children":[
+      {"name":"Response","show":"Response: Message is a response","field":"dns.flags.response","value":"1","offset":44,"length":2},
+      {"name":"Opcode","show":"Opcode: Standard query (0)","field":"dns.flags.opcode","value":"0","offset":44,"length":2},
+      {"name":"Authoritative","show":"Authoritative: Server is an authority for domain","field":"dns.flags.authoritative","value":"1","offset":44,"length":2},
+      {"name":"Truncated","show":"Truncated: Message is not truncated","field":"dns.flags.truncated","value":"0","offset":44,"length":2},
+      {"name":"Recursion desired","show":"Recursion desired: Do query recursively","field":"dns.flags.recdesired","value":"1","offset":44,"length":2},
+      {"name":"Recursion available","show":"Recursion available: Server can do recursive queries","field":"dns.flags.recavail","value":"1","offset":44,"length":2},
+      {"name":"Z","show":"Z: reserved (0)","field":"dns.flags.z","value":"0","offset":44,"length":2},
+      {"name":"Answer authenticated","show":"Answer authenticated: Answer/authority portion was not authenticated by the server","field":"dns.flags.authenticated","value":"0","offset":44,"length":2},
+      {"name":"Non-authenticated data","show":"Non-authenticated data: Unacceptable","field":"dns.flags.checkdisable","value":"0","offset":44,"length":2},
+      {"name":"Reply code","show":"Reply code: No error (0)","field":"dns.flags.rcode","value":"0","offset":44,"length":2}
+    ]},
+    {"name":"Questions","show":"Questions: 1","field":"dns.count.queries","value":"1","offset":46,"length":2},
+    {"name":"Answer RRs","show":"Answer RRs: 1","field":"dns.count.answers","value":"1","offset":48,"length":2},
+    {"name":"Authority RRs","show":"Authority RRs: 0","field":"dns.count.auth_rr","value":"0","offset":50,"length":2},
+    {"name":"Additional RRs","show":"Additional RRs: 0","field":"dns.count.add_rr","value":"0","offset":52,"length":2},
+    {"name":"Queries","offset":54,"length":21,"children":[
+      {"name":"www.example.com: type A, class IN","offset":54,"length":21,"children":[
+        {"name":"Name","show":"Name: www.example.com","field":"dns.qry.name","value":"www.example.com","offset":54,"length":17},
+        {"name":"Type","show":"Type: A (1) (Host Address)","field":"dns.qry.type","value":"1","offset":71,"length":2},
+        {"name":"Class","show":"Class: IN (0x0001)","field":"dns.qry.class","value":"0x0001","offset":73,"length":2}
+      ]}
+    ]},
+    {"name":"Answers","offset":75,"length":84,"children":[
+      {"name":"example.com: type SOA, class IN","offset":75,"length":84,"children":[
+        {"name":"Name","show":"Name: example.com","field":"dns.resp.name","value":"example.com","offset":75,"length":13},
+        {"name":"Type","show":"Type: SOA (6) (Start Of a zone of Authority)","field":"dns.resp.type","value":"6","offset":88,"length":2},
+        {"name":"Class","show":"Class: IN (0x0001)","field":"dns.resp.class","value":"0x0001","offset":90,"length":2},
+        {"name":"Time to live","show":"Time to live: 1800 (30 minutes)","field":"dns.resp.ttl","value":"1800","offset":92,"length":4},
+        {"name":"Data length","show":"Data length: 61","field":"dns.resp.len","value":"61","offset":96,"length":2},
+        {"name":"Primary name server","show":"Primary name server: ns1.example.com","field":"dns.soa.mname","value":"ns1.example.com","offset":98,"length":17},
+        {"name":"Responsible authority's mailbox","show":"Responsible authority's mailbox: hostmaster.example.com","field":"dns.soa.rname","value":"hostmaster.example.com","offset":115,"length":24},
+        {"name":"Serial Number","show":"Serial Number: 2024121501","field":"dns.soa.serial_number","value":"2024121501","offset":139,"length":4},
+        {"name":"Refresh Interval","show":"Refresh Interval: 7200","field":"dns.soa.refresh_interval","value":"7200","offset":143,"length":4},
+        {"name":"Retry Interval","show":"Retry Interval: 3600","field":"dns.soa.retry_interval","value":"3600","offset":147,"length":4},
+        {"name":"Expire limit","show":"Expire limit: 1209600","field":"dns.soa.expire_limit","value":"1209600","offset":151,"length":4},
+        {"name":"Minimum TTL","show":"Minimum TTL: 300","field":"dns.soa.minimum_ttl","value":"300","offset":155,"length":4}
+      ]}
+    ]}
+  ]},
+  "Response with an AAAA record and a record of an unknown type and class": {"name":"Domain Name System","abbr":"dns","show":"Standard query response 0x0005 A www.example.com AAAA 2001:db8::1 Unknown (3000)","offset":42,"length":98,"children":[
+    {"name":"Transaction ID","show":"Transaction ID: 0x0005","field":"dns.id","value":"0x0005","offset":42,"length":2},
+    {"name":"Flags","show":"Flags: 0x8180 Standard query response, No error","field":"dns.flags","value":"0x8180","offset":44,"length":2,"children":[
+      {"name":"Response","show":"Response: Message is a response","field":"dns.flags.response","value":"1","offset":44,"length":2},
+      {"name":"Opcode","show":"Opcode: Standard query (0)","field":"dns.flags.opcode","value":"0","offset":44,"length":2},
+      {"name":"Authoritative","show":"Authoritative: Server is not an authority for domain","field":"dns.flags.authoritative","value":"0","offset":44,"length":2},
+      {"name":"Truncated","show":"Truncated: Message is not truncated","field":"dns.flags.truncated","value":"0","offset":44,"length":2},
+      {"name":"Recursion desired","show":"Recursion desired: Do query recursively","field":"dns.flags.recdesired","value":"1","offset":44,"length":2},
+      {"name":"Recursion available","show":"Recursion available: Server can do recursive queries","field":"dns.flags.recavail","value":"1","offset":44,"length":2},
+      {"name":"Z","show":"Z: reserved (0)","field":"dns.flags.z","value":"0","offset":44,"length":2},
+      {"name":"Answer authenticated","show":"Answer authenticated: Answer/authority portion was not authenticated by the server","field":"dns.flags.authenticated","value":"0","offset":44,"length":2},
+      {"name":"Non-authenticated data","show":"Non-authenticated data: Unacceptable","field":"dns.flags.checkdisable","value":"0","offset":44,"length":2},
+      {"name":"Reply code","show":"Reply code: No error (0)","field":"dns.flags.rcode","value":"0","offset":44,"length":2}
+    ]},
+    {"name":"Questions","show":"Questions: 1","field":"dns.count.queries","value":"1","offset":46,"length":2},
+    {"name":"Answer RRs","show":"Answer RRs: 2","field":"dns.count.answers","value":"2","offset":48,"length":2},
+    {"name":"Authority RRs","show":"Authority RRs: 0","field":"dns.count.auth_rr","value":"0","offset":50,"length":2},
+    {"name":"Additional RRs","show":"Additional RRs: 0","field":"dns.count.add_rr","value":"0","offset":52,"length":2},
+    {"name":"Queries","offset":54,"length":21,"children":[
+      {"name":"www.example.com: type A, class IN","offset":54,"length":21,"children":[
+        {"name":"Name","show":"Name: www.example.com","field":"dns.qry.name","value":"www.example.com","offset":54,"length":17},
+        {"name":"Type","show":"Type: A (1) (Host Address)","field":"dns.qry.type","value":"1","offset":71,"length":2},
+        {"name":"Class","show":"Class: IN (0x0001)","field":"dns.qry.class","value":"0x0001","offset":73,"length":2}
+      ]}
+    ]},
+    {"name":"Answers","offset":75,"length":65,"children":[
+      {"name":"example.com: type AAAA, class IN","offset":75,"length":39,"children":[
+        {"name":"Name","show":"Name: example.com","field":"dns.resp.name","value":"example.com","offset":75,"length":13},
+        {"name":"Type","show":"Type: AAAA (28) (IP6 Address)","field":"dns.resp.type","value":"28","offset":88,"length":2},
+        {"name":"Class","show":"Class: IN (0x0001)","field":"dns.resp.class","value":"0x0001","offset":90,"length":2},
+        {"name":"Time to live","show":"Time to live: 300 (5 minutes)","field":"dns.resp.ttl","value":"300","offset":92,"length":4},
+        {"name":"Data length","show":"Data length: 16","field":"dns.resp.len","value":"16","offset":96,"length":2},
+        {"name":"AAAA Address","show":"AAAA Address: 2001:db8::1","field":"dns.aaaa","value":"2001:db8::1","offset":98,"length":16}
+      ]},
+      {"name":"example.com: type Unknown (3000), class CH","offset":114,"length":26,"children":[
+        {"name":"Name","show":"Name: example.com","field":"dns.resp.name","value":"example.com","offset":114,"length":13},
+        {"name":"Type","show":"Type: Unknown (3000)","field":"dns.resp.type","value":"3000","offset":127,"length":2},
+        {"name":"Class","show":"Class: CH (0x0003)","field":"dns.resp.class","value":"0x0003","offset":129,"length":2},
+        {"name":"Time to live","show":"Time to live: 300 (5 minutes)","field":"dns.resp.ttl","value":"300","offset":131,"length":4},
+        {"name":"Data length","show":"Data length: 3","field":"dns.resp.len","value":"3","offset":135,"length":2},
+        {"name":"Data","show":"Data: 01:02:03","field":"dns.data","value":"01:02:03","offset":137,"length":3}
+      ]}
+    ]}
+  ]},
+  "Response with an OPT record": {"name":"Domain Name System","abbr":"dns","show":"Standard query response 0x0006 A www.example.com OPT","offset":42,"length":44,"children":[
+    {"name":"Transaction ID","show":"Transaction ID: 0x0006","field":"dns.id","value":"0x0006","offset":42,"length":2},
+    {"name":"Flags","show":"Flags: 0x8180 Standard query response, No error","field":"dns.flags","value":"0x8180","offset":44,"length":2,"children":[
+      {"name":"Response","show":"Response: Message is a response","field":"dns.flags.response","value":"1","offset":44,"length":2},
+      {"name":"Opcode","show":"Opcode: Standard query (0)","field":"dns.flags.opcode","value":"0","offset":44,"length":2},
+      {"name":"Authoritative","show":"Authoritative: Server is not an authority for domain","field":"dns.flags.authoritative","value":"0","offset":44,"length":2},
+      {"name":"Truncated","show":"Truncated: Message is not truncated","field":"dns.flags.truncated","value":"0","offset":44,"length":2},
+      {"name":"Recursion desired","show":"Recursion desired: Do query recursively","field":"dns.flags.recdesired","value":"1","offset":44,"length":2},
+      {"name":"Recursion available","show":"Recursion available: Server can do recursive queries","field":"dns.flags.recavail","value":"1","offset":44,"length":2},
+      {"name":"Z","show":"Z: reserved (0)","field":"dns.flags.z","value":"0","offset":44,"length":2},
+      {"name":"Answer authenticated","show":"Answer authenticated: Answer/authority portion was not authenticated by the server","field":"dns.flags.authenticated","value":"0","offset":44,"length":2},
+      {"name":"Non-authenticated data","show":"Non-authenticated data: Unacceptable","field":"dns.flags.checkdisable","value":"0","offset":44,"length":2},
+      {"name":"Reply code","show":"Reply code: No error (0)","field":"dns.flags.rcode","value":"0","offset":44,"length":2}
+    ]},
+    {"name":"Questions","show":"Questions: 1","field":"dns.count.queries","value":"1","offset":46,"length":2},
+    {"name":"Answer RRs","show":"Answer RRs: 0","field":"dns.count.answers","value":"0","offset":48,"length":2},
+    {"name":"Authority RRs","show":"Authority RRs: 0","field":"dns.count.auth_rr","value":"0","offset":50,"length":2},
+    {"name":"Additional RRs","show":"Additional RRs: 1","field":"dns.count.add_rr","value":"1","offset":52,"length":2},
+    {"name":"Queries","offset":54,"length":21,"children":[
+      {"name":"www.example.com: type A, class IN","offset":54,"length":21,"children":[
+        {"name":"Name","show":"Name: www.example.com","field":"dns.qry.name","value":"www.example.com","offset":54,"length":17},
+        {"name":"Type","show":"Type: A (1) (Host Address)","field":"dns.qry.type","value":"1","offset":71,"length":2},
+        {"name":"Class","show":"Class: IN (0x0001)","field":"dns.qry.class","value":"0x0001","offset":73,"length":2}
+      ]}
+    ]},
+    {"name":"Additional records","offset":75,"length":11,"children":[
+      {"name":"<Root>: type OPT","offset":75,"length":11,"children":[
+        {"name":"Name","show":"Name: <Root>","field":"dns.resp.name","value":"<Root>","offset":75,"length":1},
+        {"name":"Type","show":"Type: OPT (41)","field":"dns.resp.type","value":"41","offset":76,"length":2},
+        {"name":"UDP payload size","show":"UDP payload size: 0x1000","field":"dns.rr.udp_payload_size","value":"0x1000","offset":78,"length":2},
+        {"name":"EDNS0 version","show":"EDNS0 version: 0","field":"dns.resp.edns0_version","value":"0","offset":80,"length":1},
+        {"name":"Z","show":"Z: 0x8000","field":"dns.resp.z","value":"0x8000","offset":81,"length":2,"children":[
+          {"name":"DO bit","show":"DO bit: Set","field":"dns.resp.z.do","value":"1","offset":81,"length":2}
+        ]},
+        {"name":"Data length","show":"Data length: 0","field":"dns.resp.len","value":"0","offset":84,"length":2}
+      ]}
+    ]}
+  ]},
+  "Response with extraneous data": {"name":"Domain Name System","abbr":"dns","show":"Standard query response 0x0007 A www.example.com","offset":42,"length":39,"children":[
+    {"name":"Transaction ID","show":"Transaction ID: 0x0007","field":"dns.id","value":"0x0007","offset":42,"length":2},
+    {"name":"Flags","show":"Flags: 0x8180 Standard query response, No error","field":"dns.flags","value":"0x8180","offset":44,"length":2,"children":[
+      {"name":"Response","show":"Response: Message is a response","field":"dns.flags.response","value":"1","offset":44,"length":2},
+      {"name":"Opcode","show":"Opcode: Standard query (0)","field":"dns.flags.opcode","value":"0","offset":44,"length":2},
+      {"name":"Authoritative","show":"Authoritative: Server is not an authority for domain","field":"dns.flags.authoritative","value":"0","offset":44,"length":2},
+      {"name":"Truncated","show":"Truncated: Message is not truncated","field":"dns.flags.truncated","value":"0","offset":44,"length":2},
+      {"name":"Recursion desired","show":"Recursion desired: Do query recursively","field":"dns.flags.recdesired","value":"1","offset":44,"length":2},
+      {"name":"Recursion available","show":"Recursion available: Server can do recursive queries","field":"dns.flags.recavail","value":"1","offset":44,"length":2},
+      {"name":"Z","show":"Z: reserved (0)","field":"dns.flags.z","value":"0","offset":44,"length":2},
+      {"name":"Answer authenticated","show":"Answer authenticated: Answer/authority portion was not authenticated by the server","field":"dns.flags.authenticated","value":"0","offset":44,"length":2},
+      {"name":"Non-authenticated data","show":"Non-authenticated data: Unacceptable","field":"dns.flags.checkdisable","value":"0","offset":44,"length":2},
+      {"name":"Reply code","show":"Reply code: No error (0)","field":"dns.flags.rcode","value":"0","offset":44,"length":2}
+    ]},
+    {"name":"Questions","show":"Questions: 1","field":"dns.count.queries","value":"1","offset":46,"length":2},
+    {"name":"Answer RRs","show":"Answer RRs: 0","field":"dns.count.answers","value":"0","offset":48,"length":2},
+    {"name":"Authority RRs","show":"Authority RRs: 0","field":"dns.count.auth_rr","value":"0","offset":50,"length":2},
+    {"name":"Additional RRs","show":"Additional RRs: 0","field":"dns.count.add_rr","value":"0","offset":52,"length":2},
+    {"name":"Queries","offset":54,"length":21,"children":[
+      {"name":"www.example.com: type A, class IN","offset":54,"length":21,"children":[
+        {"name":"Name","show":"Name: www.example.com","field":"dns.qry.name","value":"www.example.com","offset":54,"length":17},
+        {"name":"Type","show":"Type: A (1) (Host Address)","field":"dns.qry.type","value":"1","offset":71,"length":2},
+        {"name":"Class","show":"Class: IN (0x0001)","field":"dns.qry.class","value":"0x0001","offset":73,"length":2}
+      ]}
+    ]},
+    {"name":"Extraneous Data (6 bytes)","offset":75,"length":6,"children":[
+      {"name":"Extraneous Data Bytes","show":"Extraneous Data Bytes: 01:02:03:04:05:06","field":"dns.extraneous.data","value":"01:02:03:04:05:06","offset":75,"length":6}
+    ]}
+  ]},
+  "Dynamic update": {"name":"Domain Name System","abbr":"dns","show":"Dynamic update 0x0008 SOA example.com A 192.0.2.7","offset":42,"length":60,"children":[
+    {"name":"Transaction ID","show":"Transaction ID: 0x0008","field":"dns.id","value":"0x0008","offset":42,"length":2},
+    {"name":"Flags","show":"Flags: 0x2800 Dynamic update","field":"dns.flags","value":"0x2800","offset":44,"length":2,"children":[
+      {"name":"Response","show":"Response: Message is a query","field":"dns.flags.response","value":"0","offset":44,"length":2},
+      {"name":"Opcode","show":"Opcode: Dynamic update (5)","field":"dns.flags.opcode","value":"5","offset":44,"length":2},
+      {"name":"Truncated","show":"Truncated: Message is not truncated","field":"dns.flags.truncated","value":"0","offset":44,"length":2},
+      {"name":"Recursion desired","show":"Recursion desired: Don't do query recursively","field":"dns.flags.recdesired","value":"0","offset":44,"length":2},
+      {"name":"Z","show":"Z: reserved (0)","field":"dns.flags.z","value":"0","offset":44,"length":2},
+      {"name":"Non-authenticated data","show":"Non-authenticated data: Unacceptable","field":"dns.flags.checkdisable","value":"0","offset":44,"length":2}
+    ]},
+    {"name":"Zones","show":"Zones: 1","field":"dns.count.zones","value":"1","offset":46,"length":2},
+    {"name":"Prerequisites","show":"Prerequisites: 0","field":"dns.count.prerequisites","value":"0","offset":48,"length":2},
+    {"name":"Updates","show":"Updates: 1","field":"dns.count.updates","value":"1","offset":50,"length":2},
+    {"name":"Additional RRs","show":"Additional RRs: 0","field":"dns.count.add_rr","value":"0","offset":52,"length":2},
+    {"name":"Zone","offset":54,"length":17,"children":[
+      {"name":"example.com: type SOA, class IN","offset":54,"length":17,"children":[
+        {"name":"Name","show":"Name: example.com","field":"dns.qry.name","value":"example.com","offset":54,"length":13},
+        {"name":"Type","show":"Type: SOA (6) (Start Of a zone of Authority)","field":"dns.qry.type","value":"6","offset":67,"length":2},
+        {"name":"Class","show":"Class: IN (0x0001)","field":"dns.qry.class","value":"0x0001","offset":69,"length":2}
+      ]}
+    ]},
+    {"name":"Updates","offset":71,"length":31,"children":[
+      {"name":"www.example.com: type A, class IN","offset":71,"length":31,"children":[
+        {"name":"Name","show":"Name: www.example.com","field":"dns.resp.name","value":"www.example.com","offset":71,"length":17},
+        {"name":"Type","show":"Type: A (1) (Host Address)","field":"dns.resp.type","value":"1","offset":88,"length":2},
+        {"name":"Class","show":"Class: IN (0x0001)","field":"dns.resp.class","value":"0x0001","offset":90,"length":2},
+        {"name":"Time to live","show":"Time to live: 300 (5 minutes)","field":"dns.resp.ttl","value":"300","offset":92,"length":4},
+        {"name":"Data length","show":"Data length: 4","field":"dns.resp.len","value":"4","offset":96,"length":2},
+        {"name":"Address","show":"Address: 192.0.2.7","field":"dns.a","value":"192.0.2.7","offset":98,"length":4}
+      ]}
+    ]}
+  ]},
+  "Message over TCP": {"name":"Domain Name System","abbr":"dns","show":"Standard query 0x1a2b A www.example.com","offset":54,"length":35,"children":[
+    {"name":"Message Length","show":"Message Length: 33","field":"dns.length","value":"33","offset":54,"length":2},
+    {"name":"Transaction ID","show":"Transaction ID: 0x1a2b","field":"dns.id","value":"0x1a2b","offset":56,"length":2},
+    {"name":"Flags","show":"Flags: 0x0100 Standard query","field":"dns.flags","value":"0x0100","offset":58,"length":2,"children":[
+      {"name":"Response","show":"Response: Message is a query","field":"dns.flags.response","value":"0","offset":58,"length":2},
+      {"name":"Opcode","show":"Opcode: Standard query (0)","field":"dns.flags.opcode","value":"0","offset":58,"length":2},
+      {"name":"Truncated","show":"Truncated: Message is not truncated","field":"dns.flags.truncated","value":"0","offset":58,"length":2},
+      {"name":"Recursion desired","show":"Recursion desired: Do query recursively","field":"dns.flags.recdesired","value":"1","offset":58,"length":2},
+      {"name":"Z","show":"Z: reserved (0)","field":"dns.flags.z","value":"0","offset":58,"length":2},
+      {"name":"Non-authenticated data","show":"Non-authenticated data: Unacceptable","field":"dns.flags.checkdisable","value":"0","offset":58,"length":2}
+    ]},
+    {"name":"Questions","show":"Questions: 1","field":"dns.count.queries","value":"1","offset":60,"length":2},
+    {"name":"Answer RRs","show":"Answer RRs: 0","field":"dns.count.answers","value":"0","offset":62,"length":2},
+    {"name":"Authority RRs","show":"Authority RRs: 0","field":"dns.count.auth_rr","value":"0","offset":64,"length":2},
+    {"name":"Additional RRs","show":"Additional RRs: 0","field":"dns.count.add_rr","value":"0","offset":66,"length":2},
+    {"name":"Queries","offset":68,"length":21,"children":[
+      {"name":"www.example.com: type A, class IN","offset":68,"length":21,"children":[
+        {"name":"Name","show":"Name: www.example.com","field":"dns.qry.name","value":"www.example.com","offset":68,"length":17},
+        {"name":"Type","show":"Type: A (1) (Host Address)","field":"dns.qry.type","value":"1","offset":85,"length":2},
+        {"name":"Class","show":"Class: IN (0x0001)","field":"dns.qry.class","value":"0x0001","offset":87,"length":2}
+      ]}
+    ]}
+  ]},
+  "mDNS query with a QU question and a QM question": {"name":"Multicast Domain Name System","abbr":"mdns","show":"Standard query 0x0000 PTR _services._dns-sd._udp.local, \"QU\" question, A printer.local, \"QM\" question","offset":42,"length":65,"children":[
+    {"name":"Transaction ID","show":"Transaction ID: 0x0000","field":"dns.id","value":"0x0000","offset":42,"length":2},
+    {"name":"Flags","show":"Flags: 0x0000 Standard query","field":"dns.flags","value":"0x0000","offset":44,"length":2,"children":[
+      {"name":"Response","show":"Response: Message is a query","field":"dns.flags.response","value":"0","offset":44,"length":2},
+      {"name":"Opcode","show":"Opcode: Standard query (0)","field":"dns.flags.opcode","value":"0","offset":44,"length":2},
+      {"name":"Truncated","show":"Truncated: Message is not truncated","field":"dns.flags.truncated","value":"0","offset":44,"length":2},
+      {"name":"Recursion desired","show":"Recursion desired: Don't do query recursively","field":"dns.flags.recdesired","value":"0","offset":44,"length":2},
+      {"name":"Z","show":"Z: reserved (0)","field":"dns.flags.z","value":"0","offset":44,"length":2},
+      {"name":"Non-authenticated data","show":"Non-authenticated data: Unacceptable","field":"dns.flags.checkdisable","value":"0","offset":44,"length":2}
+    ]},
+    {"name":"Questions","show":"Questions: 2","field":"dns.count.queries","value":"2","offset":46,"length":2},
+    {"name":"Answer RRs","show":"Answer RRs: 0","field":"dns.count.answers","value":"0","offset":48,"length":2},
+    {"name":"Authority RRs","show":"Authority RRs: 0","field":"dns.count.auth_rr","value":"0","offset":50,"length":2},
+    {"name":"Additional RRs","show":"Additional RRs: 0","field":"dns.count.add_rr","value":"0","offset":52,"length":2},
+    {"name":"Queries","offset":54,"length":53,"children":[
+      {"name":"_services._dns-sd._udp.local: type PTR, class IN, \"QU\" question","offset":54,"length":34,"children":[
+        {"name":"Name","show":"Name: _services._dns-sd._udp.local","field":"dns.qry.name","value":"_services._dns-sd._udp.local","offset":54,"length":30},
+        {"name":"Type","show":"Type: PTR (12) (domain name PoinTeR)","field":"dns.qry.type","value":"12","offset":84,"length":2},
+        {"name":"Class","show":"Class: IN (0x0001)","field":"dns.qry.class","value":"0x0001","offset":86,"length":2},
+        {"name":"\"QU\" question","show":"\"QU\" question: True","field":"dns.qry.qu","value":"1","offset":86,"length":2}
+      ]},
+      {"name":"printer.local: type A, class IN, \"QM\" question","offset":88,"length":19,"children":[
+        {"name":"Name","show":"Name: printer.local","field":"dns.qry.name","value":"printer.local","offset":88,"length":15},
+        {"name":"Type","show":"Type: A (1) (Host Address)","field":"dns.qry.type","value":"1","offset":103,"length":2},
+        {"name":"Class","show":"Class: IN (0x0001)","field":"dns.qry.class","value":"0x0001","offset":105,"length":2},
+        {"name":"\"QU\" question","show":"\"QU\" question: False","field":"dns.qry.qu","value":"0","offset":105,"length":2}
+      ]}
+    ]}
+  ]},
+  "mDNS response with cache flush": {"name":"Multicast Domain Name System","abbr":"mdns","show":"Standard query response 0x0000 A, cache flush 192.168.1.20","offset":42,"length":41,"children":[
+    {"name":"Transaction ID","show":"Transaction ID: 0x0000","field":"dns.id","value":"0x0000","offset":42,"length":2},
+    {"name":"Flags","show":"Flags: 0x8400 Standard query response, No error","field":"dns.flags","value":"0x8400","offset":44,"length":2,"children":[
+      {"name":"Response","show":"Response: Message is a response","field":"dns.flags.response","value":"1","offset":44,"length":2},
+      {"name":"Opcode","show":"Opcode: Standard query (0)","field":"dns.flags.opcode","value":"0","offset":44,"length":2},
+      {"name":"Authoritative","show":"Authoritative: Server is an authority for domain","field":"dns.flags.authoritative","value":"1","offset":44,"length":2},
+      {"name":"Truncated","show":"Truncated: Message is not truncated","field":"dns.flags.truncated","value":"0","offset":44,"length":2},
+      {"name":"Recursion desired","show":"Recursion desired: Don't do query recursively","field":"dns.flags.recdesired","value":"0","offset":44,"length":2},
+      {"name":"Recursion available","show":"Recursion available: Server can't do recursive queries","field":"dns.flags.recavail","value":"0","offset":44,"length":2},
+      {"name":"Z","show":"Z: reserved (0)","field":"dns.flags.z","value":"0","offset":44,"length":2},
+      {"name":"Answer authenticated","show":"Answer authenticated: Answer/authority portion was not authenticated by the server","field":"dns.flags.authenticated","value":"0","offset":44,"length":2},
+      {"name":"Non-authenticated data","show":"Non-authenticated data: Unacceptable","field":"dns.flags.checkdisable","value":"0","offset":44,"length":2},
+      {"name":"Reply code","show":"Reply code: No error (0)","field":"dns.flags.rcode","value":"0","offset":44,"length":2}
+    ]},
+    {"name":"Questions","show":"Questions: 0","field":"dns.count.queries","value":"0","offset":46,"length":2},
+    {"name":"Answer RRs","show":"Answer RRs: 1","field":"dns.count.answers","value":"1","offset":48,"length":2},
+    {"name":"Authority RRs","show":"Authority RRs: 0","field":"dns.count.auth_rr","value":"0","offset":50,"length":2},
+    {"name":"Additional RRs","show":"Additional RRs: 0","field":"dns.count.add_rr","value":"0","offset":52,"length":2},
+    {"name":"Answers","offset":54,"length":29,"children":[
+      {"name":"printer.local: type A, class IN, cache flush","offset":54,"length":29,"children":[
+        {"name":"Name","show":"Name: printer.local","field":"dns.resp.name","value":"printer.local","offset":54,"length":15},
+        {"name":"Type","show":"Type: A (1) (Host Address)","field":"dns.resp.type","value":"1","offset":69,"length":2},
+        {"name":"Class","show":"Class: IN (0x0001)","field":"dns.resp.class","value":"0x0001","offset":71,"length":2},
+        {"name":"Cache flush","show":"Cache flush: True","field":"dns.resp.cache_flush","value":"1","offset":71,"length":2},
+        {"name":"Time to live","show":"Time to live: 120 (2 minutes)","field":"dns.resp.ttl","value":"120","offset":73,"length":4},
+        {"name":"Data length","show":"Data length: 4","field":"dns.resp.len","value":"4","offset":77,"length":2},
+        {"name":"Address","show":"Address: 192.168.1.20","field":"dns.a","value":"192.168.1.20","offset":79,"length":4}
+      ]}
+    ]}
+  ]}
+}
