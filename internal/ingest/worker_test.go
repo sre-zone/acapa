@@ -293,6 +293,33 @@ func TestWorkerStoresMoreThanOneBatch(t *testing.T) {
 	if err != nil || page.Total != packetCount || len(page.Items) != packetCount-2000 || page.Items[len(page.Items)-1].Seq != packetCount {
 		t.Errorf("third page = total %d items %d, %v", page.Total, len(page.Items), err)
 	}
+	last := page.Items[len(page.Items)-1]
+	if last.Service != "http" || last.PayloadLen == 0 || last.TCPAnomalies&model.TCPAnomalyRetransmission == 0 {
+		t.Errorf("last packet facts = service %q payload_len %d anomalies %d", last.Service, last.PayloadLen, last.TCPAnomalies)
+	}
+	layers, err := env.st.LayerStats(context.Background(), c.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	foundEth, foundHTTP := false, false
+	for _, l := range layers {
+		if l.Parent == "" && l.Layer == "eth" && l.Packets == packetCount {
+			foundEth = true
+		}
+		if l.Parent == "eth/ipv4/tcp" && l.Layer == "http" && l.Packets == packetCount {
+			foundHTTP = true
+		}
+	}
+	if !foundEth || !foundHTTP {
+		t.Errorf("layer stats across batches = %+v, want eth and http counts of %d", layers, packetCount)
+	}
+	hosts, err := env.st.HostStats(context.Background(), c.ID, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if hosts.Total != 2 || hosts.Items[0].IP != "10.0.0.1" || hosts.Items[0].PacketsTx != packetCount {
+		t.Errorf("host stats across batches = %+v, want 10.0.0.1 with %d sent packets", hosts, packetCount)
+	}
 }
 
 func TestWorkerFailsWhenDecodingPanics(t *testing.T) {

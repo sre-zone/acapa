@@ -25,7 +25,9 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
+	"time"
 
 	"github.com/sre-zone/acapa/internal/model"
 )
@@ -136,4 +138,201 @@ func insertFacts(ctx context.Context, tx *sql.Tx, captureID int64, facts *model.
 		}
 	}
 	return nil
+}
+
+const hostPortsLimit = 16
+
+// LayerStats returns the capture's protocol hierarchy rows ordered by parent then layer.
+func (s *Store) LayerStats(ctx context.Context, captureID int64) ([]model.LayerStat, error) {
+	out := []model.LayerStat{}
+	if err := s.captureExists(ctx, captureID); err != nil {
+		return nil, err
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT parent, layer, packets, bytes FROM capture_layers WHERE capture_id = ? ORDER BY parent, layer`, captureID)
+	if err != nil {
+		return nil, fmt.Errorf("query layer stats of capture %d: %w", captureID, err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var l model.LayerStat
+		if err := rows.Scan(&l.Parent, &l.Layer, &l.Packets, &l.Bytes); err != nil {
+			return nil, fmt.Errorf("scan layer stat of capture %d: %w", captureID, err)
+		}
+		out = append(out, l)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("query layer stats of capture %d: %w", captureID, err)
+	}
+	return out, nil
+}
+
+// HostStats returns one page of the capture's host inventory, heaviest hosts first.
+func (s *Store) HostStats(ctx context.Context, captureID int64, limit int) (model.HostStats, error) {
+	out := model.HostStats{Items: []model.HostStat{}}
+	if err := s.captureExists(ctx, captureID); err != nil {
+		return out, err
+	}
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM capture_hosts WHERE capture_id = ?`, captureID).Scan(&out.Total); err != nil {
+		return out, fmt.Errorf("count hosts of capture %d: %w", captureID, err)
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT ip, packets, bytes, packets_tx, bytes_tx, packets_rx, bytes_rx, ttl, first_ts_ns, last_ts_ns
+		FROM capture_hosts WHERE capture_id = ? ORDER BY bytes DESC, ip ASC LIMIT ?`, captureID, limit)
+	if err != nil {
+		return out, fmt.Errorf("query hosts of capture %d: %w", captureID, err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var h model.HostStat
+		var firstTS, lastTS int64
+		if err := rows.Scan(&h.IP, &h.Packets, &h.Bytes, &h.PacketsTx, &h.BytesTx, &h.PacketsRx, &h.BytesRx, &h.TTL, &firstTS, &lastTS); err != nil {
+			return out, fmt.Errorf("scan host of capture %d: %w", captureID, err)
+		}
+		h.OSGuess = model.TTLOSGuess(h.TTL)
+		if firstTS > 0 {
+			ts := model.NewNanoTime(time.Unix(0, firstTS).UTC())
+			h.FirstTS = &ts
+		}
+		if lastTS > 0 {
+			ts := model.NewNanoTime(time.Unix(0, lastTS).UTC())
+			h.LastTS = &ts
+		}
+		macs, err := s.hostMACs(ctx, captureID, h.IP)
+		if err != nil {
+			return out, err
+		}
+		h.MACs = macs
+		ports, err := s.hostPorts(ctx, captureID, h.IP)
+		if err != nil {
+			return out, err
+		}
+		h.Ports = ports
+		hostname, err := s.hostName(ctx, captureID, h.IP)
+		if err != nil {
+			return out, err
+		}
+		h.Hostname = hostname
+		out.Items = append(out.Items, h)
+	}
+	if err := rows.Err(); err != nil {
+		return out, fmt.Errorf("query hosts of capture %d: %w", captureID, err)
+	}
+	return out, nil
+}
+
+func (s *Store) hostMACs(ctx context.Context, captureID int64, ip string) ([]model.HostMAC, error) {
+	out := []model.HostMAC{}
+	rows, err := s.db.QueryContext(ctx, `SELECT mac, packets FROM capture_host_macs WHERE capture_id = ? AND ip = ? ORDER BY packets DESC, mac ASC`, captureID, ip)
+	if err != nil {
+		return nil, fmt.Errorf("query MACs of host %q in capture %d: %w", ip, captureID, err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var m model.HostMAC
+		if err := rows.Scan(&m.MAC, &m.Packets); err != nil {
+			return nil, fmt.Errorf("scan MAC of host %q in capture %d: %w", ip, captureID, err)
+		}
+		m.Vendor = model.VendorForMAC(m.MAC)
+		out = append(out, m)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("query MACs of host %q in capture %d: %w", ip, captureID, err)
+	}
+	return out, nil
+}
+
+func (s *Store) hostPorts(ctx context.Context, captureID int64, ip string) ([]model.HostPort, error) {
+	out := []model.HostPort{}
+	rows, err := s.db.QueryContext(ctx, `SELECT transport, port, packets, bytes FROM capture_host_ports
+		WHERE capture_id = ? AND ip = ? ORDER BY bytes DESC, packets DESC, transport ASC, port ASC LIMIT ?`, captureID, ip, hostPortsLimit)
+	if err != nil {
+		return nil, fmt.Errorf("query ports of host %q in capture %d: %w", ip, captureID, err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var p model.HostPort
+		if err := rows.Scan(&p.Transport, &p.Port, &p.Packets, &p.Bytes); err != nil {
+			return nil, fmt.Errorf("scan port of host %q in capture %d: %w", ip, captureID, err)
+		}
+		out = append(out, p)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("query ports of host %q in capture %d: %w", ip, captureID, err)
+	}
+	return out, nil
+}
+
+func (s *Store) hostName(ctx context.Context, captureID int64, ip string) (string, error) {
+	var name string
+	err := s.db.QueryRowContext(ctx, `SELECT hostname FROM capture_dhcp
+		WHERE capture_id = ? AND hostname <> ''
+			AND (ip = ? OR mac IN (SELECT mac FROM capture_host_macs WHERE capture_id = ? AND ip = ?))
+		ORDER BY seq DESC LIMIT 1`, captureID, ip, captureID, ip).Scan(&name)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("query hostname of host %q in capture %d: %w", ip, captureID, err)
+	}
+	return name, nil
+}
+
+// ARPPairs returns the IP-to-MAC bindings observed in ARP packets of the capture.
+func (s *Store) ARPPairs(ctx context.Context, captureID int64) ([]model.ARPPair, error) {
+	out := []model.ARPPair{}
+	if err := s.captureExists(ctx, captureID); err != nil {
+		return nil, err
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT ip, mac, packets, first_ts_ns, last_ts_ns FROM capture_arp
+		WHERE capture_id = ? ORDER BY packets DESC, ip ASC, mac ASC`, captureID)
+	if err != nil {
+		return nil, fmt.Errorf("query ARP pairs of capture %d: %w", captureID, err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var p model.ARPPair
+		var firstTS, lastTS int64
+		if err := rows.Scan(&p.IP, &p.MAC, &p.Packets, &firstTS, &lastTS); err != nil {
+			return nil, fmt.Errorf("scan ARP pair of capture %d: %w", captureID, err)
+		}
+		if firstTS > 0 {
+			ts := model.NewNanoTime(time.Unix(0, firstTS).UTC())
+			p.FirstTS = &ts
+		}
+		if lastTS > 0 {
+			ts := model.NewNanoTime(time.Unix(0, lastTS).UTC())
+			p.LastTS = &ts
+		}
+		out = append(out, p)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("query ARP pairs of capture %d: %w", captureID, err)
+	}
+	return out, nil
+}
+
+// DHCPEvents returns the DHCPv4 messages of the capture in packet order.
+func (s *Store) DHCPEvents(ctx context.Context, captureID int64) ([]model.DHCPEvent, error) {
+	out := []model.DHCPEvent{}
+	if err := s.captureExists(ctx, captureID); err != nil {
+		return nil, err
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT seq, ts_ns, kind, mac, hostname, ip, vendor FROM capture_dhcp
+		WHERE capture_id = ? ORDER BY seq`, captureID)
+	if err != nil {
+		return nil, fmt.Errorf("query DHCP events of capture %d: %w", captureID, err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var e model.DHCPEvent
+		var ts int64
+		if err := rows.Scan(&e.Seq, &ts, &e.Kind, &e.MAC, &e.Hostname, &e.IP, &e.Vendor); err != nil {
+			return nil, fmt.Errorf("scan DHCP event of capture %d: %w", captureID, err)
+		}
+		e.Timestamp = model.NewNanoTime(time.Unix(0, ts).UTC())
+		out = append(out, e)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("query DHCP events of capture %d: %w", captureID, err)
+	}
+	return out, nil
 }
