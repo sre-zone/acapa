@@ -31,18 +31,18 @@ type CaptureFilter struct {
 
 // PacketFilter lists packets. Empty strings and nil pointers mean "any".
 type PacketFilter struct {
-	Protocol string
-	IP       string
-	SrcIP    string
-	DstIP    string
-	Port     *uint16
-	SrcPort  *uint16
-	DstPort  *uint16
-	Q        string
-	FromTSNs *int64
-	ToTSNs   *int64
-	Page     int
-	PageSize int
+	Protocols []string
+	IP        string
+	SrcIP     string
+	DstIP     string
+	Port      *uint16
+	SrcPort   *uint16
+	DstPort   *uint16
+	Q         string
+	FromTSNs  *int64
+	ToTSNs    *int64
+	Page      int
+	PageSize  int
 }
 
 type Page[T any] struct {

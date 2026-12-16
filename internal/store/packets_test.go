@@ -163,7 +163,8 @@ func TestListPacketsFilters(t *testing.T) {
 		want []int64
 	}{
 		{"no filter", model.PacketFilter{}, []int64{1, 2, 3, 4, 5}},
-		{"protocol is case-insensitive", model.PacketFilter{Protocol: "dns"}, []int64{3}},
+		{"protocol is case-insensitive", model.PacketFilter{Protocols: []string{"dns"}}, []int64{3}},
+		{"protocols match any", model.PacketFilter{Protocols: []string{"DNS", "arp"}}, []int64{3, 4}},
 		{"ip matches either side", model.PacketFilter{IP: "10.0.0.2"}, []int64{1, 2}},
 		{"src_ip", model.PacketFilter{SrcIP: "10.0.0.1"}, []int64{1, 3}},
 		{"dst_ip", model.PacketFilter{DstIP: "10.0.0.1"}, []int64{2, 5}},
@@ -306,7 +307,7 @@ func TestGetPacketHandlesEmptyRaw(t *testing.T) {
 
 func TestProtocolFilterUsesItsIndex(t *testing.T) {
 	s := newTestStore(t)
-	where, args := packetWhere(model.PacketFilter{Protocol: "dns"})
+	where, args := packetWhere(model.PacketFilter{Protocols: []string{"dns"}})
 	rows, err := s.db.Query(`EXPLAIN QUERY PLAN SELECT id FROM packets WHERE capture_id = ?`+where+` ORDER BY seq LIMIT ?`, append(prepend(1, args), 10)...)
 	if err != nil {
 		t.Fatal(err)

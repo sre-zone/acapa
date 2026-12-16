@@ -48,6 +48,17 @@ func queryText(r *http.Request, key string) string {
 	return strings.TrimSpace(r.URL.Query().Get(key))
 }
 
+// queryList returns a comma-separated query parameter as trimmed non-empty values.
+func queryList(r *http.Request, key string) []string {
+	var out []string
+	for _, part := range strings.Split(r.URL.Query().Get(key), ",") {
+		if s := strings.TrimSpace(part); s != "" {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
 // queryInt returns the query parameter as an integer in [min, max], or def when absent.
 func queryInt(r *http.Request, key string, def, min, max int) (int, *Error) {
 	raw := r.URL.Query().Get(key)

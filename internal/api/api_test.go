@@ -370,6 +370,12 @@ func TestListPackets(t *testing.T) {
 	if p := list("?protocol=dns"); p.Total != 1 || p.Items[0].Protocol != "DNS" {
 		t.Errorf("protocol=dns = %+v", p)
 	}
+	if p := list("?protocol=%20dns%20,http"); p.Total != 2 {
+		t.Errorf("protocol=dns,http = %+v, want both packets", p)
+	}
+	if p := list("?protocol=dns,arp"); p.Total != 1 || p.Items[0].Protocol != "DNS" {
+		t.Errorf("protocol=dns,arp = %+v, want only DNS", p)
+	}
 	// Structured filters are trimmed before matching.
 	if p := list("?ip=%2010.0.0.2%20"); p.Total != 1 || p.Items[0].Seq != 1 {
 		t.Errorf("ip with surrounding spaces = %+v, want only seq 1", p)

@@ -35,11 +35,11 @@ func (a *API) listPackets(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	f := model.PacketFilter{
-		Protocol: queryText(r, "protocol"),
-		IP:       queryText(r, "ip"),
-		SrcIP:    queryText(r, "src_ip"),
-		DstIP:    queryText(r, "dst_ip"),
-		Q:        queryText(r, "q"),
+		Protocols: queryList(r, "protocol"),
+		IP:        queryText(r, "ip"),
+		SrcIP:     queryText(r, "src_ip"),
+		DstIP:     queryText(r, "dst_ip"),
+		Q:         queryText(r, "q"),
 	}
 	if f.Port, apiErr = queryPort(r, "port"); apiErr != nil {
 		writeError(w, r, apiErr)

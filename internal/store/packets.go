@@ -203,9 +203,12 @@ func prepend(v any, args []any) []any {
 func packetWhere(f model.PacketFilter) (string, []any) {
 	var conds []string
 	var args []any
-	if f.Protocol != "" {
-		conds = append(conds, `protocol = ? COLLATE NOCASE`)
-		args = append(args, f.Protocol)
+	if len(f.Protocols) > 0 {
+		marks := strings.TrimSuffix(strings.Repeat("?, ", len(f.Protocols)), ", ")
+		conds = append(conds, `protocol COLLATE NOCASE IN (`+marks+`)`)
+		for _, p := range f.Protocols {
+			args = append(args, p)
+		}
 	}
 	if f.IP != "" {
 		conds = append(conds, `(src_ip = ? OR dst_ip = ?)`)
