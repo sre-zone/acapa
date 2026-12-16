@@ -43,6 +43,7 @@ func TestInsertPacketsStoresPacketFactColumns(t *testing.T) {
 			Network: "IPv4", Transport: "TCP", Protocol: "HTTP", Info: "GET / HTTP/1.1", Layers: []string{"eth", "ipv4", "tcp", "http"},
 			TCPFlags: model.TCPFlagPSH | model.TCPFlagACK, TCPAnomalies: model.TCPAnomalyRetransmission | model.TCPAnomalyZeroWindow,
 			PayloadLen: 42, Malformed: true, ChecksumBad: true, Service: "http", AppFlags: model.AppFlagHTTPRequest | model.AppFlagTLSHandshake,
+			DNSQName: "example.com", DNSQType: "A", HTTPMethod: "GET", HTTPHost: "example.com", HTTPURI: "/", HTTPStatus: 200,
 		},
 		Tree: []byte(`{"name":"Frame","offset":0,"length":0}`), Raw: []byte{1, 2, 3},
 	}
@@ -55,14 +56,15 @@ func TestInsertPacketsStoresPacketFactColumns(t *testing.T) {
 	}
 	p := page.Items[0]
 	if p.TCPFlags != row.Packet.TCPFlags || p.TCPAnomalies != row.Packet.TCPAnomalies || p.PayloadLen != 42 ||
-		!p.Malformed || !p.ChecksumBad || p.Service != "http" || p.AppFlags != model.AppFlagHTTPRequest|model.AppFlagTLSHandshake {
+		!p.Malformed || !p.ChecksumBad || p.Service != "http" || p.AppFlags != model.AppFlagHTTPRequest|model.AppFlagTLSHandshake ||
+		p.DNSQName != "example.com" || p.DNSQType != "A" || p.HTTPMethod != "GET" || p.HTTPHost != "example.com" || p.HTTPURI != "/" || p.HTTPStatus != 200 {
 		t.Errorf("stored packet facts = %+v", p)
 	}
 	detail, err := s.GetPacket(ctx, p.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if detail.Service != "http" || detail.TCPFlags != row.Packet.TCPFlags || !detail.Malformed || !detail.ChecksumBad || detail.AppFlags != row.Packet.AppFlags {
+	if detail.Service != "http" || detail.TCPFlags != row.Packet.TCPFlags || !detail.Malformed || !detail.ChecksumBad || detail.AppFlags != row.Packet.AppFlags || detail.HTTPStatus != 200 {
 		t.Errorf("packet detail facts = %+v", detail.Packet)
 	}
 }

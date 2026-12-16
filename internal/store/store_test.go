@@ -74,7 +74,7 @@ func TestOpenCreatesSchemaAndAppliesPragmas(t *testing.T) {
 		}
 		tables = append(tables, name)
 	}
-	if got, want := strings.Join(tables, ","), "capture_arp,capture_dhcp,capture_host_macs,capture_host_ports,capture_hosts,capture_layers,captures,packet_details,packets,schema_migrations"; got != want {
+	if got, want := strings.Join(tables, ","), "capture_arp,capture_dhcp,capture_dns_messages,capture_host_macs,capture_host_ports,capture_hosts,capture_http_messages,capture_layers,captures,packet_details,packets,schema_migrations"; got != want {
 		t.Errorf("tables = %q, want %q", got, want)
 	}
 }
@@ -97,7 +97,7 @@ func TestOpenReusesExistingDatabase(t *testing.T) {
 		t.Fatalf("second Open: %v", err)
 	}
 	defer s2.Close()
-	for table, want := range map[string]int{"captures": 1, "schema_migrations": 3} {
+	for table, want := range map[string]int{"captures": 1, "schema_migrations": 4} {
 		var count int
 		if err := s2.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM "+table).Scan(&count); err != nil {
 			t.Fatal(err)
@@ -168,18 +168,20 @@ func TestOpenUpgradesVersion1Database(t *testing.T) {
 	}
 	defer s.Close()
 	var applied int
-	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM schema_migrations`).Scan(&applied); err != nil || applied != 3 {
-		t.Fatalf("schema_migrations count = %d, %v; want 3", applied, err)
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM schema_migrations`).Scan(&applied); err != nil || applied != 4 {
+		t.Fatalf("schema_migrations count = %d, %v; want 4", applied, err)
 	}
 	page, err := s.ListPackets(ctx, 1, model.PacketFilter{Page: 1, PageSize: 10})
 	if err != nil || page.Total != 1 || len(page.Items) != 1 {
 		t.Fatalf("ListPackets after upgrade = %+v, %v; want the old packet", page, err)
 	}
 	p := page.Items[0]
-	if p.Info != "old" || p.TCPFlags != 0 || p.TCPAnomalies != 0 || p.PayloadLen != 0 || p.Malformed || p.ChecksumBad || p.Service != "" || p.AppFlags != 0 {
+	if p.Info != "old" || p.TCPFlags != 0 || p.TCPAnomalies != 0 || p.PayloadLen != 0 || p.Malformed || p.ChecksumBad || p.Service != "" || p.AppFlags != 0 || p.DNSQName != "" || p.DNSQType != "" || p.HTTPMethod != "" || p.HTTPHost != "" || p.HTTPURI != "" || p.HTTPStatus != 0 {
 		t.Errorf("packet after upgrade = %+v", p)
 	}
-	if _, err := s.db.ExecContext(ctx, `SELECT COUNT(*) FROM capture_layers`); err != nil {
-		t.Errorf("capture_layers missing after upgrade: %v", err)
+	for _, table := range []string{"capture_layers", "capture_dns_messages", "capture_http_messages"} {
+		if _, err := s.db.ExecContext(ctx, `SELECT COUNT(*) FROM `+table); err != nil {
+			t.Errorf("%s missing after upgrade: %v", table, err)
+		}
 	}
 }

@@ -52,6 +52,12 @@ type Packet struct {
 	ChecksumBad  bool     `json:"checksum_bad"`
 	Service      string   `json:"service"`
 	AppFlags     uint32   `json:"app_flags"`
+	DNSQName     string   `json:"dns_qname"`
+	DNSQType     string   `json:"dns_qtype"`
+	HTTPMethod   string   `json:"http_method"`
+	HTTPHost     string   `json:"http_host"`
+	HTTPURI      string   `json:"http_uri"`
+	HTTPStatus   int      `json:"http_status"`
 }
 
 // Node is one line of the protocol tree. Offset and Length locate its bytes within the packet; Length is 0 when it maps to no bytes.
