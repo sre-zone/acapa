@@ -4935,3 +4935,51 @@ git commit -m "test: assert facts in the million-packet performance record"
 ```
 
 ---
+
+## 执行后修订（2026-12-16）
+
+计划于 2026-12-16 按 Subagent-driven 执行完毕：6 个任务各过一次独立评审；任务 2、任务 3 各有一轮评审修复并定向复审通过；整分支终审结论是可合并但需修复（2 个 Important + 3 个要求立即修的 Minor），随后完成唯一一轮终审修复（提交 `47bc630`）并复审通过。快进合并回 `main`（`47bc630`）；合并后验证：`gofmt -l .` 与 `go vet ./...` 无输出、`go test -count=1 ./...` 全绿（`--- PASS` 行数 221，起点 192）、100 万包性能测试通过（13,105 包/秒）、前端 35 个 Vitest 与 1 个 Playwright 验收仍然通过。下面是执行结果与计划文字不一致的地方，以这里为准；各任务里的代码保持计划写作时的原样，当前代码以仓库为准。
+
+### 代码与计划不同的地方（评审驱动的修复）
+
+1. **任务 2（提交 `2fd159b`）**
+   - `internal/decode/facts.go`：`layerSpans` 跳过 gopacket 在 `ICMPv6` 头后附加的消息类型子层（与解码的 `layers` 列一致），避免每个 ICMPv6 包出现两个 `icmpv6` span；新增 `TestLayerSpansICMPv6`。
+   - `checksumBad`：UDP 校验和为 0 时仅 IPv4 视为有效，IPv6 按 RFC 8200 置 `checksum_bad`；只校验最外层 IPv4 头（内层隧道 IPv4 只更新伪首部/分片状态）；ICMPv4/ICMPv6 在分片时也跳过校验。新增 `TestZeroUDPChecksum`、`TestOuterIPv4ChecksumOnly`、`TestFragmentedICMPv6SkipsChecksum`。
+2. **任务 3（提交 `489a1d2`）**
+   - `internal/analyze/analyze.go`：SYN 带载荷时载荷区间从 `seq+1` 起算，修正 `expected`/区间偏移 1 的误差；方向流键无条件带上 `srcIP`/`dstIP`（只对端口做 nil 保护）。新增 `TestSYNWithPayloadSequence`、`TestTCPSequenceWrapAround`。
+3. **终审修复（提交 `47bc630`）**
+   - `internal/analyze/analyze.go`：新增 `Snapshot()`（返回批事实但不清理）与 `ResetBatch()`（清空批累计、保留 TCP 状态与路径缓存），`Take()` 等价于两者；`addInterval` 改为保持有序合并不变的增量实现（顺序流 O(1) 尾快路径，乱序二分查找局部合并），`overlaps` 在 `iv.start >= end` 时提前退出。新增 `TestSnapshotAndResetBatch`、`TestTCPManyGappedIntervals`。
+   - `internal/ingest/worker.go`：flush 改为 `Snapshot()` → `InsertBatch` 成功后再 `ResetBatch()`（取消/入库失败时行与事实都保留，重试/关闭时一起写入）；批满判断（按 `len(p.Data)`）移到 `decodeRow` 之前，避免下一包的 `Observe` 落进上一批；`decodeRow` 先做 `MarshalNode` 与 raw 拷贝再 `Observe`，避免编码 panic 记录未入库包的事实。`TestWorkerStopsAndRequeuesWhenCancelled` 追加取消后 3 包事实保留与重解析后 5 包事实不重复的断言。
+   - `internal/decode/facts.go`：TCP 头 <20 字节、UDP 头 <8 字节时跳过该校验和（不再误报截断头为 `checksum_bad`）；新增截断 TCP/UDP 测试（配合有效 IPv4 头校验和）。
+   - `internal/model/oui.go` → `internal/model/facts.go`：`TCPFlag*` 与 `TCPAnomaly*` 常量移到 spec 指定的 `facts.go`。
+   - `internal/ingest/perf_test.go`：`facts:` 日志对 `hosts.Items[0]` 做非空保护。
+
+### 计划文字不准确的地方
+
+- 验证记录里的重放测试数 197、202、205、207、212、212 不含评审修复新增的测试；执行后最终 `--- PASS` 行数为 221（任务 2 修复 +4、任务 3 修复 +2、终审修复 +3）。
+- 任务 3 只给了 `Take()`；实际最终 API 还包含 `Snapshot()`/`ResetBatch()`，worker 用的是它们（不是 `Take()`）。
+- 任务 4 的 worker 片段在 `decodeRow` 里 `Observe` 且先解码后判断批满，并先 `Take()` 再入库；最终代码按终审修复调整了顺序与清理时机（见上）。
+- 任务 6 重放时测得 13,868 包/秒；执行任务 6 实测 13,075 包/秒（1 分 16.5 秒）；合并后 `main` 上复测 13,105 包/秒（1 分 16.3 秒）。事实日志 `facts: 4 layer rows, 2 hosts; top host 10.0.0.1 tx 1000000`；`acapa.db` 6,477,684,736 + WAL 13,443,592 = 6,491,128,328 字节，pcap 76,000,024 字节，比值 85.410；接口耗时：列表翻页 84.9 ms、单包详情 0.6 ms、协议统计 0.2 ms、端点统计 1461.7 ms、会话统计 2365.7 ms、时间轴 461.9 ms。
+
+### 与 spec 相关、需要知道的
+
+- spec §17 已同步：阶段 1 标为已完成；§17.1.2 补充 ICMPv6 子层去重与校验和细则（最外层 IPv4、IPv6 UDP 零校验和非法、短头跳过、分片跳过）；§17.1.3 补充 SYN 消耗一个序号、增量区间合并、`Snapshot`/`ResetBatch` 与批次提交语义。
+- 新增 API 已可用（供阶段 2 前端消费）：`GET /api/v1/captures/{id}/stats/layers`、`/hosts?limit=`（默认 100 最大 500）、`/hosts/arp`、`/hosts/dhcp`；`model.Packet` JSON 新增 `tcp_flags`、`tcp_anomalies`、`payload_len`、`malformed`、`checksum_bad`、`service`。
+- 旧数据库自动迁移 002；已有捕获的新事实表为空、新列为默认值，重新上传或重新解析后填充（本阶段不自动回填旧捕获）。
+- OUI 厂商表是内置的常见条目（24 条），不是完整 IEEE 数据库；`os_guess` 只按 TTL 启发式；服务识别端口表按 spec 17.1.2 的固定列表；非 HTTP/DNS/TLS/mDNS/DHCP/NTP/SIP 之外的协议没有新增协议树解码器。
+
+### 搁置的次要问题（评审裁定可以等）
+
+- 任务 1：`StartCapture` 注释仍只说删除包（未提 6 张事实表）。
+- 任务 2：ICMPv6 分片校验跳过分支是防御性的（gopacket 在 IPv6 Fragment 头处停止解码）；截断 TCP/UDP 测试断言端到端结果而非直接命中新增的短头 guard。
+- 任务 3：`addInterval` 的额外覆盖缺口（同 IP 源目主机双计、非纯 ACK 不参与重复 ACK 状态、IPv6 主机聚合）；`Analyzer` 注释仍写"drained by Take"；端口复用到同一 4 元组但新 SYN 序号不同时不会重置流状态（按 spec 的方向流定义）；大量不同流时分析器 map 无淘汰上限。
+- 任务 4：DHCP 冲突覆盖分支未测（同一捕获内 seq 不重复）；无 `InsertBatch` 回滚原子性测试；`insertFacts` 的 `defer stmt.Close()` 最多同时持有 6 条 prepared statement 到函数结束；取消测试未注入 `InsertBatch` 失败，靠代码结构保证。
+- 任务 5：缺失捕获的 store 测试只判 `err != nil` 而非 `errors.Is(ErrNotFound)`；`HostStats` 每主机 3 次附加查询（N+1）且 `capture_dhcp` 无 `(capture_id, mac)/(capture_id, ip)` 索引；测试缺口（空数组 `[]`、`null` 时间戳、ARP/DHCP 多行排序、仅 IP 的 hostname 匹配、`/hosts` 默认/边界/非数字 limit）；e2e 的 ARP/DHCP 调用未检查 HTTP 状态。
+- 任务 6：perf 测试 `foundHTTP` 循环没有 break 也未断言全部 4 层行。
+
+### 留给阶段 2（数据包工作台与流量总览）的事项
+
+- 前端尚未消费六个新字段与四个新端点；协议分层页、主机清单页、数据包筛选 chips（SYN/RST/零窗口/重传/畸形/校验错/载荷>0/明文端口）可直接基于 `packets` 新列与 `/stats/layers`、`/hosts*` 实现。
+- 需要新增的过滤能力（如按 `tcp_flags`/`tcp_anomalies`/`malformed`/`checksum_bad`/`service` 过滤，以及显示过滤器表达式）尚未加入 `PacketFilter`/API，留给阶段 2 计划。
+- 主机端口表按字节/包数排序最多返回 16 个；主机 TTL 只取源方向最大值；只出现在 ARP 的 IP 不进主机表（进 `/hosts/arp` 与 MAC 映射）。
+
