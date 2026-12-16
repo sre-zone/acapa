@@ -92,3 +92,33 @@ func TestAnalyzerCollectsTLSCertificatesInBatch(t *testing.T) {
 		t.Errorf("Take TLS facts = %+v / %+v", taken.TLSMessages, taken.Certificates)
 	}
 }
+
+func TestAnalyzerCollectsExtractionFactsInBatch(t *testing.T) {
+	an := New()
+	an.Observe(&decode.Result{
+		Packet: model.Packet{Seq: 1, TSNs: model.Int64(1000)},
+		Credentials: []model.Credential{
+			{Seq: 1, TSNs: 1000, Source: "http_bearer", Token: "tok"},
+		},
+		File: &model.ExtractedFile{Seq: 1, TSNs: 1000, Source: "http", Filename: "a.txt", SHA256: "aa", Size: 3, Data: []byte{1, 2, 3}},
+	})
+	first := an.Snapshot()
+	if len(first.Credentials) != 1 || first.Credentials[0].Token != "tok" || len(first.Files) != 1 || first.Files[0].SHA256 != "aa" {
+		t.Fatalf("snapshot extraction facts = %+v / %+v", first.Credentials, first.Files)
+	}
+	if again := an.Snapshot(); len(again.Credentials) != 1 || len(again.Files) != 1 {
+		t.Errorf("second snapshot extraction facts = %d/%d", len(again.Credentials), len(again.Files))
+	}
+	an.ResetBatch()
+	if cleared := an.Snapshot(); len(cleared.Credentials) != 0 || len(cleared.Files) != 0 {
+		t.Errorf("extraction facts after ResetBatch = %+v / %+v", cleared.Credentials, cleared.Files)
+	}
+	an.Observe(&decode.Result{
+		Packet:      model.Packet{Seq: 2, TSNs: model.Int64(2000)},
+		Credentials: []model.Credential{{Seq: 2, TSNs: 2000, Source: "ftp", Username: "bob"}},
+	})
+	taken := an.Take()
+	if len(taken.Credentials) != 1 || taken.Credentials[0].Source != "ftp" || len(taken.Files) != 0 {
+		t.Errorf("Take extraction facts = %+v / %+v", taken.Credentials, taken.Files)
+	}
+}

@@ -231,6 +231,41 @@ func insertFacts(ctx context.Context, tx *sql.Tx, captureID int64, facts *model.
 			}
 		}
 	}
+	if len(facts.Credentials) > 0 {
+		stmt, err := tx.PrepareContext(ctx, `INSERT INTO capture_credentials
+			(capture_id, seq, ts_ns, src_ip, dst_ip, src_port, dst_port, source, username, password, token, detail)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+		if err != nil {
+			return fmt.Errorf("prepare capture_credentials insert: %w", err)
+		}
+		defer stmt.Close()
+		for _, c := range facts.Credentials {
+			if _, err := stmt.ExecContext(ctx, captureID, c.Seq, c.TSNs, c.SrcIP, c.DstIP, nullablePort(c.SrcPort), nullablePort(c.DstPort),
+				c.Source, c.Username, c.Password, c.Token, c.Detail); err != nil {
+				return fmt.Errorf("insert credential at packet %d of capture %d: %w", c.Seq, captureID, err)
+			}
+		}
+	}
+	if len(facts.Files) > 0 {
+		stmt, err := tx.PrepareContext(ctx, `INSERT INTO capture_files
+			(capture_id, sha256, seq, ts_ns, source, filename, content_type, size, magic, data)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			ON CONFLICT(capture_id, sha256) DO NOTHING`)
+		if err != nil {
+			return fmt.Errorf("prepare capture_files insert: %w", err)
+		}
+		defer stmt.Close()
+		for _, f := range facts.Files {
+			data := f.Data
+			if data == nil {
+				data = []byte{}
+			}
+			if _, err := stmt.ExecContext(ctx, captureID, f.SHA256, f.Seq, f.TSNs, f.Source, f.Filename, f.ContentType,
+				f.Size, f.Magic, data); err != nil {
+				return fmt.Errorf("insert file %q at packet %d of capture %d: %w", f.SHA256, f.Seq, captureID, err)
+			}
+		}
+	}
 	if len(facts.HTTPMessages) > 0 {
 		stmt, err := tx.PrepareContext(ctx, `INSERT INTO capture_http_messages
 			(capture_id, seq, ts_ns, src_ip, dst_ip, src_port, dst_port, is_request, method, uri, version, host,

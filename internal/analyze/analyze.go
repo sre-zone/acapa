@@ -43,6 +43,8 @@ type Analyzer struct {
 	httpMessages []model.HTTPMessage
 	tlsMessages  []model.TLSMessage
 	certificates []model.Certificate
+	credentials  []model.Credential
+	files        []model.ExtractedFile
 	paths        map[pathKey]string
 }
 
@@ -142,6 +144,10 @@ func (a *Analyzer) Observe(res *decode.Result) {
 		a.tlsMessages = append(a.tlsMessages, *res.TLS)
 	}
 	a.certificates = append(a.certificates, res.Certificates...)
+	a.credentials = append(a.credentials, res.Credentials...)
+	if res.File != nil {
+		a.files = append(a.files, *res.File)
+	}
 }
 
 func (f *tcpFlow) observe(tcp *decode.TCPDetail) uint8 {
@@ -425,6 +431,8 @@ func (a *Analyzer) Snapshot() model.BatchFacts {
 	facts.HTTPMessages = append([]model.HTTPMessage(nil), a.httpMessages...)
 	facts.TLSMessages = append([]model.TLSMessage(nil), a.tlsMessages...)
 	facts.Certificates = append([]model.Certificate(nil), a.certificates...)
+	facts.Credentials = append([]model.Credential(nil), a.credentials...)
+	facts.Files = append([]model.ExtractedFile(nil), a.files...)
 	return facts
 }
 
@@ -440,4 +448,6 @@ func (a *Analyzer) ResetBatch() {
 	a.httpMessages = nil
 	a.tlsMessages = nil
 	a.certificates = nil
+	a.credentials = nil
+	a.files = nil
 }
