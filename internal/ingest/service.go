@@ -23,6 +23,12 @@ THE SOFTWARE.
 package ingest
 
 import (
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"log/slog"
+	"os"
 	"path/filepath"
 	"strconv"
 	"sync"
@@ -55,4 +61,33 @@ func (s *Service) Notify() {
 
 func (s *Service) uploadPath(id int64) string {
 	return filepath.Join(s.uploadsDir, strconv.FormatInt(id, 10))
+}
+
+// Recover clears the temporary upload directory and moves every queued or processing capture back to the queue. It runs at startup, before the worker.
+func (s *Service) Recover(ctx context.Context) error {
+	entries, err := os.ReadDir(s.tmpDir)
+	if err != nil {
+		return fmt.Errorf("read temp directory %s: %w", s.tmpDir, err)
+	}
+	for _, entry := range entries {
+		path := filepath.Join(s.tmpDir, entry.Name())
+		if err := os.RemoveAll(path); err != nil {
+			return fmt.Errorf("clear temp path %s: %w", path, err)
+		}
+	}
+	if err := s.store.RequeueActive(ctx); err != nil {
+		return fmt.Errorf("recover captures: %w", err)
+	}
+	return nil
+}
+
+// DeleteCapture removes a capture and its packets; a queued or processing capture is refused with store.ErrBusy. The upload file, if one is left behind, is removed too.
+func (s *Service) DeleteCapture(ctx context.Context, id int64) error {
+	if err := s.store.DeleteCapture(ctx, id); err != nil {
+		return err
+	}
+	if err := os.Remove(s.uploadPath(id)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		slog.WarnContext(ctx, "ingest: remove upload file", "capture", id, "err", err)
+	}
+	return nil
 }
