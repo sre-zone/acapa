@@ -26,6 +26,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"sync"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
@@ -93,7 +94,17 @@ func runServe(ctx context.Context, v *viper.Viper, flags *pflag.FlagSet, configF
 	if err := svc.Recover(ctx); err != nil {
 		return err
 	}
-	return server.New(buildHandler(st, svc)).Run(ctx, cfg.Server.Addr)
+	runCtx, cancel := context.WithCancel(ctx)
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		svc.Run(runCtx)
+	}()
+	err = server.New(buildHandler(st, svc)).Run(ctx, cfg.Server.Addr)
+	cancel()
+	wg.Wait()
+	return err
 }
 
 // buildHandler assembles the root handler: the JSON API under /api/ and the embedded web UI everywhere else.
