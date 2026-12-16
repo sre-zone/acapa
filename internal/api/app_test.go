@@ -72,6 +72,18 @@ func seedAppAPICapture(t *testing.T, st *store.Store) *model.Capture {
 			SignatureAlgorithm: "ECDSA-SHA256", PublicKeyAlgorithm: "ECDSA", KeyBits: 256, SelfSigned: true,
 			SANs: []string{"example.com"}, DER: []byte{0x30, 0x03, 1, 2, 3},
 		}},
+		Credentials: []model.Credential{
+			{Seq: 1, TSNs: at(0), SrcIP: "10.0.0.1", DstIP: "10.0.0.2", SrcPort: port(40000), DstPort: port(80),
+				Source: "http_bearer", Token: "tok-test", Detail: "Authorization: Bearer"},
+			{Seq: 2, TSNs: at(time.Second), SrcIP: "10.0.0.1", DstIP: "10.0.0.2", SrcPort: port(40000), DstPort: port(80),
+				Source: "http_form", Username: "alice", Password: "secret", Detail: "username,password"},
+		},
+		Files: []model.ExtractedFile{
+			{Seq: 1, TSNs: at(0), Source: "http", Filename: "secret.txt", ContentType: "text/plain", Size: 11,
+				SHA256: strings.Repeat("c", 64), Magic: "text/plain; charset=utf-8", Data: []byte("hello world")},
+			{Seq: 2, TSNs: at(time.Second), Source: "http", Filename: "../../evil \"x\".bin", ContentType: "text/plain\r\nX-Evil: 1", Size: 2,
+				SHA256: strings.Repeat("d", 64), Magic: "application/octet-stream", Data: []byte{1, 2}},
+		},
 	}
 	if err := st.InsertBatch(ctx, c.ID, nil, nil, &facts); err != nil {
 		t.Fatal(err)
@@ -230,4 +242,104 @@ func TestAppTLSAPI(t *testing.T) {
 	wantError(t, call(t, h, http.MethodGet, base+"certs/"+strings.Repeat("b", 64)+"/download"), http.StatusNotFound, "not_found")
 	wantError(t, call(t, h, http.MethodGet, "/api/v1/captures/999/app/certs/"+sha+"/download"), http.StatusNotFound, "not_found")
 	wantError(t, call(t, h, http.MethodPost, base+"certs/"+sha+"/download"), http.StatusMethodNotAllowed, "method_not_allowed")
+}
+
+func TestAppExtractionAPI(t *testing.T) {
+	api, st := newTestAPI(t)
+	c := seedAppAPICapture(t, st)
+	h := api.Routes()
+	base := "/api/v1/captures/" + id(c.ID) + "/app/"
+	fileSHA := strings.Repeat("c", 64)
+	secondSHA := strings.Repeat("d", 64)
+
+	var credReport model.CredentialReport
+	res := call(t, h, http.MethodGet, base+"credentials")
+	if res.status != http.StatusOK {
+		t.Fatalf("credential report = %d %s", res.status, res.body)
+	}
+	decode(t, res, &credReport)
+	if credReport.Total != 2 || credReport.WithPassword != 1 || credReport.WithToken != 1 || len(credReport.Items) != 2 ||
+		credReport.Items[0].Source != "http_bearer" || credReport.Items[0].Token != "tok-test" ||
+		credReport.Items[1].Source != "http_form" || credReport.Items[1].Username != "alice" || credReport.Items[1].Password != "secret" {
+		t.Errorf("credential report = %+v", credReport)
+	}
+	var emptyCreds model.CredentialReport
+	res = call(t, h, http.MethodGet, base+"credentials?limit=1&offset=5")
+	if res.status != http.StatusOK {
+		t.Fatalf("offset credential report = %d %s", res.status, res.body)
+	}
+	decode(t, res, &emptyCreds)
+	if emptyCreds.Total != 2 || len(emptyCreds.Items) != 0 || emptyCreds.Items == nil {
+		t.Errorf("offset credential report = %+v", emptyCreds)
+	}
+
+	var fileReport model.FileReport
+	res = call(t, h, http.MethodGet, base+"files")
+	if res.status != http.StatusOK {
+		t.Fatalf("file report = %d %s", res.status, res.body)
+	}
+	decode(t, res, &fileReport)
+	if fileReport.Total != 2 || fileReport.TotalBytes != 13 || len(fileReport.Items) != 2 ||
+		fileReport.Items[0].Filename != "secret.txt" || fileReport.Items[0].Size != 11 || fileReport.Items[0].SHA256 != fileSHA {
+		t.Errorf("file report = %+v", fileReport)
+	}
+	var emptyFiles model.FileReport
+	res = call(t, h, http.MethodGet, base+"files?limit=1&offset=5")
+	if res.status != http.StatusOK {
+		t.Fatalf("offset file report = %d %s", res.status, res.body)
+	}
+	decode(t, res, &emptyFiles)
+	if emptyFiles.Total != 2 || emptyFiles.TotalBytes != 13 || len(emptyFiles.Items) != 0 || emptyFiles.Items == nil {
+		t.Errorf("offset file report = %+v", emptyFiles)
+	}
+
+	rawGet := func(target string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, target, nil))
+		return rec
+	}
+	rec := rawGet(base + "files/" + fileSHA + "/download")
+	if rec.Code != http.StatusOK || rec.Body.String() != "hello world" {
+		t.Fatalf("file download = %d %q", rec.Code, rec.Body.String())
+	}
+	if ct := rec.Header().Get("Content-Type"); ct != "text/plain" {
+		t.Errorf("file download Content-Type = %q", ct)
+	}
+	if cd := rec.Header().Get("Content-Disposition"); cd != `attachment; filename="capture-`+id(c.ID)+`-file-`+fileSHA+`-secret.txt"` {
+		t.Errorf("file download Content-Disposition = %q", cd)
+	}
+	if rec.Header().Get("X-Content-Type-Options") != "nosniff" {
+		t.Error("file download lacks nosniff")
+	}
+	rec = rawGet(base + "files/" + strings.ToUpper(secondSHA) + "/download")
+	if rec.Code != http.StatusOK || !bytes.Equal(rec.Body.Bytes(), []byte{1, 2}) {
+		t.Errorf("uppercase second file download = %d %v", rec.Code, rec.Body.Bytes())
+	}
+	if ct := rec.Header().Get("Content-Type"); ct != "application/octet-stream" {
+		t.Errorf("unsafe second Content-Type = %q, want application/octet-stream", ct)
+	}
+	if cd := rec.Header().Get("Content-Disposition"); cd != `attachment; filename="capture-`+id(c.ID)+`-file-`+secondSHA+`-evil__x_.bin"` {
+		t.Errorf("sanitized second Content-Disposition = %q", cd)
+	}
+
+	for _, target := range []string{
+		base + "credentials?limit=0", base + "credentials?limit=1001", base + "credentials?offset=-1",
+		base + "files?limit=0", base + "files?limit=1001", base + "files?offset=-1",
+	} {
+		wantError(t, call(t, h, http.MethodGet, target), http.StatusBadRequest, "bad_request")
+	}
+	for _, path := range []string{"credentials", "files"} {
+		wantError(t, call(t, h, http.MethodGet, "/api/v1/captures/999/app/"+path), http.StatusNotFound, "not_found")
+		wantError(t, call(t, h, http.MethodPost, base+path), http.StatusMethodNotAllowed, "method_not_allowed")
+		res := call(t, h, http.MethodDelete, base+path)
+		if allow := res.header.Get("Allow"); allow != "GET" {
+			t.Errorf("DELETE %s Allow = %q, want GET", path, allow)
+		}
+	}
+	wantError(t, call(t, h, http.MethodGet, "/api/v1/captures/abc/app/files"), http.StatusBadRequest, "bad_request")
+	wantError(t, call(t, h, http.MethodGet, base+"files/short/download"), http.StatusBadRequest, "bad_request")
+	wantError(t, call(t, h, http.MethodGet, base+"files/"+strings.Repeat("z", 64)+"/download"), http.StatusBadRequest, "bad_request")
+	wantError(t, call(t, h, http.MethodGet, base+"files/"+strings.Repeat("e", 64)+"/download"), http.StatusNotFound, "not_found")
+	wantError(t, call(t, h, http.MethodGet, "/api/v1/captures/999/app/files/"+fileSHA+"/download"), http.StatusNotFound, "not_found")
+	wantError(t, call(t, h, http.MethodPost, base+"files/"+fileSHA+"/download"), http.StatusMethodNotAllowed, "method_not_allowed")
 }

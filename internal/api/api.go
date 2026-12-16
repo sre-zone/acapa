@@ -68,6 +68,9 @@ func (a *API) Routes() http.Handler {
 	mux.HandleFunc("GET /api/v1/captures/{id}/app/tls", a.appTLS)
 	mux.HandleFunc("GET /api/v1/captures/{id}/app/certs", a.appCerts)
 	mux.HandleFunc("GET /api/v1/captures/{id}/app/certs/{sha}/download", a.appCertDownload)
+	mux.HandleFunc("GET /api/v1/captures/{id}/app/credentials", a.appCredentials)
+	mux.HandleFunc("GET /api/v1/captures/{id}/app/files", a.appFiles)
+	mux.HandleFunc("GET /api/v1/captures/{id}/app/files/{sha}/download", a.appFileDownload)
 	mux.HandleFunc("GET /api/v1/captures/{id}/hosts", a.hostStats)
 	mux.HandleFunc("GET /api/v1/captures/{id}/hosts/arp", a.hostARP)
 	mux.HandleFunc("GET /api/v1/captures/{id}/hosts/dhcp", a.hostDHCP)
@@ -98,6 +101,9 @@ func (a *API) Routes() http.Handler {
 		"/api/v1/captures/{id}/app/tls":                  "GET",
 		"/api/v1/captures/{id}/app/certs":                "GET",
 		"/api/v1/captures/{id}/app/certs/{sha}/download": "GET",
+		"/api/v1/captures/{id}/app/credentials":          "GET",
+		"/api/v1/captures/{id}/app/files":                "GET",
+		"/api/v1/captures/{id}/app/files/{sha}/download": "GET",
 		"/api/v1/captures/{id}/hosts":                    "GET",
 		"/api/v1/captures/{id}/hosts/arp":                "GET",
 		"/api/v1/captures/{id}/hosts/dhcp":               "GET",

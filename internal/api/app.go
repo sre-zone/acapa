@@ -25,6 +25,7 @@ package api
 import (
 	"errors"
 	"fmt"
+	"mime"
 	"net/http"
 	"strconv"
 	"strings"
@@ -168,4 +169,117 @@ func (a *API) appCertDownload(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Disposition", `attachment; filename="`+filename+`"`)
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(der)
+}
+
+func (a *API) appCredentials(w http.ResponseWriter, r *http.Request) {
+	captureID, apiErr := pathID(r, "id")
+	if apiErr != nil {
+		writeError(w, r, apiErr)
+		return
+	}
+	limit, apiErr := queryInt(r, "limit", 200, 1, 1000)
+	if apiErr != nil {
+		writeError(w, r, apiErr)
+		return
+	}
+	offset, apiErr := queryInt(r, "offset", 0, 0, 1<<30)
+	if apiErr != nil {
+		writeError(w, r, apiErr)
+		return
+	}
+	report, err := a.store.CredentialReport(r.Context(), captureID, limit, offset)
+	if err != nil {
+		writeError(w, r, storeError(err, "capture", captureID))
+		return
+	}
+	writeJSON(w, http.StatusOK, report)
+}
+
+func (a *API) appFiles(w http.ResponseWriter, r *http.Request) {
+	captureID, apiErr := pathID(r, "id")
+	if apiErr != nil {
+		writeError(w, r, apiErr)
+		return
+	}
+	limit, apiErr := queryInt(r, "limit", 200, 1, 1000)
+	if apiErr != nil {
+		writeError(w, r, apiErr)
+		return
+	}
+	offset, apiErr := queryInt(r, "offset", 0, 0, 1<<30)
+	if apiErr != nil {
+		writeError(w, r, apiErr)
+		return
+	}
+	report, err := a.store.FileReport(r.Context(), captureID, limit, offset)
+	if err != nil {
+		writeError(w, r, storeError(err, "capture", captureID))
+		return
+	}
+	writeJSON(w, http.StatusOK, report)
+}
+
+func safeDownloadStem(name string) string {
+	var b strings.Builder
+	for _, r := range strings.TrimSpace(name) {
+		if b.Len() >= 80 {
+			break
+		}
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '.', r == '_', r == '-':
+			b.WriteRune(r)
+		default:
+			b.WriteByte('_')
+		}
+	}
+	stem := strings.Trim(b.String(), "._")
+	if stem == "" {
+		return "download"
+	}
+	return stem
+}
+
+func safeContentType(value string) string {
+	value = strings.TrimSpace(value)
+	if value == "" || len(value) > 255 || strings.ContainsAny(value, "\r\n") {
+		return "application/octet-stream"
+	}
+	if _, _, err := mime.ParseMediaType(value); err != nil {
+		return "application/octet-stream"
+	}
+	return value
+}
+
+func (a *API) appFileDownload(w http.ResponseWriter, r *http.Request) {
+	captureID, apiErr := pathID(r, "id")
+	if apiErr != nil {
+		writeError(w, r, apiErr)
+		return
+	}
+	sha := r.PathValue("sha")
+	if !isSHA256Hex(sha) {
+		writeError(w, r, badRequest("invalid sha %q: want 64 hex characters", sha))
+		return
+	}
+	file, err := a.store.FileDownload(r.Context(), captureID, sha)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			writeError(w, r, &Error{Status: http.StatusNotFound, Code: "not_found",
+				Message: fmt.Sprintf("file %s not found in capture %d", strings.ToLower(sha), captureID)})
+			return
+		}
+		writeError(w, r, storeError(err, "capture", captureID))
+		return
+	}
+	var filename string
+	if file.Filename == "" {
+		filename = "capture-" + strconv.FormatInt(captureID, 10) + "-file-" + strings.ToLower(sha) + "-download"
+	} else {
+		filename = "capture-" + strconv.FormatInt(captureID, 10) + "-file-" + strings.ToLower(sha) + "-" + safeDownloadStem(file.Filename)
+	}
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Type", safeContentType(file.ContentType))
+	w.Header().Set("Content-Disposition", `attachment; filename="`+filename+`"`)
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(file.Data)
 }
