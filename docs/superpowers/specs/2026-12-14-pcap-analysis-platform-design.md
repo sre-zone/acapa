@@ -831,7 +831,7 @@ v1 的 6 份计划（后端基础、解析引擎两期、应用层协议、入�
 | 阶段 | 内容 | 状态 |
 |---|---|---|
 | 1. 解析事实与数据模型扩展 | 迁移 002；包级事实（TCP 标志/异常、载荷长度、畸形/校验错、服务识别）；协议分层；主机/MAC/端口/ARP/DHCP 清单；查询 API | **已完成**（第 7 份计划，2026-12-16 合并，提交 `47bc630`） |
-| 2. 数据包工作台增强与流量总览 | 2a（第 8 份计划）：显示过滤器表达式与快捷 chips、端口列与服务端排序、导出 CSV/pcap；2b（待规划）：时间范围框选、跟踪流入口、协议分层页、完整会话/端点页、扩展图表、拓扑 | 2a 计划中 |
+| 2. 数据包工作台增强与流量总览 | 2a（第 8 份计划）：显示过滤器表达式与快捷 chips、端口列与服务端排序、导出 CSV/pcap；2b（待规划）：时间范围框选、跟踪流入口、协议分层页、完整会话/端点页、扩展图表、拓扑 | 2a **已完成**（第 8 份计划，2026-12-16 合并，提交 `9a70da1`）；2b 待规划 |
 | 3. 应用层分析 | DNS/HTTP/TLS 事务与会话、X.509 证书解析、JA3/JA4、文件提取、明文凭据与令牌 | 待规划 |
 | 4. TCP/UDP 流与取证基础 | 流重组与 Follow Stream、RTT/重传/状态/排序；主机清单页、凭据/文件页 | 待规划 |
 | 5. 安全分析与研判 | 安全诊断规则引擎、威胁研判 IoC/ATT&CK、态势研判告警队列与攻击链、案件/证据导出、资产风险榜 | 待规划 |
@@ -933,10 +933,10 @@ TCP 异常以方向流 `(src_ip, src_port, dst_ip, dst_port)` 为状态单位，
 - 支持谓词（裸词）：`tcp`（`transport='TCP'`）、`udp`、`ip`（IPv4/IPv6）、`ipv4`、`ipv6`、`http`（`service='http'`）、`http.request`/`http.response`/`tls.handshake`（`app_flags` 位）、`dns`（`service IN ('dns','mdns') OR protocol='DNS'`）、`tls`/`ssl`（`service='tls' OR protocol='TLS'`）、`arp`、`icmp`、`icmpv6`、`dhcp`（`service IN ('dhcp','dhcpv6')`）、`broadcast`（`dst_mac='ff:ff:ff:ff:ff:ff'`）、`malformed`、`checksum_bad`、`retransmission`/`tcp.analysis.retransmission`、`dup_ack`/`tcp.analysis.duplicate_ack`、`zero_window`/`tcp.analysis.zero_window`、`gap`/`tcp.analysis.lost_segment`（后四组为 `tcp_anomalies` 位）、`payload`（`payload_len > 0`）、`plaintext`（`service IN ('ftp','ftp-data','telnet','smtp','pop3','imap','snmp','syslog','tftp','http','http-proxy')`）、`syn_no_ack`（SYN 置位且 ACK 未置位）。
 - 支持字段：
   - 字符串：`protocol`、`transport`、`network`、`service`（以上 `==`/`!=` 大小写不敏感，`service` 支持 `contains`）、`info`、`src`、`dst`（支持 `contains`）。
-  - IP：`ip.src`/`ip.dst`/`ip.addr`、`ipv4.src`/`ipv4.dst`、`ipv6.src`/`ipv6.dst`/`ipv6.addr`；值可为单个 IP（`netip.ParseAddr` 规范化）或 CIDR（`netip.ParsePrefix`）。CIDR 编译为 SQLite 函数 `acapa_ip_in_cidr(col, ?)`（在 `internal/store` 的 `init` 里注册为确定性标量函数，解析失败返回 0）；`ip.addr`/`ipv6.addr` 展开为 `(src 匹配 OR dst 匹配)`；`!=` 为对整体取 `NOT`；仅支持 `==`/`!=`。
+  - IP：`ip.src`/`ip.dst`/`ip.addr`、`ipv4.src`/`ipv4.dst`、`ipv6.src`/`ipv6.dst`/`ipv6.addr`；值可为单个 IP（`netip.ParseAddr` 规范化）或 CIDR（`netip.ParsePrefix`）。CIDR 编译为 SQLite 函数 `acapa_ip_in_cidr(col, ?)`（在 `internal/store` 的 `init` 里注册为确定性标量函数，解析失败返回 0）；`ip.addr`/`ipv6.addr` 展开为 `(src 匹配 OR dst 匹配)`；`!=` 为对整体取 `NOT`；仅支持 `==`/`!=`。`ipv4.*`/`ipv6.*` 只映射共享的 `src_ip`/`dst_ip` 列，不附加 `network` 条件（存储地址本身区分地址族）。
   - MAC：`eth.src`/`eth.dst`/`eth.addr`（值转小写，`COLLATE NOCASE`；`!=` 为 `NOT (…)`；仅 `==`/`!=`）。
   - 整数：`seq`/`frame.number`/`frame.seq`、`frame.len`/`frame.wire_len`、`frame.cap_len`/`cap_len`、`payload_len`/`tcp.len`、`tcp.flags`、`tcp_anomalies`、`app_flags`、`ts_ns`/`frame.time_ns`；只接受十进制整数，支持 `==`/`!=`/`<`/`<=`/`>`/`>=`。
-  - 端口：`tcp.srcport`/`udp.srcport`/`src_port`、`tcp.dstport`/`udp.dstport`/`dst_port`、`tcp.port`/`udp.port`/`port`（组合源与目的）；值必须为 0–65535 的十进制整数。比较用 `COALESCE(col = ?, 0)` 保证三值逻辑不吞掉否定：单侧 `!=` 编译为 `NOT (COALESCE(col = ?, 0))`；两侧 `==` 为 `(COALESCE(src_port = ?, 0) OR COALESCE(dst_port = ?, 0))`，`!=` 对整体取 `NOT`；范围比较只允许单侧端口。
+  - 端口：`tcp.srcport`/`udp.srcport`/`src_port`、`tcp.dstport`/`udp.dstport`/`dst_port`、`tcp.port`/`udp.port`/`port`（组合源与目的）；值必须为 0–65535 的十进制整数。比较用 `COALESCE(col = ?, 0)` 保证三值逻辑不吞掉否定：单侧 `!=` 编译为 `NOT (COALESCE(col = ?, 0))`；两侧 `==` 为 `(COALESCE(src_port = ?, 0) OR COALESCE(dst_port = ?, 0))`，`!=` 对整体取 `NOT`；范围比较只允许单侧端口。`tcp.*`/`udp.*` 端口字段只是共享列的字段别名，不附加 `transport` 条件；需要限定传输层时写 `tcp && tcp.port==443`。
   - 布尔：`malformed`、`checksum_bad`（`==`/`!=`，值 `true`/`false`/`1`/`0`）。
   - 位字段：`tcp.flags.fin/syn/rst/psh/ack/urg/ece/cwr/ns`（对应 `tcp_flags` 位 1/2/4/8/16/32/64/128/256）、`tcp.analysis.retransmission/duplicate_ack/zero_window/lost_segment`、`http.request`/`http.response`/`tls.handshake`（对应 `app_flags` 位 1/2/4）。裸谓词编译为 `(col & mask) != 0`；比较只支持 `==`/`!=` 布尔值。
 - 未知字段/谓词、非法操作符、非法 IP/CIDR/端口/数字/布尔值、非法语法都返回带 `invalid filter:` 前缀的错误，API 映射为 400 `bad_request`。应用层字段路径（如 `dns.qry.name contains`、`http.host`）不在本阶段，待阶段 3 提取字段后扩展。
@@ -962,7 +962,7 @@ TCP 异常以方向流 `(src_ip, src_port, dst_ip, dst_port)` 为状态单位，
 
 - URL 查询参数增加 `filter`、`sort`、`order`（默认 `seq`/`asc`，序列化时省略默认值）；`parsePacketQuery`/`serializePacketQuery`/`toApiParams` 覆盖；新增 `toExportParams`（只保留过滤参数，不携带分页/排序/选中包）与 `packetExportUrl`。
 - 新增 `web/src/lib/packetChips.ts`：19 个快捷 chips：全部（空表达式）、TCP、UDP、HTTP 请求、DNS、TLS 握手、SYN 无 ACK、重传、RST、零窗口、ARP、ICMP、广播、畸形、校验错、载荷 > 0、IPv6、DHCP、明文端口；每个 chip 绑定 17.2.2 的表达式；`activeChipKey` 仅在过滤表达式精确等于预设时高亮（空为“全部”）。
-- 过滤面板：顶部 `FILTER` 表达式输入框（占位符 `显示过滤器，例如 tcp.port==443 && ip.addr==192.168.1.0/24`，回车/应用提交），下接既有结构化控件与“应用/重置”，底部是一排快捷 chip 按钮（点击立即带当前结构化条件应用该表达式）；重置清空全部过滤并恢复默认排序与分页大小。
-- 数据包表：在“源/目的”后分别增加“源端口/目的端口”列（空显示 `—`）；序号、时间、源、源端口、目的、目的端口、协议、长度列头可排序（`sorter: true` 服务端排序，`sortOrder` 由 URL 状态驱动，切换排序回到第 1 页并清除选中包）；工具栏右侧新增“导出结果”下拉菜单（导出 CSV / 导出 PCAP），用当前过滤条件触发浏览器下载；保留相对/绝对时间、↑↓ 键盘移动与详情联动。
+- 过滤面板：顶部 `FILTER` 表达式输入框（占位符 `显示过滤器，例如 tcp.port==443 && ip.addr==192.168.1.0/24`，回车/应用提交），下接既有结构化控件与“应用/重置”，底部是一排快捷 chip 按钮（点击立即带当前结构化条件应用该表达式）；重置清空全部过滤并恢复默认排序与第 1 页（保留当前每页大小）。
+- 数据包表：在“源/目的”后分别增加“源端口/目的端口”列（空显示 `—`）；序号、时间、源、源端口、目的、目的端口、协议、长度列头可排序（`sorter: true` 服务端排序，`sortOrder` 由 URL 状态驱动，切换排序回到第 1 页并清除选中包）；工具栏右侧新增“导出结果”下拉菜单（导出 CSV / 导出 PCAP），用当前过滤条件触发浏览器下载，列表请求处于错误状态（如过滤表达式非法）时该下拉禁用，避免把错误 JSON 当作文件下载；保留相对/绝对时间、↑↓ 键盘移动与详情联动。
 - 无匹配或过滤错误仍由既有错误提示展示；`web/src/api/types.ts` 的 `Packet` 补齐 7 个事实字段。
 - Playwright 验收扩展：快捷 chips（TCP=70、HTTP 请求=35、全部=105）、表达式输入 `tcp.port==8080`（35 包）、URL 状态、长度排序升降序、按当前过滤导出 CSV（71 行含表头）与 PCAP（有效文件头）后重置，既有上传/原型树与十六进制联动的断言全部保留。

@@ -6716,3 +6716,46 @@ git commit -m "feat: add packet filter bar, sortable columns and exports"
 ```
 
 ---
+
+## 执行后修订（2026-12-16）
+
+按 Subagent-driven 方式在 worktree `packet-workbench` 执行 6 个任务并合并本地 `main`。实现提交为 `61497c4`（Task 1）、`d8a27a9`（Task 2）、`f455f90`（Task 3）、`f847ae1`（Task 4）、`9395dcd`（Task 5）、`49a4400`（Task 6）；整分支终审结论 **Ready to merge: Yes**（无 Critical/Important），随后一轮收尾修复提交 `9a70da1`，定向复审 Approved。
+
+### 最终验证（合并后 main，`9a70da1`）
+
+- Go：`gofmt -l internal cmd` 无输出，`go vet ./...` 无输出，`go test -count=1 -v ./...` 全通过，顶层 `--- PASS` 235 行（起点 221）；`go.mod`、`go.sum`、`web/pnpm-lock.yaml` 未变化。
+- 前端：`npx tsc --noEmit` 通过；`pnpm test` 7 个文件 39 个测试通过；`pnpm build` 成功；`pnpm e2e` 1 个 Playwright 测试通过（约 8.7 秒）。
+- 任务评审：Task 1–6 均 Approved；各任务结束时的顶层 `--- PASS` 行数为 223、225、230、233、233、233；终审修复补充 2 个测试后为 235。
+
+### 整分支终审发现与裁定
+
+1. **重置是否恢复默认分页大小（spec 与 plan 不一致）**：裁定保留既有行为（清空全部过滤、重置排序与第 1 页、保留当前 `pageSize`），spec §17.2.5 已同步改为该表述；计划 Task 5/6 的实现文案原本就写明保留 `pageSize`。
+2. **列表请求出错时仍可点击导出**：终审 Minor，已在 `9a70da1` 修复——`Packets/index.tsx` 的导出 `Dropdown` 在 `packetsQuery.isError` 时禁用；无需 e2e 新断言（现有验收保留）。
+3. **过滤器错误信息使用内部 SQL 列名**（如 `src_mac/dst_mac`）：终审 Minor，延后；仅影响提示文案，不影响行为。
+4. **NULL 端口与 CSV 引号/空端口缺测试**：终审 Minor，已在 `9a70da1` 补 `TestListPacketsNullPorts`（覆盖 `tcp.port==80`、`tcp.port!=80`、`!(tcp.port==80)`、范围排除与 `src_port` 排序）与 `TestExportPacketsCSVNullPortsAndQuoting`（空端口、逗号/引号/换行 `info` 往返）。`tcp.port < 100` 被编译器有意拒绝（两侧端口范围比较只允许单侧，符合 spec §17.2.2），测试改用 `tcp.srcport < 100` 验证 `COALESCE` 范围排除。
+
+### 终审“Declined to judge”各项裁定
+
+- `tcp.port`/`udp.port`/`tcp.srcport`/`udp.srcport` 等端口字段仅是共享列的字段别名，不附加 `transport` 条件：接受，spec §17.2.2 已补充说明；要限定传输层写 `tcp && tcp.port==443`。代价：`tcp.port==443` 也会命中 UDP 443，若后续体验上造成混淆可在过滤器中拆列。
+- `ipv4.*`/`ipv6.*` 只映射共享 `src_ip`/`dst_ip` 列、不附加 `network` 条件：接受，存储地址本身区分地址族，spec §17.2.2 已说明。
+- CSV 公式注入（`info`/地址以 `= + - @` 开头）：本阶段不做转义，按 `encoding/csv` 原样输出；记录为报告/导出阶段的安全加固项。
+- NULL 端口排序顺序（SQLite ASC 时 NULL 在前、DESC 时在后）：接受，`seq ASC` 并列键保证确定性；若阶段 2b 需要固定空端口位置再调整。
+- 显式带引号的空右值（如 `service == ""`）被接受：接受，spec 的“空右侧值报错”指操作符后缺值；字符串空值比较有实际用途。
+- `appFlagsOf` 命中第一个识别到的应用层标志即返回：接受本计划写法；阶段 3 若一个包可能同时置多个 `app_flags` 位（例如 TLS 解密后的 HTTP 或多层应用解码），需改为按位 OR 累计。
+- 导出接口不校验被忽略的 `page`/`page_size`：接受，导出本就忽略分页/选中包；`format`/过滤/排序仍按共享解析器校验并返回 400。
+
+### 延后的既有任务评审 Minor
+
+- Task 2：`eth.src`/`eth.dst` 与 `eth.addr` 的大小写/`contains` 一致性；`eth.addr` 错误信息中的字段名；`service contains` 的显式排序规则；长度上限在 `TrimSpace` 前还是后计算。
+- Task 3：`StreamPackets` 注释中“同一读快照”的措辞；`sort`/`order` 错误信息回显小写化后的值。
+- Task 4：`export.go` 每包分配 `port` 闭包与每次请求拆分 CSV 表头常量的微小开销。
+- Task 5：`activeChipKey` 对 chip 表达式 `trim` 的防御；测试未显式断言 chips 数量恰为 19。
+- Task 6：`sortOrderFor` 对未知 `order` 值的防御；e2e 未覆盖“已有结构化草稿时点击 chip 保留结构化条件并重置页码/选中包”。
+
+以上均不影响功能与合并；后续触碰对应文件时可顺手处理。
+
+### 阶段 2b 交接
+
+本阶段（2a）已交付迁移 003/`app_flags`、显示过滤器表达式与 19 个快捷 chips、端口列与 8 列服务端稳定排序、CSV/pcap 流式导出及扩展 Playwright 验收；旧捕获的 `app_flags` 为 0，重新解析或重新上传后填充。阶段 2b（第 9 份计划）继续 PacketLens 阶段 2 剩余部分：协议分层页、完整会话/端点页、扩展图表、拓扑图、顶部吞吐缩略时间轴的时间范围框选；跟踪流入口依赖阶段 4 的流重组能力，可在 2b 预留入口或在阶段 4 一并接入。阶段 3 的应用层分析需要在 `internal/filter` 中扩展应用字段（如 `dns.qry.name contains`）与 `http.host` 等；2b 可直接消费已有的 `/stats/layers`、`/hosts`、`/hosts/arp`、`/hosts/dhcp` 以及本阶段新增的 `filter`/`sort`/`order` 与导出接口。
+
+清理：worktree、分支、SDD 工作区与 `/tmp` 计划草稿已删除；本计划与 spec 同步提交到仓库。
