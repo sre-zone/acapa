@@ -32,14 +32,16 @@ import (
 // Analyzer turns decoded packets into per-packet TCP anomalies and per-capture fact deltas. One Analyzer serves one
 // capture parse; the stateful TCP map lives for the whole parse while batch accumulators are drained by Take.
 type Analyzer struct {
-	tcp       map[flowKey]*tcpFlow
-	layers    map[layerKey]*layerCount
-	hosts     map[string]*hostCount
-	hostMACs  map[macKey]int64
-	hostPorts map[portKey]*portCount
-	arp       map[arpKey]*arpCount
-	dhcp      []model.DHCPEvent
-	paths     map[pathKey]string
+	tcp          map[flowKey]*tcpFlow
+	layers       map[layerKey]*layerCount
+	hosts        map[string]*hostCount
+	hostMACs     map[macKey]int64
+	hostPorts    map[portKey]*portCount
+	arp          map[arpKey]*arpCount
+	dhcp         []model.DHCPEvent
+	dnsMessages  []model.DNSMessage
+	httpMessages []model.HTTPMessage
+	paths        map[pathKey]string
 }
 
 // New returns an Analyzer with empty state.
@@ -127,6 +129,12 @@ func (a *Analyzer) Observe(res *decode.Result) {
 			Seq: pkt.Seq, Timestamp: pkt.Timestamp, Kind: res.DHCP.Kind,
 			MAC: res.DHCP.MAC, Hostname: res.DHCP.Hostname, IP: res.DHCP.IP, Vendor: res.DHCP.Vendor,
 		})
+	}
+	if res.DNS != nil {
+		a.dnsMessages = append(a.dnsMessages, *res.DNS)
+	}
+	if res.HTTP != nil {
+		a.httpMessages = append(a.httpMessages, *res.HTTP)
 	}
 }
 
@@ -407,6 +415,8 @@ func (a *Analyzer) Snapshot() model.BatchFacts {
 		return facts.ARP[i].MAC < facts.ARP[j].MAC
 	})
 	facts.DHCP = append([]model.DHCPEvent(nil), a.dhcp...)
+	facts.DNSMessages = append([]model.DNSMessage(nil), a.dnsMessages...)
+	facts.HTTPMessages = append([]model.HTTPMessage(nil), a.httpMessages...)
 	return facts
 }
 
@@ -418,4 +428,6 @@ func (a *Analyzer) ResetBatch() {
 	a.hostPorts = map[portKey]*portCount{}
 	a.arp = map[arpKey]*arpCount{}
 	a.dhcp = nil
+	a.dnsMessages = nil
+	a.httpMessages = nil
 }

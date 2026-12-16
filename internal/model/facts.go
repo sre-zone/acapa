@@ -91,12 +91,14 @@ type DHCPEvent struct {
 
 // BatchFacts holds the per-capture fact deltas of one packet batch; the store adds them to the capture's fact tables in the same transaction as the packets.
 type BatchFacts struct {
-	Layers    []LayerDelta
-	Hosts     []HostDelta
-	HostMACs  []HostMACDelta
-	HostPorts []HostPortDelta
-	ARP       []ARPDelta
-	DHCP      []DHCPEvent
+	Layers       []LayerDelta
+	Hosts        []HostDelta
+	HostMACs     []HostMACDelta
+	HostPorts    []HostPortDelta
+	ARP          []ARPDelta
+	DHCP         []DHCPEvent
+	DNSMessages  []DNSMessage
+	HTTPMessages []HTTPMessage
 }
 
 type LayerDelta struct {

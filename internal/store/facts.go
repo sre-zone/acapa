@@ -25,6 +25,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -137,7 +138,64 @@ func insertFacts(ctx context.Context, tx *sql.Tx, captureID int64, facts *model.
 			}
 		}
 	}
+	if len(facts.DNSMessages) > 0 {
+		stmt, err := tx.PrepareContext(ctx, `INSERT INTO capture_dns_messages
+			(capture_id, seq, ts_ns, src_ip, dst_ip, id, is_response, qname, qtype, rcode, answers)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			ON CONFLICT(capture_id, seq) DO UPDATE SET
+				ts_ns = excluded.ts_ns, src_ip = excluded.src_ip, dst_ip = excluded.dst_ip, id = excluded.id,
+				is_response = excluded.is_response, qname = excluded.qname, qtype = excluded.qtype,
+				rcode = excluded.rcode, answers = excluded.answers`)
+		if err != nil {
+			return fmt.Errorf("prepare capture_dns_messages insert: %w", err)
+		}
+		defer stmt.Close()
+		for _, m := range facts.DNSMessages {
+			answers := m.Answers
+			if answers == nil {
+				answers = []string{}
+			}
+			encoded, err := json.Marshal(answers)
+			if err != nil {
+				return fmt.Errorf("encode DNS answers of packet %d in capture %d: %w", m.Seq, captureID, err)
+			}
+			if _, err := stmt.ExecContext(ctx, captureID, m.Seq, m.TSNs, m.SrcIP, m.DstIP, m.ID, boolInt(m.IsResponse),
+				m.QName, m.QType, m.RCode, string(encoded)); err != nil {
+				return fmt.Errorf("insert DNS message %d of capture %d: %w", m.Seq, captureID, err)
+			}
+		}
+	}
+	if len(facts.HTTPMessages) > 0 {
+		stmt, err := tx.PrepareContext(ctx, `INSERT INTO capture_http_messages
+			(capture_id, seq, ts_ns, src_ip, dst_ip, src_port, dst_port, is_request, method, uri, version, host,
+				status_code, reason, content_type, content_length, user_agent, body_len)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			ON CONFLICT(capture_id, seq) DO UPDATE SET
+				ts_ns = excluded.ts_ns, src_ip = excluded.src_ip, dst_ip = excluded.dst_ip,
+				src_port = excluded.src_port, dst_port = excluded.dst_port, is_request = excluded.is_request,
+				method = excluded.method, uri = excluded.uri, version = excluded.version, host = excluded.host,
+				status_code = excluded.status_code, reason = excluded.reason, content_type = excluded.content_type,
+				content_length = excluded.content_length, user_agent = excluded.user_agent, body_len = excluded.body_len`)
+		if err != nil {
+			return fmt.Errorf("prepare capture_http_messages insert: %w", err)
+		}
+		defer stmt.Close()
+		for _, m := range facts.HTTPMessages {
+			if _, err := stmt.ExecContext(ctx, captureID, m.Seq, m.TSNs, m.SrcIP, m.DstIP, nullablePort(m.SrcPort), nullablePort(m.DstPort),
+				boolInt(m.IsRequest), m.Method, m.URI, m.Version, m.Host, m.StatusCode, m.Reason, m.ContentType,
+				m.ContentLength, m.UserAgent, m.BodyLen); err != nil {
+				return fmt.Errorf("insert HTTP message %d of capture %d: %w", m.Seq, captureID, err)
+			}
+		}
+	}
 	return nil
+}
+
+func nullablePort(port *uint16) any {
+	if port == nil {
+		return nil
+	}
+	return int64(*port)
 }
 
 const hostPortsLimit = 16
