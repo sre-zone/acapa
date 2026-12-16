@@ -359,3 +359,12 @@ func httpMessageOf(ls []gopacket.Layer) *model.HTTPMessage {
 	}
 	return nil
 }
+
+func tlsFactsOf(ls []gopacket.Layer) (*model.TLSMessage, []model.Certificate) {
+	for _, l := range ls {
+		if l.LayerType() == layers.LayerTypeTLS {
+			return app.ParseTLS(l.LayerContents())
+		}
+	}
+	return nil, nil
+}

@@ -593,18 +593,22 @@ var boolFields = map[string]string{
 }
 
 var stringFields = map[string]stringField{
-	"protocol":            {column: "protocol", nocase: true},
-	"transport":           {column: "transport", nocase: true},
-	"network":             {column: "network", nocase: true},
-	"service":             {column: "service", nocase: true, contains: true},
-	"info":                {column: "info", contains: true},
-	"src":                 {column: "src", contains: true},
-	"dst":                 {column: "dst", contains: true},
-	"dns.qry.name":        {column: "dns_qname", nocase: true, contains: true},
-	"dns.qry.type":        {column: "dns_qtype", nocase: true},
-	"http.host":           {column: "http_host", nocase: true, contains: true},
-	"http.request.method": {column: "http_method", nocase: true},
-	"http.request.uri":    {column: "http_uri", contains: true},
+	"protocol":                             {column: "protocol", nocase: true},
+	"transport":                            {column: "transport", nocase: true},
+	"network":                              {column: "network", nocase: true},
+	"service":                              {column: "service", nocase: true, contains: true},
+	"info":                                 {column: "info", contains: true},
+	"src":                                  {column: "src", contains: true},
+	"dst":                                  {column: "dst", contains: true},
+	"dns.qry.name":                         {column: "dns_qname", nocase: true, contains: true},
+	"dns.qry.type":                         {column: "dns_qtype", nocase: true},
+	"http.host":                            {column: "http_host", nocase: true, contains: true},
+	"http.request.method":                  {column: "http_method", nocase: true},
+	"http.request.uri":                     {column: "http_uri", contains: true},
+	"tls.sni":                              {column: "tls_sni", nocase: true, contains: true},
+	"tls.handshake.extensions_server_name": {column: "tls_sni", nocase: true, contains: true},
+	"tls.version":                          {column: "tls_version", nocase: true},
+	"tls.handshake.version":                {column: "tls_version", nocase: true},
 }
 
 type bitField struct {

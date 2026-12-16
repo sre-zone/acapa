@@ -39,14 +39,16 @@ const unknownLinkType = "UnknownLinkType"
 
 // Result is everything the ingest pipeline stores for one packet, plus the facts the stateful analyzer reads.
 type Result struct {
-	Packet model.Packet
-	Tree   *model.Node
-	Layers []LayerSpan
-	TTL    int
-	TCP    *TCPDetail
-	DHCP   *DHCPDetail
-	DNS    *model.DNSMessage
-	HTTP   *model.HTTPMessage
+	Packet       model.Packet
+	Tree         *model.Node
+	Layers       []LayerSpan
+	TTL          int
+	TCP          *TCPDetail
+	DHCP         *DHCPDetail
+	DNS          *model.DNSMessage
+	HTTP         *model.HTTPMessage
+	TLS          *model.TLSMessage
+	Certificates []model.Certificate
 }
 
 // options decodes in place and follows TCP payloads into the application layer, as gopacket already does for UDP.
@@ -113,6 +115,18 @@ func Packet(data []byte, linkType layers.LinkType, frame model.Frame) (res Resul
 		} else {
 			pkt.HTTPStatus = res.HTTP.StatusCode
 		}
+	}
+	res.TLS, res.Certificates = tlsFactsOf(ls)
+	if res.TLS != nil {
+		res.TLS.Seq = pkt.Seq
+		res.TLS.TSNs = int64(pkt.TSNs)
+		res.TLS.SrcIP, res.TLS.DstIP = pkt.SrcIP, pkt.DstIP
+		res.TLS.SrcPort, res.TLS.DstPort = pkt.SrcPort, pkt.DstPort
+		pkt.TLSSNI, pkt.TLSVersion = res.TLS.SNI, res.TLS.Version
+	}
+	for i := range res.Certificates {
+		res.Certificates[i].Seq = pkt.Seq
+		res.Certificates[i].Timestamp = pkt.Timestamp
 	}
 	return res
 }
