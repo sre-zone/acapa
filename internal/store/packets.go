@@ -162,7 +162,7 @@ func (s *Store) ListPackets(ctx context.Context, captureID int64, f model.Packet
 	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM packets WHERE capture_id = ?`+where, prepend(captureID, args)...).Scan(&page.Total); err != nil {
 		return page, fmt.Errorf("count packets of capture %d: %w", captureID, err)
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT `+packetColumns+` FROM packets WHERE capture_id = ?`+where+` ORDER BY seq LIMIT ? OFFSET ?`,
+	rows, err := tx.QueryContext(ctx, `SELECT `+packetColumns+` FROM packets WHERE capture_id = ?`+where+` ORDER BY `+packetOrder(f)+` LIMIT ? OFFSET ?`,
 		append(prepend(captureID, args), f.PageSize, (f.Page-1)*f.PageSize)...)
 	if err != nil {
 		return page, fmt.Errorf("query packets of capture %d: %w", captureID, err)
@@ -179,6 +179,34 @@ func (s *Store) ListPackets(ctx context.Context, captureID int64, f model.Packet
 		return page, fmt.Errorf("query packets of capture %d: %w", captureID, err)
 	}
 	return page, nil
+}
+
+// StreamPackets calls fn for every packet matching f in seq order, in the same read snapshot, with its raw bytes.
+func (s *Store) StreamPackets(ctx context.Context, captureID int64, f model.PacketFilter, fn func(model.Packet, []byte) error) error {
+	if err := s.captureExists(ctx, captureID); err != nil {
+		return err
+	}
+	where, args := packetWhere(f)
+	rows, err := s.db.QueryContext(ctx, `SELECT `+packetColumns+`, packet_details.raw
+		FROM packets JOIN packet_details ON packet_details.packet_id = packets.id
+		WHERE packets.capture_id = ?`+where+` ORDER BY seq`, prepend(captureID, args)...)
+	if err != nil {
+		return fmt.Errorf("query packets of capture %d: %w", captureID, err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		p, _, raw, err := scanPacketValues(rows, false, true)
+		if err != nil {
+			return err
+		}
+		if err := fn(p, raw); err != nil {
+			return err
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("query packets of capture %d: %w", captureID, err)
+	}
+	return nil
 }
 
 // GetPacket returns a packet with its protocol tree and raw bytes.
@@ -265,6 +293,10 @@ func packetWhere(f model.PacketFilter) (string, []any) {
 		conds = append(conds, `ts_ns <= ?`)
 		args = append(args, *f.ToTSNs)
 	}
+	if f.FilterWhere != "" {
+		conds = append(conds, `(`+f.FilterWhere+`)`)
+		args = append(args, f.FilterArgs...)
+	}
 	if len(conds) == 0 {
 		return "", nil
 	}
@@ -272,8 +304,22 @@ func packetWhere(f model.PacketFilter) (string, []any) {
 }
 
 func scanPacket(row rowScanner, withDetail bool) (*model.PacketWithDetail, error) {
+	p, tree, raw, err := scanPacketValues(row, withDetail, withDetail)
+	if err != nil {
+		return nil, err
+	}
+	d := &model.PacketWithDetail{Packet: p}
+	if withDetail {
+		d.Tree = json.RawMessage(tree)
+		d.RawHex = hex.EncodeToString(raw)
+		d.RawBase64 = base64.StdEncoding.EncodeToString(raw)
+	}
+	return d, nil
+}
+
+func scanPacketValues(row rowScanner, withTree, withRaw bool) (model.Packet, []byte, []byte, error) {
 	var (
-		d            model.PacketWithDetail
+		d            model.Packet
 		ns           int64
 		tcpFlags     uint16
 		tcpAnomalies uint8
@@ -288,11 +334,14 @@ func scanPacket(row rowScanner, withDetail bool) (*model.PacketWithDetail, error
 	dests := []any{&d.ID, &d.CaptureID, &d.Seq, &ns, &d.CapLen, &d.WireLen, &d.Src, &d.Dst, &d.SrcMAC, &d.DstMAC, &d.SrcIP, &d.DstIP,
 		&d.SrcPort, &d.DstPort, &d.Network, &d.Transport, &d.Protocol, &d.Info, &layers,
 		&tcpFlags, &tcpAnomalies, &payloadLen, &malformed, &checksumBad, &d.Service, &appFlags}
-	if withDetail {
-		dests = append(dests, &tree, &raw)
+	if withTree {
+		dests = append(dests, &tree)
+	}
+	if withRaw {
+		dests = append(dests, &raw)
 	}
 	if err := row.Scan(dests...); err != nil {
-		return nil, fmt.Errorf("scan packet: %w", err)
+		return model.Packet{}, nil, nil, fmt.Errorf("scan packet: %w", err)
 	}
 	d.TSNs = model.Int64(ns)
 	d.Timestamp = model.NewNanoTime(time.Unix(0, ns).UTC())
@@ -303,15 +352,38 @@ func scanPacket(row rowScanner, withDetail bool) (*model.PacketWithDetail, error
 	d.ChecksumBad = checksumBad != 0
 	d.AppFlags = appFlags
 	if err := json.Unmarshal([]byte(layers), &d.Layers); err != nil {
-		return nil, fmt.Errorf("decode layers of packet %d: %w", d.ID, err)
+		return model.Packet{}, nil, nil, fmt.Errorf("decode layers of packet %d: %w", d.ID, err)
 	}
 	if d.Layers == nil {
 		d.Layers = []string{}
 	}
-	if withDetail {
-		d.Tree = json.RawMessage(tree)
-		d.RawHex = hex.EncodeToString(raw)
-		d.RawBase64 = base64.StdEncoding.EncodeToString(raw)
+	return d, tree, raw, nil
+}
+
+func packetOrder(f model.PacketFilter) string {
+	column := "seq"
+	switch f.Sort {
+	case model.PacketSortTime:
+		column = "ts_ns"
+	case model.PacketSortLength:
+		column = "wire_len"
+	case model.PacketSortProtocol:
+		column = "protocol COLLATE NOCASE"
+	case model.PacketSortSrc:
+		column = "src"
+	case model.PacketSortDst:
+		column = "dst"
+	case model.PacketSortSrcPort:
+		column = "src_port"
+	case model.PacketSortDstPort:
+		column = "dst_port"
 	}
-	return &d, nil
+	direction := "ASC"
+	if f.Desc {
+		direction = "DESC"
+	}
+	if column == "seq" {
+		return "seq " + direction
+	}
+	return column + " " + direction + ", seq ASC"
 }

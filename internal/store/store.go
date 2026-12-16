@@ -25,15 +25,44 @@ package store
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"errors"
 	"fmt"
+	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
 
-	_ "modernc.org/sqlite"
+	"modernc.org/sqlite"
 )
+
+func init() {
+	sqlite.MustRegisterDeterministicScalarFunction("acapa_ip_in_cidr", 2, ipInCIDR)
+}
+
+func ipInCIDR(_ *sqlite.FunctionContext, args []driver.Value) (driver.Value, error) {
+	ipText, ok := args[0].(string)
+	if !ok {
+		return int64(0), nil
+	}
+	cidrText, ok := args[1].(string)
+	if !ok {
+		return int64(0), nil
+	}
+	addr, err := netip.ParseAddr(ipText)
+	if err != nil {
+		return int64(0), nil
+	}
+	prefix, err := netip.ParsePrefix(cidrText)
+	if err != nil {
+		return int64(0), nil
+	}
+	if prefix.Contains(addr) {
+		return int64(1), nil
+	}
+	return int64(0), nil
+}
 
 // ErrNotFound is returned when a capture or packet does not exist.
 var ErrNotFound = errors.New("not found")

@@ -29,20 +29,48 @@ type CaptureFilter struct {
 	PageSize int
 }
 
+// PacketSort names a sortable packet column.
+type PacketSort string
+
+const (
+	PacketSortSeq      PacketSort = "seq"
+	PacketSortTime     PacketSort = "time"
+	PacketSortLength   PacketSort = "length"
+	PacketSortProtocol PacketSort = "protocol"
+	PacketSortSrc      PacketSort = "src"
+	PacketSortDst      PacketSort = "dst"
+	PacketSortSrcPort  PacketSort = "src_port"
+	PacketSortDstPort  PacketSort = "dst_port"
+)
+
+// Valid reports whether s is a supported packet sort column.
+func (s PacketSort) Valid() bool {
+	switch s {
+	case PacketSortSeq, PacketSortTime, PacketSortLength, PacketSortProtocol,
+		PacketSortSrc, PacketSortDst, PacketSortSrcPort, PacketSortDstPort:
+		return true
+	}
+	return false
+}
+
 // PacketFilter lists packets. Empty strings and nil pointers mean "any".
 type PacketFilter struct {
-	Protocols []string
-	IP        string
-	SrcIP     string
-	DstIP     string
-	Port      *uint16
-	SrcPort   *uint16
-	DstPort   *uint16
-	Q         string
-	FromTSNs  *int64
-	ToTSNs    *int64
-	Page      int
-	PageSize  int
+	Protocols   []string
+	IP          string
+	SrcIP       string
+	DstIP       string
+	Port        *uint16
+	SrcPort     *uint16
+	DstPort     *uint16
+	Q           string
+	FromTSNs    *int64
+	ToTSNs      *int64
+	FilterWhere string
+	FilterArgs  []any
+	Sort        PacketSort
+	Desc        bool
+	Page        int
+	PageSize    int
 }
 
 type Page[T any] struct {

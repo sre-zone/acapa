@@ -1,0 +1,227 @@
+/*
+Copyright © 2026 Atom Pi <coder.atompi@gmail.com>
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+*/
+
+package store
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/sre-zone/acapa/internal/filter"
+	"github.com/sre-zone/acapa/internal/model"
+)
+
+func seedQueryPackets(t *testing.T, s *Store) (*model.Capture, time.Time) {
+	t.Helper()
+	ctx := context.Background()
+	c := createCapture(t, s, "query")
+	ts := time.Date(2026, 7, 29, 11, 58, 42, 0, time.UTC)
+	port := func(p uint16) *uint16 { return &p }
+	makeRow := func(seq int64, offset time.Duration, p model.Packet, raw ...byte) PacketRow {
+		p.Seq = seq
+		at := ts.Add(offset)
+		p.Timestamp = model.NewNanoTime(at)
+		p.TSNs = model.Int64(at.UnixNano())
+		p.Layers = []string{"eth", "ipv4"}
+		return PacketRow{Packet: p, Tree: []byte(`{"name":"Frame","offset":0,"length":0}`), Raw: raw}
+	}
+	rows := []PacketRow{
+		makeRow(1, 0, model.Packet{
+			CapLen: 100, WireLen: 100, Src: "10.0.0.1", Dst: "10.0.0.2", SrcIP: "10.0.0.1", DstIP: "10.0.0.2",
+			SrcPort: port(1234), DstPort: port(80), Network: "IPv4", Transport: "TCP", Protocol: "HTTP",
+			Info: "GET / HTTP/1.1", TCPFlags: model.TCPFlagPSH | model.TCPFlagACK, PayloadLen: 42,
+			Service: "http", AppFlags: model.AppFlagHTTPRequest,
+		}, 1, 2, 3),
+		makeRow(2, time.Second, model.Packet{
+			CapLen: 60, WireLen: 60, Src: "10.0.0.2", Dst: "10.0.0.1", SrcIP: "10.0.0.2", DstIP: "10.0.0.1",
+			SrcPort: port(80), DstPort: port(1234), Network: "IPv4", Transport: "TCP", Protocol: "HTTP",
+			Info: "HTTP/1.1 200 OK", TCPFlags: model.TCPFlagACK, PayloadLen: 15, Service: "http",
+			AppFlags: model.AppFlagHTTPResponse, SrcMAC: "00:11:22:33:44:55", DstMAC: "aa:bb:cc:dd:ee:ff",
+		}, 4),
+		makeRow(3, 2*time.Second, model.Packet{
+			CapLen: 80, WireLen: 80, Src: "10.1.0.5", Dst: "8.8.8.8", SrcIP: "10.1.0.5", DstIP: "8.8.8.8",
+			SrcPort: port(53000), DstPort: port(53), Network: "IPv4", Transport: "UDP", Protocol: "DNS",
+			Info: "Standard query A example.com", PayloadLen: 21, Service: "dns", TCPAnomalies: model.TCPAnomalyRetransmission,
+		}, 5, 6),
+		makeRow(4, 3*time.Second, model.Packet{
+			CapLen: 200, WireLen: 200, Src: "10.0.0.1", Dst: "93.184.216.34", SrcIP: "10.0.0.1", DstIP: "93.184.216.34",
+			SrcPort: port(443), DstPort: port(443), Network: "IPv4", Transport: "TCP", Protocol: "TLS",
+			Info: "Client Hello", TCPFlags: model.TCPFlagSYN, Service: "tls", AppFlags: model.AppFlagTLSHandshake,
+			Malformed: true, ChecksumBad: true,
+		}, 7),
+	}
+	if err := s.InsertPackets(ctx, c.ID, rows, nil); err != nil {
+		t.Fatal(err)
+	}
+	return c, ts
+}
+
+func queryPackets(t *testing.T, s *Store, c *model.Capture, expr string, f model.PacketFilter) []model.Packet {
+	t.Helper()
+	if expr != "" {
+		where, args, err := filter.Compile(expr)
+		if err != nil {
+			t.Fatalf("Compile(%q): %v", expr, err)
+		}
+		f.FilterWhere, f.FilterArgs = where, args
+	}
+	if f.Page == 0 {
+		f.Page, f.PageSize = 1, 100
+	}
+	page, err := s.ListPackets(context.Background(), c.ID, f)
+	if err != nil {
+		t.Fatalf("ListPackets(%q): %v", expr, err)
+	}
+	return page.Items
+}
+
+func packetSeqs(items []model.Packet) []int64 {
+	out := make([]int64, len(items))
+	for i, p := range items {
+		out[i] = p.Seq
+	}
+	return out
+}
+
+func samePacketSeqs(got []model.Packet, want ...int64) bool {
+	if len(got) != len(want) {
+		return false
+	}
+	for i, p := range got {
+		if p.Seq != want[i] {
+			return false
+		}
+	}
+	return true
+}
+
+func TestListPacketsFilterExpressions(t *testing.T) {
+	s := newTestStore(t)
+	c, _ := seedQueryPackets(t, s)
+	cases := []struct {
+		expr string
+		want []int64
+	}{
+		{"", []int64{1, 2, 3, 4}},
+		{"tcp", []int64{1, 2, 4}},
+		{"udp", []int64{3}},
+		{"http.request", []int64{1}},
+		{"http.response", []int64{2}},
+		{"tls.handshake", []int64{4}},
+		{"dns", []int64{3}},
+		{"tcp.port==80", []int64{1, 2}},
+		{"tcp.srcport==80", []int64{2}},
+		{"tcp.port!=80", []int64{3, 4}},
+		{"ip.addr==10.0.0.0/24", []int64{1, 2, 4}},
+		{"ip.addr!=10.0.0.0/24", []int64{3}},
+		{"ip.src==10.1.0.0/16", []int64{3}},
+		{"ip.dst==8.8.8.8", []int64{3}},
+		{"tcp.flags.syn && !tcp.flags.ack", []int64{4}},
+		{"tcp.analysis.retransmission", []int64{3}},
+		{"malformed && checksum_bad", []int64{4}},
+		{"payload_len > 0", []int64{1, 2, 3}},
+		{"protocol == http", []int64{1, 2}},
+		{"service == dns", []int64{3}},
+		{"info contains \"GET\"", []int64{1}},
+		{"eth.addr == AA:BB:CC:DD:EE:FF", []int64{2}},
+		{"(tcp && tcp.port==80) || dns", []int64{1, 2, 3}},
+		{"ip.addr==10.0.0.0/24 && !tcp.port==80", []int64{4}},
+	}
+	for _, tc := range cases {
+		if got := queryPackets(t, s, c, tc.expr, model.PacketFilter{}); !samePacketSeqs(got, tc.want...) {
+			t.Errorf("filter %q = %v, want %v", tc.expr, packetSeqs(got), tc.want)
+		}
+	}
+	combined := queryPackets(t, s, c, "tcp", model.PacketFilter{Protocols: []string{"HTTP"}})
+	if !samePacketSeqs(combined, 1, 2) {
+		t.Errorf("structured protocol=HTTP AND filter tcp = %v, want [1 2]", packetSeqs(combined))
+	}
+}
+
+func TestListPacketsSorting(t *testing.T) {
+	s := newTestStore(t)
+	c, _ := seedQueryPackets(t, s)
+	cases := []struct {
+		name string
+		sort model.PacketSort
+		desc bool
+		want []int64
+	}{
+		{"default seq", "", false, []int64{1, 2, 3, 4}},
+		{"seq desc", model.PacketSortSeq, true, []int64{4, 3, 2, 1}},
+		{"time desc", model.PacketSortTime, true, []int64{4, 3, 2, 1}},
+		{"length asc", model.PacketSortLength, false, []int64{2, 3, 1, 4}},
+		{"length desc ties by seq", model.PacketSortLength, true, []int64{4, 1, 3, 2}},
+		{"protocol asc", model.PacketSortProtocol, false, []int64{3, 1, 2, 4}},
+		{"protocol desc", model.PacketSortProtocol, true, []int64{4, 1, 2, 3}},
+		{"src asc", model.PacketSortSrc, false, []int64{1, 4, 2, 3}},
+		{"dst desc", model.PacketSortDst, true, []int64{4, 3, 1, 2}},
+		{"src_port asc", model.PacketSortSrcPort, false, []int64{2, 4, 1, 3}},
+		{"dst_port desc", model.PacketSortDstPort, true, []int64{2, 4, 1, 3}},
+	}
+	for _, tc := range cases {
+		got := queryPackets(t, s, c, "", model.PacketFilter{Sort: tc.sort, Desc: tc.desc})
+		if !samePacketSeqs(got, tc.want...) {
+			t.Errorf("%s: order = %v, want %v", tc.name, packetSeqs(got), tc.want)
+		}
+	}
+}
+
+func TestStreamPackets(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	c, _ := seedQueryPackets(t, s)
+	where, args, err := filter.Compile("tcp && ip.addr==10.0.0.0/24")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var gotSeqs []int64
+	var gotRaw [][]byte
+	err = s.StreamPackets(ctx, c.ID, model.PacketFilter{FilterWhere: where, FilterArgs: args}, func(p model.Packet, raw []byte) error {
+		gotSeqs = append(gotSeqs, p.Seq)
+		gotRaw = append(gotRaw, append([]byte(nil), raw...))
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("StreamPackets: %v", err)
+	}
+	if len(gotSeqs) != 3 || gotSeqs[0] != 1 || gotSeqs[1] != 2 || gotSeqs[2] != 4 {
+		t.Errorf("streamed seqs = %v, want [1 2 4]", gotSeqs)
+	}
+	if !bytes.Equal(gotRaw[0], []byte{1, 2, 3}) || !bytes.Equal(gotRaw[1], []byte{4}) || !bytes.Equal(gotRaw[2], []byte{7}) {
+		t.Errorf("streamed raw = %v", gotRaw)
+	}
+	stop := errors.New("stop")
+	calls := 0
+	if err := s.StreamPackets(ctx, c.ID, model.PacketFilter{}, func(model.Packet, []byte) error {
+		calls++
+		return stop
+	}); !errors.Is(err, stop) || calls != 1 {
+		t.Errorf("stream with failing callback = %v after %d calls, want stop after 1", err, calls)
+	}
+	if err := s.StreamPackets(ctx, 999, model.PacketFilter{}, func(model.Packet, []byte) error { return nil }); !errors.Is(err, ErrNotFound) {
+		t.Errorf("stream missing capture error = %v, want ErrNotFound", err)
+	}
+}

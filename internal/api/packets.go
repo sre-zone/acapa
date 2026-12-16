@@ -24,7 +24,9 @@ package api
 
 import (
 	"net/http"
+	"strings"
 
+	"github.com/sre-zone/acapa/internal/filter"
 	"github.com/sre-zone/acapa/internal/model"
 )
 
@@ -34,30 +36,8 @@ func (a *API) listPackets(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, apiErr)
 		return
 	}
-	f := model.PacketFilter{
-		Protocols: queryList(r, "protocol"),
-		IP:        queryText(r, "ip"),
-		SrcIP:     queryText(r, "src_ip"),
-		DstIP:     queryText(r, "dst_ip"),
-		Q:         queryText(r, "q"),
-	}
-	if f.Port, apiErr = queryPort(r, "port"); apiErr != nil {
-		writeError(w, r, apiErr)
-		return
-	}
-	if f.SrcPort, apiErr = queryPort(r, "src_port"); apiErr != nil {
-		writeError(w, r, apiErr)
-		return
-	}
-	if f.DstPort, apiErr = queryPort(r, "dst_port"); apiErr != nil {
-		writeError(w, r, apiErr)
-		return
-	}
-	if f.FromTSNs, apiErr = queryTime(r, "from"); apiErr != nil {
-		writeError(w, r, apiErr)
-		return
-	}
-	if f.ToTSNs, apiErr = queryTime(r, "to"); apiErr != nil {
+	f, apiErr := parsePacketFilter(r)
+	if apiErr != nil {
 		writeError(w, r, apiErr)
 		return
 	}
@@ -71,6 +51,56 @@ func (a *API) listPackets(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, result)
+}
+
+func parsePacketFilter(r *http.Request) (model.PacketFilter, *Error) {
+	f := model.PacketFilter{
+		Protocols: queryList(r, "protocol"),
+		IP:        queryText(r, "ip"),
+		SrcIP:     queryText(r, "src_ip"),
+		DstIP:     queryText(r, "dst_ip"),
+		Q:         queryText(r, "q"),
+	}
+	var apiErr *Error
+	if f.Port, apiErr = queryPort(r, "port"); apiErr != nil {
+		return f, apiErr
+	}
+	if f.SrcPort, apiErr = queryPort(r, "src_port"); apiErr != nil {
+		return f, apiErr
+	}
+	if f.DstPort, apiErr = queryPort(r, "dst_port"); apiErr != nil {
+		return f, apiErr
+	}
+	if f.FromTSNs, apiErr = queryTime(r, "from"); apiErr != nil {
+		return f, apiErr
+	}
+	if f.ToTSNs, apiErr = queryTime(r, "to"); apiErr != nil {
+		return f, apiErr
+	}
+	if expr := queryText(r, "filter"); expr != "" {
+		where, args, err := filter.Compile(expr)
+		if err != nil {
+			return f, badRequest("%v", err)
+		}
+		f.FilterWhere, f.FilterArgs = where, args
+	}
+	sortRaw := strings.ToLower(queryText(r, "sort"))
+	if sortRaw == "" {
+		sortRaw = string(model.PacketSortSeq)
+	}
+	f.Sort = model.PacketSort(sortRaw)
+	if !f.Sort.Valid() {
+		return f, badRequest("invalid sort %q: want seq, time, length, protocol, src, dst, src_port or dst_port", sortRaw)
+	}
+	switch order := strings.ToLower(queryText(r, "order")); order {
+	case "", "asc":
+		f.Desc = false
+	case "desc":
+		f.Desc = true
+	default:
+		return f, badRequest("invalid order %q: want asc or desc", order)
+	}
+	return f, nil
 }
 
 func (a *API) getPacket(w http.ResponseWriter, r *http.Request) {
