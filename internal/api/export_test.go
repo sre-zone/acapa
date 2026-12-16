@@ -24,6 +24,7 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"encoding/csv"
 	"io"
 	"net/http"
@@ -35,6 +36,9 @@ import (
 
 	"github.com/gopacket/gopacket/layers"
 	"github.com/gopacket/gopacket/pcapgo"
+
+	"github.com/sre-zone/acapa/internal/model"
+	"github.com/sre-zone/acapa/internal/store"
 )
 
 func rawGet(t *testing.T, h http.Handler, target string) *httptest.ResponseRecorder {
@@ -86,6 +90,71 @@ func TestExportPacketsCSV(t *testing.T) {
 	rows, err = csv.NewReader(bytes.NewReader(rec.Body.Bytes())).ReadAll()
 	if err != nil || len(rows) != 3 {
 		t.Errorf("paged export rows = %d, %v; want header + 2 HTTP packets", len(rows), err)
+	}
+}
+
+func TestExportPacketsCSVNullPortsAndQuoting(t *testing.T) {
+	api, st := newTestAPI(t)
+	ctx := context.Background()
+	c, err := st.CreateCapture(ctx, store.NewCapture{Name: "csv-quoting.pcap", Filename: "csv-quoting.pcap", Size: 1000, SHA256: "abc", Format: "pcap"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := func(p uint16) *uint16 { return &p }
+	ts := time.Date(2026, 7, 29, 11, 58, 42, 0, time.UTC)
+	row := func(seq int64, offset time.Duration, p model.Packet, raw byte) store.PacketRow {
+		p.Seq = seq
+		at := ts.Add(offset)
+		p.Timestamp = model.NewNanoTime(at)
+		p.TSNs = model.Int64(at.UnixNano())
+		p.Layers = []string{"eth", "ipv4"}
+		return store.PacketRow{Packet: p, Tree: []byte(`{"name":"frame","offset":0,"length":0}`), Raw: []byte{raw}}
+	}
+	info := "a,\"b\"\nc"
+	rows := []store.PacketRow{
+		row(1, 0, model.Packet{
+			CapLen: 42, WireLen: 42, Src: "00:11:22:33:44:55", Dst: "ff:ff:ff:ff:ff:ff",
+			Network: "ARP", Protocol: "ARP", Info: info,
+		}, 0x01),
+		row(2, time.Second, model.Packet{
+			CapLen: 60, WireLen: 60, Src: "10.0.0.1", Dst: "10.0.0.2", SrcIP: "10.0.0.1", DstIP: "10.0.0.2",
+			SrcPort: port(1234), DstPort: port(80), Network: "IPv4", Transport: "TCP", Protocol: "HTTP",
+			Info: "GET / HTTP/1.1",
+		}, 0x02),
+	}
+	if err := st.StartCapture(ctx, c.ID, "pcap", uint32(layers.LinkTypeEthernet), "Ethernet"); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.InsertPackets(ctx, c.ID, rows, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.FinishCapture(ctx, c.ID, model.StatusCompleted, ""); err != nil {
+		t.Fatal(err)
+	}
+
+	h := api.Routes()
+	rec := rawGet(t, h, "/api/v1/captures/"+id(c.ID)+"/packets/export?format=csv")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("export CSV status = %d body=%s", rec.Code, rec.Body.String())
+	}
+	parsed, err := csv.NewReader(bytes.NewReader(rec.Body.Bytes())).ReadAll()
+	if err != nil {
+		t.Fatalf("parse CSV: %v", err)
+	}
+	if len(parsed) != 3 {
+		t.Fatalf("CSV rows = %d (%v), want header + 2 packets", len(parsed), parsed)
+	}
+	if want := []string{"seq", "time", "src", "src_port", "dst", "dst_port", "protocol", "length", "info"}; !reflect.DeepEqual(parsed[0], want) {
+		t.Errorf("CSV header = %v, want %v", parsed[0], want)
+	}
+	if parsed[1][3] != "" || parsed[1][5] != "" {
+		t.Errorf("nil-port row src_port/dst_port = %q/%q, want empty", parsed[1][3], parsed[1][5])
+	}
+	if parsed[1][8] != info {
+		t.Errorf("quoted info = %q, want %q", parsed[1][8], info)
+	}
+	if parsed[2][3] != "1234" || parsed[2][5] != "80" {
+		t.Errorf("port row src_port/dst_port = %q/%q, want 1234/80", parsed[2][3], parsed[2][5])
 	}
 }
 

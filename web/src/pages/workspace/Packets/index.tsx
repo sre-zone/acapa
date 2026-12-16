@@ -227,6 +227,7 @@ export default function Packets() {
         <div className="table-toolbar-right">
           <span className="page-subtitle">↑ ↓ 键在当前页移动选中行</span>
           <Dropdown
+            disabled={packetsQuery.isError}
             menu={{
               items: [
                 { key: 'csv', label: '导出 CSV' },
