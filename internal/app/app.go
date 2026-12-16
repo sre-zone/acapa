@@ -159,8 +159,22 @@ func validHTTPVersion(v string) bool {
 		v[5] >= '0' && v[5] <= '9' && v[7] >= '0' && v[7] <= '9'
 }
 
+type parsedHTTP struct {
+	msg     *model.HTTPMessage
+	headers map[string]string
+	body    []byte
+}
+
 // ParseHTTP extracts request or response metadata from a single TCP payload segment.
 func ParseHTTP(data []byte, isRequest bool) *model.HTTPMessage {
+	p := parseHTTP(data, isRequest)
+	if p == nil {
+		return nil
+	}
+	return p.msg
+}
+
+func parseHTTP(data []byte, isRequest bool) *parsedHTTP {
 	if len(data) == 0 {
 		return nil
 	}
@@ -225,5 +239,5 @@ func ParseHTTP(data []byte, isRequest bool) *model.HTTPMessage {
 	if msg.BodyLen < 0 {
 		msg.BodyLen = 0
 	}
-	return msg
+	return &parsedHTTP{msg: msg, headers: headers, body: data[end+4:]}
 }
