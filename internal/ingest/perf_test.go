@@ -120,6 +120,27 @@ func TestPerformanceRecord(t *testing.T) {
 	if throughput < 10000 {
 		t.Errorf("ingest throughput %.0f packets/s is below the 10000 packets/s threshold of spec section 14", throughput)
 	}
+	layers, err := e.st.LayerStats(context.Background(), c.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	foundHTTP := false
+	for _, l := range layers {
+		if l.Parent == "eth/ipv4/tcp" && l.Layer == "http" && l.Packets == packetCount && l.Bytes == int64(packetCount*5) {
+			foundHTTP = true
+		}
+	}
+	if !foundHTTP {
+		t.Errorf("layer facts after the perf parse do not contain http under eth/ipv4/tcp with %d packets: %+v", packetCount, layers)
+	}
+	hosts, err := e.st.HostStats(context.Background(), c.ID, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if hosts.Total != 2 || len(hosts.Items) != 2 || hosts.Items[0].IP != "10.0.0.1" || hosts.Items[0].PacketsTx != packetCount {
+		t.Errorf("host facts after the perf parse = %+v, want 10.0.0.1 with %d sent packets", hosts, packetCount)
+	}
+	t.Logf("facts: %d layer rows, %d hosts; top host %s tx %d", len(layers), hosts.Total, hosts.Items[0].IP, hosts.Items[0].PacketsTx)
 
 	var dbBytes, walBytes int64
 	if info, err := os.Stat(filepath.Join(e.dir, "acapa.db")); err == nil {
