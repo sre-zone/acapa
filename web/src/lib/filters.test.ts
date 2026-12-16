@@ -28,6 +28,21 @@ describe('parsePacketQuery', () => {
     expect(parsePacketQuery('page=abc&page_size=abc&packet=abc').page).toBe(1);
     expect(parsePacketQuery('page_size=1000').pageSize).toBe(1000);
   });
+
+  it('falls back on malformed or out-of-range port and page bounds', () => {
+    expect(parsePacketQuery('port=abc').port).toBe('');
+    expect(parsePacketQuery('port=70000').port).toBe('');
+    expect(parsePacketQuery('port=65535').port).toBe('65535');
+    expect(parsePacketQuery('port=0').port).toBe('0');
+
+    expect(parsePacketQuery('page=1073741825').page).toBe(1);
+    expect(parsePacketQuery('page=99999999999').page).toBe(1);
+    expect(parsePacketQuery('page=1e3').page).toBe(1);
+    expect(parsePacketQuery('page=0x10').page).toBe(1);
+    expect(parsePacketQuery('page=1073741824').page).toBe(1073741824);
+
+    expect(parsePacketQuery('page_size=1e3').pageSize).toBe(DEFAULT_PAGE_SIZE);
+  });
 });
 
 describe('serializePacketQuery', () => {

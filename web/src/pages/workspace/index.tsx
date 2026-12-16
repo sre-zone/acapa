@@ -1,4 +1,6 @@
+import { useEffect, useRef } from 'react';
 import { Alert, Button, Progress, Segmented, Spin, Tag } from 'antd';
+import { useQueryClient } from '@tanstack/react-query';
 import { Link, Outlet, useLocation, useNavigate, useParams } from 'react-router';
 import { errorMessage } from '../../api/client';
 import { isActiveCapture, useCapture } from '../../api/hooks';
@@ -10,6 +12,17 @@ export default function Workspace() {
   const query = useCapture(captureId);
   const navigate = useNavigate();
   const location = useLocation();
+  const queryClient = useQueryClient();
+  const wasActive = useRef(false);
+  const active = isActiveCapture(query.data);
+
+  useEffect(() => {
+    if (wasActive.current && !active && query.data) {
+      queryClient.invalidateQueries({ queryKey: ['stats'] });
+      queryClient.invalidateQueries({ queryKey: ['packets', captureId] });
+    }
+    wasActive.current = active;
+  }, [active, query.data, captureId, queryClient]);
 
   if (query.isPending) {
     return (
@@ -36,7 +49,6 @@ export default function Workspace() {
     );
   }
   const capture = query.data;
-  const active = isActiveCapture(capture);
   const view = location.pathname.endsWith('/packets') ? 'packets' : 'overview';
   const percent = Math.round(capture.progress * 100);
 

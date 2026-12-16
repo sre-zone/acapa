@@ -15,10 +15,13 @@ export function defaultPacketQuery(): PacketQuery {
   return { protocols: [], ip: '', port: '', q: '', page: 1, pageSize: DEFAULT_PAGE_SIZE, packetId: null };
 }
 
-function positiveInt(value: string | null, fallback: number): number {
-  if (!value) return fallback;
+const MAX_PAGE = 1 << 30;
+const MAX_PORT = 65535;
+
+function positiveInt(value: string | null, fallback: number, max = Number.MAX_SAFE_INTEGER): number {
+  if (!value || !/^\d+$/.test(value)) return fallback;
   const n = Number(value);
-  if (!Number.isInteger(n) || n < 1) return fallback;
+  if (!Number.isSafeInteger(n) || n < 1 || n > max) return fallback;
   return n;
 }
 
@@ -31,12 +34,14 @@ export function parsePacketQuery(search: string): PacketQuery {
   const pageSizeRaw = positiveInt(params.get('page_size'), DEFAULT_PAGE_SIZE);
   const pageSize = PAGE_SIZES.includes(pageSizeRaw) ? pageSizeRaw : DEFAULT_PAGE_SIZE;
   const packetRaw = positiveInt(params.get('packet'), 0);
+  const portRaw = (params.get('port') ?? '').trim();
+  const port = /^\d+$/.test(portRaw) && Number(portRaw) <= MAX_PORT ? portRaw : '';
   return {
     protocols,
     ip: (params.get('ip') ?? '').trim(),
-    port: (params.get('port') ?? '').trim(),
+    port,
     q: (params.get('q') ?? '').trim(),
-    page: positiveInt(params.get('page'), 1),
+    page: positiveInt(params.get('page'), 1, MAX_PAGE),
     pageSize,
     packetId: packetRaw > 0 ? packetRaw : null,
   };

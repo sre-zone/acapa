@@ -65,6 +65,7 @@ export function ProtocolTree({
     const children = node.children ?? [];
     const hasChildren = children.length > 0;
     const open = expanded.has(key);
+    const label = nodeLabel(node);
     rows.push(
       <div
         key={key}
@@ -95,7 +96,7 @@ export function ProtocolTree({
         ) : (
           <span className="tree-caret empty">·</span>
         )}
-        <span className="tree-label">{nodeLabel(node)}</span>
+        <span className="tree-label" title={label}>{label}</span>
       </div>,
     );
     if (hasChildren && open) {
