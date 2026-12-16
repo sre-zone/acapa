@@ -4,7 +4,7 @@
 |---|---|
 | 日期 | 2026-12-14 |
 | 模块 | `github.com/sre-zone/acapa` |
-| 状态 | 已评审；2026-12-16 已按解析引擎、应用层协议、入库管线与前端的实现同步修订 |
+| 状态 | 已评审；2026-12-16 已按解析引擎、应用层协议、入库管线与前端的实现同步修订；总目标更新为完整复刻 PacketLens（见第 17 节） |
 | 参考体验 | [PacketLens](https://zread.ai/ddosi/PacketLens)（纯前端 pcap 分析工作台） |
 
 ## 1. 背景与目标
@@ -822,3 +822,86 @@ web/
 3. 鉴权。
 4. Wireshark 式过滤表达式；取消正在进行的解析。
 5. 威胁规则、凭据提取、拓扑图、报告导出、GeoIP/ASN。
+
+
+## 17. PacketLens 全功能复刻（2026-12-16 起）
+
+v1 的 6 份计划（后端基础、解析引擎两期、应用层协议、入库管线、前端）已经落地，完成了核心闭环（上传 → 解析入库 → API → 浏览器浏览/协议树与十六进制联动/基础统计）。2026-12-16 明确总目标为**完整复刻 PacketLens**：以 PacketLens 演示页的侧栏与顶栏功能为清单，补齐各分析视图、取证件与研判能力。按以下阶段增量实现，每阶段单独写计划：
+
+| 阶段 | 内容 | 状态 |
+|---|---|---|
+| 1. 解析事实与数据模型扩展 | 迁移 002；包级事实（TCP 标志/异常、载荷长度、畸形/校验错、服务识别）；协议分层；主机/MAC/端口/ARP/DHCP 清单；查询 API | 第 7 份计划（本节先规定需求） |
+| 2. 数据包工作台增强与流量总览 | 显示过滤器表达式与快捷 chips、端口列与排序、时间范围框选、跟踪流入口、导出 CSV/pcap；协议分层页、完整会话/端点页、扩展图表、拓扑 | 待规划 |
+| 3. 应用层分析 | DNS/HTTP/TLS 事务与会话、X.509 证书解析、JA3/JA4、文件提取、明文凭据与令牌 | 待规划 |
+| 4. TCP/UDP 流与取证基础 | 流重组与 Follow Stream、RTT/重传/状态/排序；主机清单页、凭据/文件页 | 待规划 |
+| 5. 安全分析与研判 | 安全诊断规则引擎、威胁研判 IoC/ATT&CK、态势研判告警队列与攻击链、案件/证据导出、资产风险榜 | 待规划 |
+| 6. 报告与平台能力 | Markdown/HTML/JSON/CSV/pcap/IoC 报告导出、工作区换文件、顶部吞吐缩略时间轴、帮助、中/英文切换、TLS 密钥导入与解密、HTTP/2 明文还原 | 待规划 |
+
+### 17.1 阶段 1：解析事实与数据模型扩展
+
+本阶段只增加解析期事实与查询 API，不改前端页面（后续阶段消费这些数据），也不改 v1 已有 API 的路径与字段语义。
+
+#### 17.1.1 数据库迁移 002
+
+`internal/store/migrations/002_facts.sql` 在 `packets` 增加 6 列（默认值保证旧数据可读）：
+
+- `tcp_flags INTEGER NOT NULL DEFAULT 0`：TCP 标志位掩码；位定义：FIN=1、SYN=2、RST=4、PSH=8、ACK=16、URG=32、ECE=64、CWR=128、NS=256。非 TCP 为 0。
+- `tcp_anomalies INTEGER NOT NULL DEFAULT 0`：TCP 异常位掩码：重传=1、重复 ACK=2、零窗口=4、缺口=8。
+- `payload_len INTEGER NOT NULL DEFAULT 0`：TCP/UDP 的传输层载荷字节数（超过传输头之后的字节数）；其他协议为 0。
+- `malformed INTEGER NOT NULL DEFAULT 0`：协议树中出现 `[Malformed…]` 或 `Malformed Packet` 节点，或解码 panic 时为 1。
+- `checksum_bad INTEGER NOT NULL DEFAULT 0`：任一可校验层的校验和错误时为 1（规则见 17.1.2）。
+- `service TEXT NOT NULL DEFAULT ''`：应用层服务识别名（见 17.1.2）；未识别为空串。
+
+新增 6 张按 `capture_id` 归属的表（全部 `REFERENCES captures(id) ON DELETE CASCADE`，删除捕获时级联清理；重新解析时由 `StartCapture` 显式清空）：
+
+- `capture_layers(capture_id, parent, layer, packets, bytes)`，主键 `(capture_id, parent, layer)`：协议分层统计。`parent` 是从最外层到父层的斜杠连接路径（最外层为空串），`layer` 是该层名字（见 17.1.2）。`packets` 为包含该节点的包数，`bytes` 为该层占用字节数之和。
+- `capture_hosts(capture_id, ip, packets, bytes, packets_tx, bytes_tx, packets_rx, bytes_rx, ttl, first_ts_ns, last_ts_ns)`，主键 `(capture_id, ip)`：主机流量清单，只统计 `network` 为 `IPv4`/`IPv6` 的包。`packets_tx/bytes_tx` 以该 IP 为源，`packets_rx/bytes_rx` 以该 IP 为目的，`bytes` 用 `wire_len`；`ttl` 取该主机作为源时观察到的最大 IP TTL / IPv6 Hop Limit（没发过包为 0）；`first_ts_ns`/`last_ts_ns` 最小/最大采集时间（0 表示无）。
+- `capture_host_macs(capture_id, ip, mac, packets)`，主键 `(capture_id, ip, mac)`：从任意包的非空 `src_ip` 与 `src_mac` 关联（含 ARP 包）。
+- `capture_host_ports(capture_id, ip, transport, port, packets, bytes)`，主键 `(capture_id, ip, transport, port)`：TCP/UDP 包中源主机的源端口、目的主机的目的端口各记一次（`bytes` 用 `wire_len`）。
+- `capture_arp(capture_id, ip, mac, packets, first_ts_ns, last_ts_ns)`，主键 `(capture_id, ip, mac)`：ARP 包（`network = ARP`）的非空 `src_ip`/`src_mac` 绑定。
+- `capture_dhcp(capture_id, seq, ts_ns, kind, mac, hostname, ip, vendor)`，主键 `(capture_id, seq)`：每个 DHCPv4 消息一行：`kind` 为消息类型名（Discover/Offer/Request/Ack/…，缺失时取 BOOTP 操作名）、`mac` 为 `ClientHWAddr`、`hostname` 为选项 12、`ip` 为 `YourClientIP`（非 0 时）、`vendor` 为选项 60。
+
+旧数据库启动时自动应用迁移 002；已有的完成/失败捕获不会自动重解析，其新表为空、新列为默认值，重新解析（或重新上传）后填充。`StartCapture` 在一个事务里同时清空 `packets` 和 6 张事实表。
+
+#### 17.1.2 包级事实与协议分层（`internal/decode`）
+
+`decode.Result` 在原有 `Packet`/`Tree` 之外提供状态分析与聚合所需的临时事实：`Layers []LayerSpan`（按最外层到最内层，`Name` 和 `Bytes`）、`TTL int`（最外层 IPv4 TTL 或 IPv6 Hop Limit）、`TCP *TCPDetail`（最外层有效 TCP 段的 `Seq/Ack/Window/Flags/PayloadLen`）、`DHCP *DHCPDetail`。
+
+- **服务识别 `service`**：先看已解码的层（DNS→`dns`、mDNS→`mdns`、HTTP 请求/响应→`http`、TLS→`tls`、DHCPv4→`dhcp`、DHCPv6→`dhcpv6`、NTP→`ntp`、SIP→`sip`）；否则 TCP/UDP 按端口表取目的端口优先、再取源端口：20 `ftp-data`、21 `ftp`、22 `ssh`、23 `telnet`、25 `smtp`、53 `dns`、67/68 `dhcp`、69 `tftp`、80 `http`、110 `pop3`、123 `ntp`、137/138/139 `smb`、143 `imap`、161/162 `snmp`、443 `tls`、445 `smb`、514 `syslog`、853 `dot`、1900 `ssdp`、2049 `nfs`、3306 `mysql`、5353 `mdns`、5432 `postgresql`、6379 `redis`、8080 `http-proxy`、8443 `tls`。未识别为空串。
+- **协议分层路径**：遍历解码后的层列表（含 Data 层），每层名字取协议缩写（`eth`、`ipv4`、`tcp`、`udp`、`http`、`tls`、`dns`、`mdns`、`dhcp`、`data` 等）；Data 层在 `service` 非空时用 `service` 替换 `data`；每层字节数为 `len(LayerContents()) + len(LayerPayload())`（从该层起点到帧尾的字节数，因此上层字节是下层字节的子集，各自占比相对于总帧字节）。
+- **畸形 `malformed`**：协议树递归查找节点名等于 `Malformed Packet` 或以 `[Malformed` 开头；解码 panic 走 `Undecoded` 时也为真。
+- **校验和 `checksum_bad`**：当 `wire_len > cap_len`（抓包截断）时跳过全部校验；否则校验最外层 IPv4 头（`VerifyChecksum`）、TCP、UDP（IPv4 下校验和为 0 表示未启用，视为有效）、ICMPv4、ICMPv6（TCP/UDP/ICMPv6 用最近的外层 IP 设置伪首部）；IP 分片（IPv4 分片标志/偏移非 0 或存在 IPv6 Fragment 头）跳过传输层校验；校验函数返回错误视为不支持并跳过，只有明确 `Valid=false` 时才置 `checksum_bad`。
+- **DHCP 详情**：取解码出的 `DHCPv4` 层，按 17.1.1 的字段规则提取。
+
+`model.Packet` 的 JSON 增加 `tcp_flags`、`tcp_anomalies`、`payload_len`、`malformed`、`checksum_bad`、`service` 六个字段（旧客户端可忽略）。`tcp_flags`/`tcp_anomalies` 位常量定义在 `internal/model/facts.go`。
+
+#### 17.1.3 TCP 异常与事实聚合（`internal/analyze`）
+
+每次解析一个捕获创建一个 `analyze.Analyzer`；`Observe(*decode.Result)` 在解码后、入库前更新该包的 `tcp_anomalies` 并累计批内事实；`Take()` 返回自上次调用以来的一批 `model.BatchFacts` 并清空批累计（TCP 流状态跨批保留，重启/重新解析时从头计算）。
+
+TCP 异常以方向流 `(src_ip, src_port, dst_ip, dst_port)` 为状态单位，序号比较用相对该方向首个序号的 32 位有符号偏移（处理回绕）：
+
+- **重传**：同一方向流再次看到相同序号的 SYN；或携带载荷的段 `[seq, seq+payload_len)` 与已见过的载荷区间有重叠。区间按起始排序合并。
+- **缺口**：已有期望下一序号（开始于 SYN 序号 + 1 或首段载荷末尾）时，新载荷段的起始偏移大于期望值。
+- **零窗口**：TCP 窗口字段为 0 的段。
+- **重复 ACK**：纯 ACK（ACK 置位，SYN/FIN/RST 均未置位，`payload_len = 0`）的 Ack 号与窗口都等于同一方向流上一个纯 ACK。
+
+事实聚合规则：
+
+- 协议分层：按 17.1.2 的层列表累计每节点 `(parent, layer)` 的 `packets`/`bytes`。
+- 主机：IPv4/IPv6 包按源/目的计入 `capture_hosts`（同包源目相同则都计，与端点统计一致）；`ttl` 只从该主机作为源的包更新取最大值。
+- 主机 MAC：任意包（含 ARP）的 `src_ip` 与 `src_mac` 都非空时累计。
+- 端口：TCP/UDP 包的源主机源端口、目的主机目的端口各累计一次（`wire_len` 字节）。
+- ARP：ARP 包的非空 `src_ip`/`src_mac` 累计，维护首次/末次时间。
+- DHCP：`Result.DHCP` 非空时按包序记录事件（`seq`、包时间戳）。
+- OUI 厂商表与 TTL→OS 猜测放在 `internal/model`：`VendorForMAC` 用内置常见 OUI 表（大小写不敏感，未知返回空串），`TTLOSGuess` 按 TTL ≤64→`Linux/Unix/Android/iOS`、65–128→`Windows`、>128→`Network device`、0→空串；只是启发式标签，前端可本地化显示。
+
+#### 17.1.4 批次入库与查询 API
+
+- 新增 `store.InsertBatch(ctx, captureID, rows, progress, facts)`：在同一事务里写包、包明细、事实增量与进度计数；`InsertPackets` 等价于 `facts = nil`。worker 每批用 `InsertBatch` 写入 `Analyzer.Take()` 的事实；取消/失败时已提交批次的事实与包一起保留。
+- 新增只读 API（错误响应沿用统一 JSON 错误结构；捕获不存在 404 `not_found`）：
+  - `GET /api/v1/captures/{id}/stats/layers` → `{"items":[{parent,layer,packets,bytes}]}`，按 `parent`、`layer` 升序。
+  - `GET /api/v1/captures/{id}/hosts?limit=`（默认 100，范围 1–500）→ `{"total":N,"items":[{ip,packets,bytes,packets_tx,bytes_tx,packets_rx,bytes_rx,ttl,macs:[{mac,vendor,packets}],hostname,os_guess,ports:[{transport,port,packets,bytes}],first_ts,last_ts}]}`；按 `bytes` 降序、`ip` 升序；`macs` 按 `packets` 降序、`mac` 升序；`ports` 每主机最多 16 个，按 `bytes` 降序、`packets` 降序、`transport`、`port`；`hostname` 取该 IP 或其 MAC 最近一条非空 DHCP hostname；`os_guess` 由 `ttl` 得出；`first_ts`/`last_ts` 为 `null` 当时间戳为 0。
+  - `GET /api/v1/captures/{id}/hosts/arp` → `{"items":[{ip,mac,packets,first_ts,last_ts}]}`，按 `packets` 降序、`ip`、`mac` 升序。
+  - `GET /api/v1/captures/{id}/hosts/dhcp` → `{"items":[{seq,timestamp,kind,mac,hostname,ip,vendor}]}`，按 `seq` 升序。
+- 性能：阶段 1 的事实计算必须保持 100 万包解析吞吐 ≥10000 包/秒（沿用第 14 节的合成 pcap 门槛）；`TestPerformanceRecord` 在解析完成后额外断言协议分层与主机事实已写入并记录吞吐。
