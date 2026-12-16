@@ -3578,3 +3578,45 @@ git commit -m "feat: encode protocol trees faster and record the million-packet 
 ```
 
 ---
+
+## 执行后修订（2026-12-16）
+
+计划于 2026-12-16 按 Subagent-driven 执行完毕：7 个任务各过一次独立评审，整分支终审结论是可合并（无 Critical/Important，只有次要建议），没有修复轮；快进合并回 `main`（`b39649e`）。最终 192 个测试、`gofmt -l .` 无输出、`go vet ./...` 无输出。各任务实现与计划文字一致，没有代码层面的偏离；下面是执行时测得的数据、对评审次要建议的裁定和需要后续知道的事。
+
+### 性能实测（任务 7，本机）
+
+- 100 万包合成 pcap（60 字节以太网/IPv4/TCP 帧）：解析入库 **1,000,000 包 / 69.6 秒 = 14,364 包/秒**（门槛 10,000）。计划写作时测得 14,634 包/秒，差异来自运行环境。
+- 数据库体积：`acapa.db` + WAL 与 pcap 的比值 **85.079**（计划写作时 85.08）。按默认 2 GiB 上传上限推算，一个最大文件可能产生约 170 GiB 的 SQLite 数据，运维文档里需要提醒。
+- 接口耗时（3 次平均）：列表翻页 84.6 ms、单包详情 0.5 ms、协议统计 0.1 ms、端点统计 1556.4 ms、会话统计 2355.4 ms、时间轴 437.1 ms。
+- 手写 `model.MarshalNode` 之前的同等条件吞吐是 9,431 包/秒；编码器输出经 `TestMarshalNodeMatchesEncodingJSON` 与 `encoding/json` 逐字节比对（用例含 `<`、`>`、`&`、控制字符、U+2028/U+2029、无效 UTF-8）。
+
+### 评审次要建议的裁定（均延后，不阻塞合并）
+
+- `internal/ingest/upload.go`：从 `part.FileName()` 回退得到的 `filename`/展示名没有长度上限和去空白（只有显式 `name` 分片限 1024 字节）。计划只规定了 `name` 上限；launch 阶段无鉴权、仅回环，风险有限。后续可对 `FileName()` 同样限制并补测试。
+- `internal/ingest/upload.go`：大小上限只作用于 `file` 分片，被忽略的其他分片和整个请求体没有总量预算。磁盘不受影响；后续可用 `http.MaxBytesReader` 或计数 reader 限制总请求（含 multipart 余量），或提前拒绝未知分片。
+- `internal/ingest/service.go`：`Recover` 只清 `tmp/` 并重置状态，不扫描 `uploads/`。终态转移后、删上传文件前崩溃会留下孤儿文件。崩溃窗口很小，后续可在启动时清理没有活动记录的上传文件。
+- `internal/ingest/service.go` / `internal/store/ingest.go`：从 `processing` 恢复为 `queued` 的记录在 worker 重新开始前保留旧的进度/统计字段；`StartCapture` 时会清零。属暂时显示，非数据错误。
+- `internal/ingest/upload.go`、`service.go`：`Receive` 的 `CreateCapture` 和 `DeleteCapture` 没走 `withBusy` 重试；`busy_timeout(5000)` 覆盖正常竞争，只有批写入持锁超过 5 秒时才可能返回 500。后续可复用重试逻辑。
+- `internal/store/ingest.go`：`NextQueued` 没有 `captures(status)` 索引；当前规模可接受，后续迁移再加 `(status, id)` 索引。
+- 终审提出“`treejson_test.go` 没有 `<`/`>`/`&` 用例”不成立：`treejson_test.go:39` 的 `Show: "Flags: 0x0100 <standard> & \"query\""` 已覆盖，不需要改动。
+
+### 各任务评审搁置的次要问题
+
+- 任务 1：`StartCapture` 先删包再检查记录是否存在（不存在时事务回滚，实际正确；计划规定的顺序）；`TestRequeueActive` 未断言已经是 `queued` 的记录的 `started_at` 不变。
+- 任务 2：改名失败路径没有测试；`New`/`Receive`/`readFile` 的多行注释超出“一行注释”约定（计划规定文本）；`os.Rename` 假设 `tmp/` 与 `uploads/` 在同一文件系统（计划规定）。
+- 任务 3：取消上下文时 `StartCapture` 失败不走 `RequeueCapture`（只有提交结果不明时才可能留在 `processing`，重启恢复会处理）；8 MiB 批切分和单包超过 8 MiB 的分支没有测试（只测了 1000 包上限）。
+- 任务 5：`uploadCapture` 注释措辞说 handler 存储记录，实际由 `a.ingest.Receive` 完成（计划规定文本）。
+- 任务 6：`serve_ingest_test.go` 清理时等 `<-done` 没有超时（计划规定片段）；`e2e_test.go` 的 `env.dir` 后被 `perf_test.go` 使用，不再搁置；`cmd/serve_test.go` 修改包级全局 `serveCmd.Flags()`，导致 `go test -count=3` 失败（先前已有，单次运行通过）。
+- 任务 7：`perf_test.go` 在 `t.Fatal` 路径不关闭 pcap 文件句柄；`io.ReadAll` 错误被忽略；`len(listPage.Items)==0` 检查是死代码（计划规定片段）。
+
+### 与 spec 相关、需要知道的
+
+- spec 已按本计划的实现同步：8.2（`name` 分片 1024 字节上限、`link_type` 在打开文件后写入、改名失败置 failed、上传插入与改名互斥保证 worker 不会提前取到记录）、8.3（`StartCapture` 清空全部计数与统计、`protocol_stats` 按包数降序同数按名字升序、读包错误文本形如 `read packet N: …`、解码 panic 变 failed、busy 重试间隔 100ms×n、两种终态都删上传文件、进度写入阶段取消也置回 `queued`）、8.4（`tmp/` 含子目录；恢复后的记录旧进度保留到 `StartCapture`）、8.5（删上传文件失败只记警告仍返回 204）、第 14 节（实测数据）。
+- 上传文件不存在是“轮到该任务时”才发现并置 failed（spec 第 11 节允许），启动恢复不预先扫描。
+
+### 留给前端
+
+沿用上面的“交给下一份计划（前端）的事项”，补两点实测参考：
+
+- 100 万包文件上端点统计、会话统计约 1.6–2.4 秒，时间轴约 0.44 秒，翻页约 85 毫秒，详情小于 1 毫秒。
+- 刚上传得到的 `queued` 记录里 `link_type_name` 为空串、`progress=0`；失败的 `error` 是英文原因（“上传文件不存在，请重新上传”除外）。
