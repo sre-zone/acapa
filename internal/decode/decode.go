@@ -37,10 +37,14 @@ import (
 // unknownLinkType is how gopacket names link types it has no decoder for.
 const unknownLinkType = "UnknownLinkType"
 
-// Result is everything the ingest pipeline stores for one packet.
+// Result is everything the ingest pipeline stores for one packet, plus the facts the stateful analyzer reads.
 type Result struct {
 	Packet model.Packet
 	Tree   *model.Node
+	Layers []LayerSpan
+	TTL    int
+	TCP    *TCPDetail
+	DHCP   *DHCPDetail
 }
 
 // options decodes in place and follows TCP payloads into the application layer, as gopacket already does for UDP.
@@ -75,8 +79,19 @@ func Packet(data []byte, linkType layers.LinkType, frame model.Frame) (res Resul
 	pkt.Src, pkt.Dst = firstOf(s.srcIP, s.srcMAC), firstOf(s.dstIP, s.dstMAC)
 	pkt.Layers = layerAbbrs(ls)
 	pkt.Protocol = protocolOf(ls, LinkTypeName(linkType))
+	pkt.Service = serviceOf(ls, s.transport, s.srcPort, s.dstPort)
 	res.Tree = prototree.Build(data, frame, ls, layerSummary)
 	pkt.Info = infoOf(ls, pkt.Protocol, res.Tree)
+	pkt.Malformed = treeMalformed(res.Tree)
+	pkt.ChecksumBad = checksumBad(ls, frame)
+	res.Layers = layerSpans(ls, pkt.Service)
+	res.TTL = ttlOf(ls)
+	res.TCP = tcpDetailOf(ls)
+	res.DHCP = dhcpDetailOf(ls)
+	if res.TCP != nil {
+		pkt.TCPFlags = res.TCP.Flags
+	}
+	pkt.PayloadLen = payloadLenOf(ls)
 	return res
 }
 
@@ -103,6 +118,7 @@ func newResult(frame model.Frame) Result {
 func malformed(data []byte, frame model.Frame, reason string) Result {
 	res := newResult(frame)
 	res.Packet.Protocol, res.Packet.Info = "Undecoded", "Undecoded: "+reason
+	res.Packet.Malformed = true
 	res.Tree = prototree.Malformed(data, frame, reason)
 	return res
 }

@@ -1,0 +1,264 @@
+/*
+Copyright © 2026 Atom Pi <coder.atompi@gmail.com>
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+*/
+
+package decode
+
+import (
+	"net"
+	"reflect"
+	"testing"
+
+	"github.com/gopacket/gopacket"
+	"github.com/gopacket/gopacket/layers"
+
+	"github.com/sre-zone/acapa/internal/model"
+	"github.com/sre-zone/acapa/internal/testpackets"
+)
+
+func buildSigned(t *testing.T, ls ...gopacket.SerializableLayer) []byte {
+	t.Helper()
+	var netLayer gopacket.NetworkLayer
+	for _, l := range ls {
+		if n, ok := l.(gopacket.NetworkLayer); ok {
+			netLayer = n
+		}
+		if c, ok := l.(interface {
+			SetNetworkLayerForChecksum(gopacket.NetworkLayer) error
+		}); ok {
+			if netLayer == nil {
+				t.Fatalf("layer %T before its network layer", l)
+			}
+			if err := c.SetNetworkLayerForChecksum(netLayer); err != nil {
+				t.Fatalf("SetNetworkLayerForChecksum: %v", err)
+			}
+		}
+	}
+	buf := gopacket.NewSerializeBuffer()
+	if err := gopacket.SerializeLayers(buf, gopacket.SerializeOptions{FixLengths: true, ComputeChecksums: true}, ls...); err != nil {
+		t.Fatalf("SerializeLayers: %v", err)
+	}
+	return buf.Bytes()
+}
+
+func TestStaticPacketFacts(t *testing.T) {
+	request := []byte("GET / HTTP/1.1\r\nHost: example.com\r\n\r\n")
+	hello := testpackets.TLSClientHello()
+	dns := testpackets.DNSQuery(0x1234, "example.com")
+
+	tcp := func(sport, dport uint16) *layers.TCP {
+		v := testpackets.TCP(sport, dport)
+		v.PSH, v.ACK = true, true
+		v.Seq, v.Ack = 1000, 2000
+		return v
+	}
+	cases := []struct {
+		name       string
+		data       []byte
+		service    string
+		payloadLen int64
+		flags      uint16
+		spans      []string
+		lastBytes  int
+	}{
+		{
+			"HTTP request on port 80",
+			buildSigned(t, testpackets.Ethernet(layers.EthernetTypeIPv4), testpackets.IPv4(layers.IPProtocolTCP), tcp(40000, 80), gopacket.Payload(request)),
+			"http", int64(len(request)), model.TCPFlagPSH | model.TCPFlagACK, []string{"eth", "ipv4", "tcp", "http"}, len(request),
+		},
+		{
+			"TLS on port 443",
+			buildSigned(t, testpackets.Ethernet(layers.EthernetTypeIPv4), testpackets.IPv4(layers.IPProtocolTCP), tcp(40000, 443), gopacket.Payload(hello)),
+			"tls", int64(len(hello)), model.TCPFlagPSH | model.TCPFlagACK, []string{"eth", "ipv4", "tcp", "tls"}, len(hello),
+		},
+		{
+			"DNS over UDP",
+			buildSigned(t, testpackets.Ethernet(layers.EthernetTypeIPv4), testpackets.IPv4(layers.IPProtocolUDP), testpackets.UDP(40000, 53), gopacket.Payload(dns)),
+			"dns", int64(len(dns)), 0, []string{"eth", "ipv4", "udp", "dns"}, len(dns),
+		},
+		{
+			"mDNS over UDP",
+			buildSigned(t, testpackets.Ethernet(layers.EthernetTypeIPv4), testpackets.IPv4(layers.IPProtocolUDP), testpackets.UDP(40000, 5353), gopacket.Payload(dns)),
+			"mdns", int64(len(dns)), 0, []string{"eth", "ipv4", "udp", "mdns"}, len(dns),
+		},
+		{
+			"telnet on port 23",
+			buildSigned(t, testpackets.Ethernet(layers.EthernetTypeIPv4), testpackets.IPv4(layers.IPProtocolTCP), tcp(40000, 23), gopacket.Payload([]byte("login:"))),
+			"telnet", 6, model.TCPFlagPSH | model.TCPFlagACK, []string{"eth", "ipv4", "tcp", "telnet"}, 6,
+		},
+		{
+			"http on port 8080 is a proxy service",
+			buildSigned(t, testpackets.Ethernet(layers.EthernetTypeIPv4), testpackets.IPv4(layers.IPProtocolTCP), tcp(40000, 8080), gopacket.Payload(request)),
+			"http-proxy", int64(len(request)), model.TCPFlagPSH | model.TCPFlagACK, []string{"eth", "ipv4", "tcp", "http-proxy"}, len(request),
+		},
+		{
+			"unknown UDP port",
+			buildSigned(t, testpackets.Ethernet(layers.EthernetTypeIPv4), testpackets.IPv4(layers.IPProtocolUDP), testpackets.UDP(40000, 40001), gopacket.Payload([]byte("hi!"))),
+			"", 3, 0, []string{"eth", "ipv4", "udp", "data"}, 3,
+		},
+	}
+	for _, tc := range cases {
+		res := decodeFrame(t, tc.data, layers.LinkTypeEthernet)
+		p := res.Packet
+		if p.Service != tc.service || p.PayloadLen != tc.payloadLen || p.TCPFlags != tc.flags {
+			t.Errorf("%s: service=%q payload_len=%d tcp_flags=%d; want %q %d %d",
+				tc.name, p.Service, p.PayloadLen, p.TCPFlags, tc.service, tc.payloadLen, tc.flags)
+		}
+		var names []string
+		for _, span := range res.Layers {
+			names = append(names, span.Name)
+		}
+		if !reflect.DeepEqual(names, tc.spans) {
+			t.Errorf("%s: layer spans = %v, want %v", tc.name, names, tc.spans)
+		}
+		if len(res.Layers) == 0 || res.Layers[0].Bytes != len(tc.data) || res.Layers[len(res.Layers)-1].Bytes != tc.lastBytes {
+			t.Errorf("%s: layer bytes = %+v, want first=%d last=%d", tc.name, res.Layers, len(tc.data), tc.lastBytes)
+		}
+		if p.Malformed || p.ChecksumBad {
+			t.Errorf("%s: malformed=%v checksum_bad=%v; want false false", tc.name, p.Malformed, p.ChecksumBad)
+		}
+	}
+}
+
+func TestTCPDetail(t *testing.T) {
+	tcp := testpackets.TCP(40000, 80)
+	tcp.SYN, tcp.ACK, tcp.Window, tcp.Seq, tcp.Ack = true, true, 4096, 1000, 2000
+	data := testpackets.Build(testpackets.Ethernet(layers.EthernetTypeIPv4), testpackets.IPv4(layers.IPProtocolTCP), tcp, gopacket.Payload([]byte("hello")))
+	res := decodeFrame(t, data, layers.LinkTypeEthernet)
+	if res.TCP == nil {
+		t.Fatal("TCP detail is nil")
+	}
+	want := TCPDetail{Seq: 1000, Ack: 2000, Window: 4096, Flags: model.TCPFlagSYN | model.TCPFlagACK, PayloadLen: 5}
+	if *res.TCP != want {
+		t.Errorf("TCP detail = %+v, want %+v", *res.TCP, want)
+	}
+	if res.TTL != 64 {
+		t.Errorf("TTL = %d, want 64", res.TTL)
+	}
+
+	udp := testpackets.Build(testpackets.Ethernet(layers.EthernetTypeIPv4), testpackets.IPv4(layers.IPProtocolUDP), testpackets.UDP(40000, 40001), gopacket.Payload([]byte("hi!")))
+	if got := decodeFrame(t, udp, layers.LinkTypeEthernet).TCP; got != nil {
+		t.Errorf("UDP packet has TCP detail %+v", got)
+	}
+}
+
+func TestDHCPDetail(t *testing.T) {
+	clientMAC, err := net.ParseMAC(testpackets.SrcMAC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	discover := &layers.DHCPv4{
+		Operation: layers.DHCPOpRequest, HardwareType: layers.LinkTypeEthernet, HardwareLen: 6, Xid: 0x3903f326,
+		ClientHWAddr: clientMAC,
+		Options: layers.DHCPOptions{
+			layers.NewDHCPOption(layers.DHCPOptMessageType, []byte{byte(layers.DHCPMsgTypeDiscover)}),
+			layers.NewDHCPOption(layers.DHCPOptHostname, []byte("alice-laptop")),
+			layers.NewDHCPOption(layers.DHCPOptClassID, []byte("MSFT 5.0")),
+		},
+	}
+	data := testpackets.Build(testpackets.Ethernet(layers.EthernetTypeIPv4), testpackets.IPv4(layers.IPProtocolUDP), testpackets.UDP(68, 67), discover)
+	res := decodeFrame(t, data, layers.LinkTypeEthernet)
+	if res.Packet.Service != "dhcp" {
+		t.Errorf("service = %q, want dhcp", res.Packet.Service)
+	}
+	if res.DHCP == nil {
+		t.Fatal("DHCP detail is nil")
+	}
+	want := DHCPDetail{Kind: "Discover", MAC: testpackets.SrcMAC, Hostname: "alice-laptop", Vendor: "MSFT 5.0"}
+	if *res.DHCP != want {
+		t.Errorf("DHCP detail = %+v, want %+v", *res.DHCP, want)
+	}
+
+	ack := &layers.DHCPv4{
+		Operation: layers.DHCPOpReply, HardwareType: layers.LinkTypeEthernet, HardwareLen: 6, Xid: 0x3903f326,
+		YourClientIP: net.IPv4(192, 168, 1, 42).To4(),
+		ClientHWAddr: clientMAC,
+		Options: layers.DHCPOptions{
+			layers.NewDHCPOption(layers.DHCPOptMessageType, []byte{byte(layers.DHCPMsgTypeAck)}),
+		},
+	}
+	data = testpackets.Build(testpackets.Ethernet(layers.EthernetTypeIPv4), testpackets.IPv4(layers.IPProtocolUDP), testpackets.UDP(67, 68), ack)
+	res = decodeFrame(t, data, layers.LinkTypeEthernet)
+	if res.DHCP == nil || res.DHCP.Kind != "Ack" || res.DHCP.IP != "192.168.1.42" || res.DHCP.Hostname != "" || res.DHCP.Vendor != "" {
+		t.Errorf("DHCP ACK detail = %+v", res.DHCP)
+	}
+}
+
+func TestMalformedFlag(t *testing.T) {
+	data := testpackets.Build(testpackets.Ethernet(layers.EthernetTypeIPv4), testpackets.IPv4(layers.IPProtocolTCP), gopacket.Payload(make([]byte, 6)))
+	res := decodeFrame(t, data, layers.LinkTypeEthernet)
+	if !res.Packet.Malformed {
+		t.Errorf("truncated TCP header: malformed = false, want true")
+	}
+}
+
+func TestChecksumBad(t *testing.T) {
+	validTCP := buildSigned(t, testpackets.Ethernet(layers.EthernetTypeIPv4), testpackets.IPv4(layers.IPProtocolTCP), testpackets.TCP(40000, 80), gopacket.Payload([]byte("hello")))
+	validUDP := buildSigned(t, testpackets.Ethernet(layers.EthernetTypeIPv4), testpackets.IPv4(layers.IPProtocolUDP), testpackets.UDP(40000, 53), gopacket.Payload([]byte("query")))
+	validICMP := buildSigned(t, testpackets.Ethernet(layers.EthernetTypeIPv4), testpackets.IPv4(layers.IPProtocolICMPv4), &layers.ICMPv4{TypeCode: 8 << 8, Id: 1, Seq: 1}, gopacket.Payload([]byte("ping")))
+	validICMP6 := buildSigned(t, testpackets.Ethernet(layers.EthernetTypeIPv6), testpackets.IPv6(layers.IPProtocolICMPv6), &layers.ICMPv6{TypeCode: 128 << 8}, gopacket.Payload([]byte{0, 1, 0, 2, 0xaa}))
+
+	cases := []struct {
+		name string
+		data []byte
+		bad  bool
+	}{
+		{"valid TCP", validTCP, false},
+		{"valid UDP", validUDP, false},
+		{"valid ICMPv4", validICMP, false},
+		{"valid ICMPv6", validICMP6, false},
+	}
+	for _, tc := range cases {
+		res := decodeFrame(t, tc.data, layers.LinkTypeEthernet)
+		if res.Packet.ChecksumBad != tc.bad {
+			t.Errorf("%s: checksum_bad = %v, want %v", tc.name, res.Packet.ChecksumBad, tc.bad)
+		}
+	}
+	if validTCP[14+20+16] == 0 {
+		t.Fatal("TCP checksum byte is unexpectedly 0")
+	}
+	corrupt := func(data []byte, at int) []byte {
+		out := append([]byte(nil), data...)
+		out[at] ^= 0x01
+		return out
+	}
+	badCases := []struct {
+		name string
+		data []byte
+	}{
+		{"corrupt IPv4 header checksum", corrupt(validTCP, 14+10)},
+		{"corrupt TCP checksum", corrupt(validTCP, 14+20+16)},
+		{"corrupt UDP checksum", corrupt(validUDP, 14+20+6)},
+		{"corrupt ICMPv4 checksum", corrupt(validICMP, 14+20+2)},
+		{"corrupt ICMPv6 checksum", corrupt(validICMP6, 14+40+2)},
+	}
+	for _, tc := range badCases {
+		res := decodeFrame(t, tc.data, layers.LinkTypeEthernet)
+		if !res.Packet.ChecksumBad {
+			t.Errorf("%s: checksum_bad = false, want true", tc.name)
+		}
+	}
+
+	truncated := Packet(validTCP, layers.LinkTypeEthernet, model.Frame{Seq: 1, Timestamp: captured, CapLen: len(validTCP) - 1, WireLen: len(validTCP)})
+	if truncated.Packet.ChecksumBad {
+		t.Errorf("truncated capture should not be marked checksum_bad")
+	}
+}
