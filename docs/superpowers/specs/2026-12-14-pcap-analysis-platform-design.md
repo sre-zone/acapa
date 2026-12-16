@@ -401,16 +401,17 @@ queued ──► processing ──► completed
 
 `POST /api/v1/captures` 的处理步骤：
 
-1. 流式读取 multipart 的 `file` 分片，写入 `{data.dir}/tmp/{随机名}`，同时计算 SHA-256、统计字节数，并用前 12 个字节判断格式。
-2. 读完整个请求体后（这样 `name` 分片在 `file` 之前或之后都可以），插入 `captures` 记录，状态为 `queued`。
-3. 把临时文件改名为 `{data.dir}/uploads/{id}`。
+1. 流式读取 multipart 的 `file` 分片，写入 `{data.dir}/tmp/{随机名}`，同时计算 SHA-256、统计字节数，并用前 12 个字节判断格式。大小上限只作用于 `file` 分片；`name` 分片去除首尾空白，超过 1024 字节视为格式错误（400）；其他分片忽略。
+2. 读完整个请求体后（这样 `name` 分片在 `file` 之前或之后都可以），插入 `captures` 记录，状态为 `queued`。`format` 此时按魔数写入；`link_type`、`link_type_name` 在 worker 打开文件后写入。
+3. 把临时文件改名为 `{data.dir}/uploads/{id}`。从插入记录到改名完成期间 worker 不会取到这条记录，避免它把尚未就位的文件误判为丢失。
 4. 通知 worker，返回 202 和这条记录。
 
 出错时的清理：以下情况都会删除临时文件再返回错误。
 
-- 文件为空、出现多个 `file` 分片、`Content-Type` 不是 multipart：400。
+- 文件为空、出现多个 `file` 分片、`Content-Type` 不是 multipart、`name` 超过 1024 字节：400，`bad_request`。
 - 魔数不是 pcap/pcapng：400，`unsupported_format`。
-- 超过大小上限：413。
+- 超过大小上限：413，`payload_too_large`。
+- 插入记录后改名失败（磁盘错误等）：记录置为 `failed`（`error` 写 `store the upload file: …`），返回 500。
 
 ### 8.3 worker
 
@@ -419,27 +420,27 @@ queued ──► processing ──► completed
 处理一个文件：
 
 1. 上传文件不存在：置为 `failed`，`error` 写“上传文件不存在，请重新上传”。
-2. 在一个事务里删除该文件已有的包（重新解析的情况），置为 `processing`，清空 `error`、`bytes_read`，写入 `started_at`。
-3. 打开文件，逐包读取、解码、攒批。每批最多 1000 个包或 8 MiB 原始字节，先到为准。每批用一个事务写入 `packets` 和 `packet_details`，并更新 `bytes_read`、`packet_count`、`total_bytes`、`first_ts_ns`、`last_ts_ns`、`protocol_stats`。
+2. 在一个事务里删除该文件已有的包（重新解析的情况），置为 `processing`，清空 `error`、`bytes_read`、`packet_count`、`total_bytes`、`first_ts_ns`、`last_ts_ns`、`protocol_stats`、`finished_at`，写入 `started_at` 以及 `format`、`link_type`、`link_type_name`。
+3. 打开文件，逐包读取、解码、攒批。每批最多 1000 个包或 8 MiB 原始字节，先到为准（单个包超过 8 MiB 时单独成批）。每批用一个事务写入 `packets` 和 `packet_details`，并更新 `bytes_read`、`packet_count`、`total_bytes`、`first_ts_ns`、`last_ts_ns`、`protocol_stats`。`protocol_stats` 按包数降序、同数按协议名升序，`bytes` 是已入库包的 `wire_len` 之和；`first_ts_ns`/`last_ts_ns` 是已入库包采集时间的最小/最大值；`bytes_read` 取文件读取器的已读字节数（带缓冲，可能略领先）。
 4. 正常读到文件尾：置为 `completed`，写入 `finished_at`。
-5. 读到文件尾之前出错（文件损坏、截断）：置为 `failed`，`error` 写原因和出错位置，写入 `finished_at`。已入库的包和统计保留。
-6. 写库报 busy/locked：等待 100ms × 重试次数后重试，最多 5 次；仍失败则按第 5 步处理。
+5. 读到文件尾之前出错（文件损坏、截断）：置为 `failed`，`error` 写原因和出错位置（文件读取器的错误文本形如 `read packet 3: …`），写入 `finished_at`。已入库的包和统计保留。单个包解码 panic 被捕获，`error` 写 `decode packet N: panic: …`，该捕获置为 `failed`，worker 继续处理下一个捕获。
+6. 写库报 busy/locked：初始尝试后最多重试 5 次，第 n 次重试前等待 100ms×n；仍失败则按第 5 步处理。开始、写批、完成、置回队列的事务都走这个重试。
 7. 进入终态（`completed` 或 `failed`）后删除上传文件。
-8. 服务关闭导致上下文取消：提交当前批后把状态改回 `queued`，然后退出。
+8. 服务关闭导致上下文取消：提交当前批后把状态改回 `queued`，保留上传文件，然后退出；在最终进度写入阶段被取消同样置回 `queued`。重启后从头解析。
 
 解析过程中包已经可见，列表和统计接口返回的是已入库的部分。
 
 ### 8.4 启动恢复
 
-1. 清空 `{data.dir}/tmp/`。
-2. 把所有 `queued` 和 `processing` 的记录统一置为 `queued`，由 worker 从头重新解析。
+1. 清空 `{data.dir}/tmp/`（文件和子目录）。
+2. 把所有 `queued` 和 `processing` 的记录统一置为 `queued`，由 worker 从头重新解析。被置回的 `processing` 记录可能保留上次的进度字段，直到 `StartCapture` 时清空。上传文件丢失不在启动时预先扫描，轮到该任务时按 8.3 第 1 步处理。
 
 ### 8.5 删除
 
 `DELETE /api/v1/captures/{id}`：
 
 - 记录是 `queued` 或 `processing` 时返回 409。
-- 否则分批删除：每次事务删除至多 10000 个包及其明细，最后删除 `captures` 记录和可能残留的上传文件。返回 204。
+- 否则分批删除：每次事务删除至多 10000 个包及其明细，最后删除 `captures` 记录和可能残留的上传文件。返回 204。上传文件不存在时忽略；其他删除错误只记警告，仍返回 204。
 
 ## 9. API
 
@@ -774,6 +775,8 @@ web/
 - 100 万包的文件上，列表翻页、单包详情、四个统计接口各自的耗时。
 
 如果吞吐低于 10000 包/秒，回头优化后再交付。
+
+2026-12-16 测得（100 万包、60 字节以太网/IPv4/TCP 帧）：解析入库 14,364 包/秒（1,000,000 包用 69.6 秒）；`acapa.db` + WAL 与 pcap 体积比约 85.1 倍；列表翻页 84.6 ms、单包详情 0.5 ms、协议统计 0.1 ms、端点统计 1556.4 ms、会话统计 2355.4 ms、时间轴 437.1 ms。手写 `model.MarshalNode` 编码协议树前的吞吐是 9,431 包/秒。按默认 2 GiB 上传上限，单个最大文件约产生 170 GiB 的 SQLite 数据。
 
 ## 15. 构建与开发
 
