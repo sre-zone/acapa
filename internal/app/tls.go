@@ -481,19 +481,21 @@ func ja4(h *parsedHello) string {
 		extHex = append(extHex, fmt.Sprintf("%04x", e))
 	}
 	extPart := strings.Join(extHex, ",")
-	if hasSigAlgs && len(h.sigAlgs) > 0 {
+	if hasSigAlgs {
 		algs := make([]uint16, 0, len(h.sigAlgs))
 		for _, a := range h.sigAlgs {
 			if !isGREASE(a) {
 				algs = append(algs, a)
 			}
 		}
-		sort.Slice(algs, func(i, j int) bool { return algs[i] < algs[j] })
-		algHex := make([]string, 0, len(algs))
-		for _, a := range algs {
-			algHex = append(algHex, fmt.Sprintf("%04x", a))
+		if len(algs) > 0 {
+			sort.Slice(algs, func(i, j int) bool { return algs[i] < algs[j] })
+			algHex := make([]string, 0, len(algs))
+			for _, a := range algs {
+				algHex = append(algHex, fmt.Sprintf("%04x", a))
+			}
+			extPart += "_" + strings.Join(algHex, ",")
 		}
-		extPart += "_" + strings.Join(algHex, ",")
 	}
 	extHash := joinHash12(extPart)
 
@@ -530,9 +532,15 @@ func parseCertificates(body []byte) []model.Certificate {
 	list, _ := r.take(totalLen)
 	lr := &bytesReader{b: list}
 	var out []model.Certificate
-	for lr.remaining() > 0 && len(out) < 32 {
+	for attempts := 0; lr.remaining() > 0 && attempts < 32; attempts++ {
 		n, ok := lr.u24()
-		if !ok || n == 0 || n > lr.remaining() {
+		if !ok {
+			break
+		}
+		if n == 0 {
+			continue
+		}
+		if n > lr.remaining() {
 			break
 		}
 		der, _ := lr.take(n)

@@ -239,3 +239,37 @@ func TestParseTLSMalformed(t *testing.T) {
 		t.Errorf("bad certificate record = %+v, %v", msg, certs)
 	}
 }
+
+func TestJA4IgnoresGREASEOnlySignatureAlgorithms(t *testing.T) {
+	h := &parsedHello{
+		legacyVersion: 0x0303,
+		version:       0x0303,
+		extensions:    []tlsExtension{{typ: 13, data: []byte{2, 0x0a, 0x0a}}},
+		sigAlgs:       []uint16{0x0a0a},
+	}
+	const want = "t12i000100_e3b0c44298fc_06540eb5c95f"
+	if got := ja4(h); got != want {
+		t.Errorf("JA4 with GREASE-only sigalgs = %q, want %q", got, want)
+	}
+}
+
+func TestParseCertificatesRobustness(t *testing.T) {
+	der, _ := testCertificate(t)
+	sum := sha256.Sum256(der)
+	wantSHA := hex.EncodeToString(sum[:])
+
+	body := certificateHandshakeBody(nil, []byte{0xde, 0xad, 0xbe, 0xef}, der)
+	_, certs := ParseTLS(tlsRecord(tlsRecordHandshake, tlsHandshake(tlsHandshakeCert, body)))
+	if len(certs) != 1 || certs[0].SHA256 != wantSHA {
+		t.Fatalf("certificates after zero/invalid entries = %+v, want single %s", certs, wantSHA)
+	}
+
+	repeated := make([][]byte, 33)
+	for i := range repeated {
+		repeated[i] = der
+	}
+	_, certs = ParseTLS(tlsRecord(tlsRecordHandshake, tlsHandshake(tlsHandshakeCert, certificateHandshakeBody(repeated...))))
+	if len(certs) != 32 {
+		t.Errorf("repeated certificates = %d, want 32", len(certs))
+	}
+}
