@@ -834,7 +834,7 @@ v1 的 6 份计划（后端基础、解析引擎两期、应用层协议、入�
 | 2. 数据包工作台增强与流量总览 | 2a（第 8 份计划）：显示过滤器表达式与快捷 chips、端口列与服务端排序、导出 CSV/pcap；2b（第 9 份计划）：时间范围框选、协议分层页、完整会话/端点页、扩展图表、拓扑；跟踪流入口推迟到阶段 4 流重组 | **已完成**：2a（第 8 份计划，2026-12-16 合并，提交 `9a70da1`）；2b（第 9 份计划，2026-12-16 合并，提交 `802e09b`） |
 | 3. 应用层分析 | 3a（第 10 份计划）：DNS/HTTP 事务配对与报表 API、应用层过滤字段与 DNS/HTTP 页面；3b-1（第 11 份计划）：TLS SNI/版本/密码套件/ALPN、JA3/JA4、X.509 证书、TLS/证书页面；3b-2（待规划）：文件提取、明文凭据与令牌 | 3a **已完成**（第 10 份计划，2026-12-16 合并，提交 `c5dee65`）；3b-1 **已完成**（第 11 份计划，2026-12-16 合并，提交 `9b4be2f`）；3b-2 **已完成**（第 12 份计划，2026-12-17 合并，提交 `e6cd6ea`） |
 | 4. TCP/UDP 流与取证基础 | 4a（第 13 份计划）：TCP/UDP 流聚合（状态/RTT/重传/排序）、Follow Stream 重组与 API、前端流分析与追踪流抽屉；4b（第 14 份计划）：主机清单/取证页面（主机/ARP/DHCP 浏览、搜索与数据包下钻，凭据/文件页已在第 12 份计划交付） | 4a **已完成**（第 13 份计划，2026-12-17 合并，提交 `bfbaacb`）；4b **已完成**（第 14 份计划，2026-12-17 合并，提交 `4ecf8ba`） |
-| 5. 安全分析与研判 | 安全诊断规则引擎、威胁研判 IoC/ATT&CK、态势研判告警队列与攻击链、案件/证据导出、资产风险榜 | 待规划 |
+| 5. 安全分析与研判 | 5a（第 15 份计划）：内置安全诊断规则引擎（9 条规则）、IoC/ATT&CK 映射、态势摘要、资产风险榜与前端安全态势页面；5b（待规划）：研判裁决持久化、案件/证据导出、抑制规则/白名单与扩展规则 | 5a **计划已编写**（第 15 份计划，2026-12-17，待执行）；5b 待规划 |
 | 6. 报告与平台能力 | Markdown/HTML/JSON/CSV/pcap/IoC 报告导出、工作区换文件、顶部吞吐缩略时间轴、帮助、中/英文切换、TLS 密钥导入与解密、HTTP/2 明文还原 | 待规划 |
 
 ### 17.1 阶段 1：解析事实与数据模型扩展
@@ -1296,3 +1296,65 @@ TCP 异常以方向流 `(src_ip, src_port, dst_ip, dst_port)` 为状态单位，
   - DHCP 事件：表格列序号、时间、类型标签（`dhcpKindLabel`，Discover/Request=processing、Ack=success、Nak=error、Decline=warning、其余 default；title 保留原始 kind）、MAC、主机名、分配 IP、厂商选项；点击行跳数据包页 `filter=dhcpFilter(event)`；空状态“暂无 DHCP 事件”。
 - Playwright 验收追加第五个独立用例：上传 5 帧 `buildHostsPcap()` 夹具（ARP 请求/应答、客户端→服务端 UDP 9000 `hi`、DHCP Discover/Offer；客户端 MAC `b8:27:eb:11:22:33`、服务端 MAC `b8:27:eb:44:55:66`；DHCP hostname `alice-laptop`、vendor `MSFT 5.0`），断言主机清单 4 行且含 10.0.0.1/alice-laptop/Raspberry Pi Foundation/UDP/9000；搜索 `10.0.0.1` 后 1 行并含 alice-laptop、无匹配空状态、清空恢复 4 行；点击 10.0.0.1 行跳数据包页显示 3 个包；返回后 ARP 绑定 2 行含两 IP/MAC/厂商，点击首行显示 3 个包；返回后 DHCP 事件 2 行含发现/提供/alice-laptop/MSFT 5.0/10.0.0.50，点击发现行显示 2 个包；既有 4 个验收用例保留。
 - 本阶段明确限制：主机清单 API 仅支持 `limit`（最大 500），页面加载前 500 台后在客户端搜索/分页，超大捕获的 500 台之外主机不在页面展示；KPI 中已识别主机名/含厂商 MAC 按已加载的主机统计；ARP/DHCP 不提供搜索；行级下钻依赖既有 `ip.addr`/`eth.addr`/`dhcp` 过滤语义；DHCP 仅 DHCPv4 事件（阶段 1 规则）；旧捕获无需迁移。
+
+
+### 17.9 阶段 5a：安全诊断规则与态势研判（第 15 份计划）
+
+本阶段落地路线图第 5 阶段的首个切片：在既有包/主机/应用层事实上增加查询时确定性安全诊断规则引擎（首批 9 条内置规则），输出规范化告警流（严重级别、分类、ATT&CK 技术/战术、杀伤链阶段、实体、证据包序号与可编译的显示过滤器），按实体聚合评分形成资产风险榜与 IoC 指标，并提供 `GET /api/v1/captures/{id}/security` API 与前端“安全分析与态势研判”页面。**不新增数据库迁移**，不改入库管线与既有表/API 语义；研判裁决持久化、案件/证据导出、抑制规则/白名单与更多规则留到阶段 5b（第 16 份计划）。本阶段不接入外部情报库、GeoIP/ASN、信标统计检测或文件内容扫描。
+
+#### 17.9.1 安全模型与诊断规则引擎（`internal/model`、`internal/security`）
+
+- `internal/model/security.go`：
+  - 实体类型常量 `EntityIP="ip"`、`EntityDomain="domain"`、`EntityMAC="mac"`、`EntityHash="hash"`、`EntityFile="file"`、`EntityOther="other"`；`SecurityEntity {kind, value}`。
+  - `Alert {id, rule_id, title, severity, category, description, remediation, technique, technique_name, tactic, kill_chain, entities[], evidence_seq, filter, count, first_ts, last_ts}`；时间戳为 `*NanoTime`（缺失 `null`）。
+  - `AssetRisk {asset, kind, score, level, alerts, signals[], techniques[]}`；`IoC {value, kind, score, level, alerts, signals[], techniques[]}`。
+  - `SecuritySummary {total, critical, high, medium, low, info, assets, iocs, kill_chain}`；`kill_chain` 是始终包含 6 个阶段键的对象（`reconnaissance`、`delivery`、`credential-access`、`command-and-control`、`exfiltration`、`defense-evasion`），未命中为 0。
+  - `SecurityReport {total, items[], summary, assets[], iocs[]}`。
+- `internal/security`：
+  - 事实输入 `Facts {Packets, ARP, DNS, TLS, Certs, Credentials, Files}` 及各轻量 Fact 结构（只含规则所需列）；`Options {Severity, Category, Limit, Offset}`；`ValidSeverityFilter` 接受空/`all`/`critical`/`high`/`medium`/`low`/`info`，`ValidCategoryFilter` 接受空/`all`/`recon`/`credential`/`c2`/`tls`/`file`。
+  - 9 条确定性规则（严重级别/分类/技术/战术/杀伤链/触发条件/实体/过滤）：
+    | 规则 | 级别 | 分类 | ATT&CK（技术/战术） | 杀伤链 | 触发与聚合 | 实体与过滤 |
+    |---|---|---|---|---|---|---|
+    | `port_scan` | high | recon | T1046 Network Service Discovery / Discovery | reconnaissance | 同一源 IP 的 TCP/UDP 包访问 ≥10 个不同目的端口；按源 IP 聚合，`count` 为不同端口数 | 源 IP；`ip.addr==<src>` |
+    | `suspicious_port` | high | c2 | T1571 Non-Standard Port / Command and Control | command-and-control | 目的端口属于 `{1337,4444,5555,6666,6667,31337}` 的 TCP/UDP 包；按 `(src,dst,transport,port)` 聚合，`count` 为包数 | 源/目的 IP；`<proto> && ip.addr==src && ip.addr==dst && <proto>.port==port`（相同 IP 去重） |
+    | `arp_spoof` | critical | credential | T1557 Adversary-in-the-Middle / Credential Access | credential-access | ARP 绑定中同一 IP 关联 ≥2 个不同 MAC；`count` 为 MAC 数；证据包取首个涉及该 IP 的 ARP 包 | IP 与各 MAC；`arp && ip.addr==<ip>` |
+    | `cleartext_credentials` | high | credential | T1040 Network Sniffing / Credential Access | credential-access | 每条已提取凭据一行（描述含来源与用户名，不含密码/令牌）；`count=1` | 源/目的 IP；来源以 `http`/`ftp` 开头时加 `http`/`ftp` 谓词，再加非空 IP 条件 |
+    | `dns_tunnel` | high | c2 | T1071.004 Application Layer Protocol: DNS / Command and Control | command-and-control | DNS 查询（忽略响应）域名小写去尾点后总长度 ≥48 或任一标签 ≥32；按域名聚合，`count` 为查询次数 | 域名与客户端 IP；`dns && dns.qry.name=="<qname>"`（引号转义） |
+    | `dga_domain` | medium | c2 | T1568.002 Domain Generation Algorithms / Command and Control | command-and-control | 查询域名二级标签长度 ≥12 且仅字母数字，数字占比 ≥0.2 或元音占比（元音/字母）≤0.2；按域名聚合 | 域名与客户端 IP；同 DNS 引号过滤 |
+    | `weak_tls` | medium | tls | T1573 Encrypted Channel / Command and Control | command-and-control | TLS 消息版本为 `SSL 3.0`/`TLS 1.0`/`TLS 1.1`；按规范化 IP 对与版本聚合，`count` 为消息数 | 两端 IP 与 SNI 域名；`tls && ip.addr==<a> && ip.addr==<b>`（相同 IP 去重） |
+    | `suspicious_cert` | medium | tls | T1553.004 Subvert Trust Controls: Install Root Certificate / Defense Evasion | defense-evasion | 证书自签名，或相对抓包最后时间戳已过期/尚未生效；`count=1` | SHA-256（hash）与 Subject CN（other）；`tls` |
+    | `suspicious_file` | high | file | T1105 Ingress Tool Transfer / Command and Control | command-and-control | 文件名扩展名为 `.exe/.dll/.bat/.cmd/.com/.msi/.ps1/.vbs/.js/.jar/.scr`，或 Content-Type/Magic 含 `msdownload`/`x-dosexec`/`x-executable`/`x-sharedlib`/`x-shellscript`；按 SHA-256 聚合 | SHA-256（hash）与文件名（file）；`http` |
+  - 告警 ID 为 `<rule_id>-<sha256(rule_id+"\x00"+key) 前 8 字节 hex>`，相同键重复出现追加 `-2` 等后缀保证唯一；告警按严重级别（critical→high→medium→low→info）→ `evidence_seq` → `rule_id` → `id` 升序排序。
+  - 实体去重；按实体聚合告警数、最高严重级别权重与去重后的 signals（告警标题）/techniques（技术编号，字典序）：分值 `min(100, maxWeight + 5*(alerts-1))`，权重 critical=100、high=80、medium=50、low=20、info=10；等级阈值 critical≥90、high≥70、medium≥40、low≥15，其余 info。资产榜仅保留 `ip`/`domain`/`mac` 实体；IoC 包含全部实体类型；两者按分值降序、值升序、kind 升序排序。
+  - `Report(facts, options)`：先对全部告警计算 summary/assets/iocs；`items` 按 severity/category（空/`all` 不过滤）过滤后分页，`total` 为过滤后数量；`limit<=0` 返回非 nil 空 `items`，负 offset 钳制为 0，offset 越界返回非 nil 空 `items`；空输入返回全零 summary、6 个杀伤链键与空数组。告警过滤表达式均可被 `internal/filter.Compile` 编译。
+
+#### 17.9.2 安全报告存储层（`internal/store`）
+
+- `Store.SecurityReport(ctx, captureID, severity, category, limit, offset)`：在只读事务中用 `captureExistsTx` 校验捕获（缺失返回包装 `ErrNotFound`），顺序读取：
+  - `packets` 的 `seq, ts_ns, src_ip, dst_ip, dst_port, transport, network`（按 `seq`；dst_port 越界视为 nil）；
+  - `capture_arp` 的 `ip, mac, packets, first_ts_ns, last_ts_ns`；`capture_dns_messages` 的 `seq, ts_ns, src_ip, is_response, qname, qtype`；`capture_tls_messages` 的 `seq, ts_ns, src_ip, dst_ip, sni, version`；`capture_certs` 的 `sha256, seq, ts_ns, subject_cn, self_signed, not_before_ns, not_after_ns`；`capture_credentials` 的 `seq, ts_ns, src_ip, dst_ip, source, username, detail`；`capture_files` 的元数据 `seq, ts_ns, filename, content_type, magic, sha256, size`（不读 data BLOB）。
+  - 组装 `security.Facts` 调用 `security.Report` 返回 `*model.SecurityReport`；不写任何表。
+
+#### 17.9.3 安全报告 API
+
+- `GET /api/v1/captures/{id}/security?severity=&category=&limit=&offset=`：
+  - `severity` 默认 `all`（`all`/`critical`/`high`/`medium`/`low`/`info`，空视为 all）；`category` 默认 `all`（`all`/`recon`/`credential`/`c2`/`tls`/`file`，空视为 all）；大小写不敏感；非法 400 `bad_request`。
+  - `limit` 默认 200、范围 1–1000；`offset` 默认 0、范围 0–1073741824；非法 400 `bad_request`。
+  - 捕获不存在 404 `not_found`；返回 `SecurityReport` JSON；数组为空返回 `[]`。
+- 路由加入 405 方法表（`Allow: GET`）。
+
+#### 17.9.4 前端安全态势页面
+
+- `web/src/api/types.ts`：新增 `SecurityEntity`、`SecurityAlert`、`AssetRisk`、`IoC`、`SecuritySummary`、`SecurityReport`。
+- `web/src/api/security.ts`：`SecuritySeverity`、`SecurityCategory` 与 `getSecurityReport(captureId,{severity='all',category='all',limit=200,offset=0})`。
+- `web/src/lib/security.ts`：`SECURITY_SEVERITIES`（严重/高危/中危/低危/信息）、`SECURITY_CATEGORIES`（侦察/凭据访问/命令与控制/传输安全/文件传输）、`KILL_CHAIN_ORDER`（6 阶段固定顺序）与 `severityLabel`/`severityColor`/`categoryLabel`/`categoryColor`/`killChainLabel`/`killChainCounts`/`entityKindLabel`/`attackTechnique`；映射使用 `Object.hasOwn` 防原型键，未知值原样透传、空值显示 `—`；`killChainCounts` 对缺失阶段返回 0；`attackTechnique` 拼接 `technique technique_name` 或回退到非空一侧/`—`；配 Vitest 测试。
+- 工作区侧栏新增“安全”分组，含“态势研判”（`/captures/:id/security`）；`App.tsx` 注册子路由；捕获进入终态时新增 `['security']` 查询失效。
+- 安全态势页（`web/src/pages/workspace/Security/index.tsx`）：
+  - Card 标题“安全分析与态势研判”；KPI（告警总数、严重、高危、中危、资产风险、威胁指标）；攻击链条（`kill-chain-strip` 展示 6 个阶段名称与告警数，始终渲染）。
+  - Tabs 无条件渲染：告警队列 / 资产风险榜 / IoC 指标。
+  - 告警队列：`severity`/`category` 下拉过滤（切换重置页码）；服务端分页（默认 50，页大小 50/100/200，`total` 用过滤后的 API total）；列严重级别标签、规则/标题（标题 + rule_id）、攻击链阶段标签、分类标签、ATT&CK 技术（title 含战术）、描述、实体值、证据包序号、首次时间；空结果显示“暂无告警数据”；点击行跳转数据包页 `filter=<alert.filter>`（URLSearchParams 编码）。
+  - 资产风险榜：列资产、类型、风险分、等级、告警数、命中信号、ATT&CK；客户端分页（默认 50），空结果显示“暂无资产风险数据”。
+  - IoC 指标：列指标、类型、评分、等级、告警数、命中信号、ATT&CK；客户端分页，空结果显示“暂无威胁指标”。
+  - 查询键以 `['security', ...]` 开头，活动捕获 1 秒轮询；加载/错误/空/陈旧数据提示保留旧表；过滤/分页状态在请求间保持。
+- Playwright 验收追加第六个独立用例：上传 20 帧 `buildSecurityPcap()` 夹具（2 帧同 IP 不同 MAC 的 ARP、10 个 SYN 端口扫描帧、4444 端口 TCP、HTTP Basic 请求、`payload.exe` HTTP 响应、超长 DNS 查询、DGA 域名查询、TLS 1.0 ClientHello 与自签名证书 ServerHello），断言“态势研判”导航、KPI/攻击链条、告警队列 9 行及关键告警/T1046/严重/高危、严重级别过滤 1 行、低危过滤空态仍保留过滤条、恢复全部后点击 ARP 行跳转数据包页显示 2 个包、资产风险榜含 `10.0.0.1`/`100`/`MAC`/`ARP 欺骗嫌疑`、IoC 指标含 `payload.exe`/`文件`/`T1105`；既有 5 个验收用例保留。
+- 本阶段明确限制：安全报告在查询时扫描既有事实表并实时评估（活动捕获 1 Hz 轮询会重复计算，后续可缓存/预聚合）；仅 9 条确定性启发式规则，不做外部情报库导入、离线加权信号评分库、GeoIP/ASN、信标统计检测或文件内容扫描；告警描述不回显密码/令牌；证书过期/尚未生效以抓包最后时间戳为基准；研判状态持久化、案件/证据导出与抑制/白名单规则留待 5b；旧捕获无需迁移即可评估。
