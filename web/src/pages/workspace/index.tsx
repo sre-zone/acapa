@@ -1,10 +1,16 @@
-import { useEffect, useRef } from 'react';
-import { Alert, Button, Progress, Spin, Tag } from 'antd';
-import { useQueryClient } from '@tanstack/react-query';
-import { Link, NavLink, Outlet, useNavigate, useParams } from 'react-router';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { ChangeEvent } from 'react';
+import { Alert, App, Button, Progress, Select, Spin, Tag } from 'antd';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link, NavLink, Outlet, useLocation, useNavigate, useParams } from 'react-router';
+import { listCaptures, uploadCapture } from '../../api/captures';
 import { errorMessage } from '../../api/client';
-import { isActiveCapture, useCapture } from '../../api/hooks';
-import { formatBytes, formatCount, formatDuration } from '../../lib/format';
+import { isActiveCapture, isActiveStatus, useCapture } from '../../api/hooks';
+import { getTimeline } from '../../api/stats';
+import { ThroughputSparkline } from '../../components/ThroughputSparkline';
+import { formatBytes, formatCount, formatDuration, formatThroughput } from '../../lib/format';
+import { sparklineGeometry } from '../../lib/sparkline';
+import { captureSwitchOptions, switchCapturePath } from '../../lib/workspace';
 
 const NAV_SECTIONS: Array<{ title: string; items: Array<{ path: string; label: string }> }> = [
   { title: '概况', items: [{ path: 'overview', label: '总览' }] },
@@ -39,9 +45,19 @@ export default function Workspace() {
   const captureId = Number(params.id);
   const query = useCapture(captureId);
   const navigate = useNavigate();
+  const location = useLocation();
   const queryClient = useQueryClient();
+  const { message } = App.useApp();
   const wasActive = useRef(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [switching, setSwitching] = useState(false);
   const active = isActiveCapture(query.data);
+  const capturesQuery = useQuery({ queryKey: ['captures'], queryFn: listCaptures });
+  const timelineQuery = useQuery({
+    queryKey: ['stats', 'timeline', captureId],
+    queryFn: () => getTimeline(captureId),
+    refetchInterval: isActiveStatus(query.data?.status ?? 'completed') ? 1000 : false,
+  });
 
   useEffect(() => {
     if (wasActive.current && !active && query.data) {
@@ -55,6 +71,14 @@ export default function Workspace() {
     }
     wasActive.current = active;
   }, [active, query.data, captureId, queryClient]);
+
+  const sparklineItems = timelineQuery.data?.items ?? [];
+  const peakBytes = useMemo(() => sparklineGeometry(sparklineItems).peakBytes, [sparklineItems]);
+  const peakLabel = useMemo(() => {
+    const timeline = timelineQuery.data;
+    if (!timeline || peakBytes <= 0 || timeline.bucket_ns <= 0) return '—';
+    return formatThroughput(peakBytes, timeline.bucket_ns / 1_000_000_000);
+  }, [peakBytes, timelineQuery.data]);
 
   if (query.isPending) {
     return (
@@ -82,6 +106,28 @@ export default function Workspace() {
   }
   const capture = query.data;
   const percent = Math.round(capture.progress * 100);
+
+  const handleSwitch = (nextId: number) => {
+    if (nextId === captureId) return;
+    navigate(switchCapturePath(location.pathname, captureId, nextId));
+  };
+
+  const handleUpload = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    setSwitching(true);
+    try {
+      const created = await uploadCapture(file, () => {});
+      message.success(`已上传 ${created.name}，正在打开`);
+      await queryClient.invalidateQueries({ queryKey: ['captures'] });
+      navigate(`/captures/${created.id}/overview`);
+    } catch (err) {
+      message.error(`上传 ${file.name} 失败：${errorMessage(err)}`);
+    } finally {
+      setSwitching(false);
+    }
+  };
 
   return (
     <div className="page">
@@ -122,6 +168,38 @@ export default function Workspace() {
             <div className="workspace-title-row">
               <h4>{capture.name}</h4>
               {capture.status === 'failed' && <Tag color="error">失败</Tag>}
+              <div className="workspace-title-actions">
+                <span className="workspace-sparkline" title="吞吐缩略时间轴（时间桶字节峰值）">
+                  <ThroughputSparkline items={sparklineItems} />
+                </span>
+                <span className="workspace-sparkline-meta">
+                  <span className="page-subtitle">峰值吞吐</span>
+                  <strong className="mono">{peakLabel}</strong>
+                </span>
+                <Select
+                  className="workspace-switch-select"
+                  value={capture.id}
+                  options={captureSwitchOptions(capture, capturesQuery.data?.items ?? [])}
+                  onChange={(nextId) => handleSwitch(nextId)}
+                  showSearch
+                  optionFilterProp="label"
+                  loading={capturesQuery.isPending}
+                  popupMatchSelectWidth={false}
+                  style={{ width: 230 }}
+                  aria-label="切换文件"
+                />
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".pcap,.pcapng"
+                  aria-label="上传新文件"
+                  style={{ display: 'none' }}
+                  onChange={handleUpload}
+                />
+                <Button size="small" loading={switching} onClick={() => fileInputRef.current?.click()}>
+                  上传新文件
+                </Button>
+              </div>
             </div>
             <div className="workspace-meta">
               <span>

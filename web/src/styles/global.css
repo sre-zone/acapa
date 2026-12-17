@@ -78,9 +78,40 @@ a:hover {
 
 .workspace-title-row {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   flex-wrap: wrap;
   gap: 12px;
+}
+
+.workspace-title-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.workspace-sparkline {
+  display: inline-flex;
+  align-items: center;
+}
+
+.workspace-sparkline svg {
+  display: block;
+}
+
+.workspace-sparkline-empty {
+  color: #8b949e;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+}
+
+.workspace-sparkline-meta {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  font-size: 12px;
+  white-space: nowrap;
 }
 
 .workspace-title-row h4 {
@@ -136,6 +167,12 @@ a:hover {
   padding: 12px;
   display: flex;
   flex-direction: column;
+  gap: 8px;
+}
+
+.workspace-sidebar-links {
+  display: flex;
+  justify-content: space-between;
   gap: 8px;
 }
 

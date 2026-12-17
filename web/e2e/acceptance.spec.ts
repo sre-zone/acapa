@@ -851,3 +851,61 @@ test('export analysis report in all formats', async ({ page }) => {
   const pcapBytes = await readFile((await pcap.path()) as string);
   expect(pcapBytes.length).toBeGreaterThan(24);
 });
+
+test('switch workspace files, show throughput sparkline and open help', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'demo.pcap',
+    mimeType: 'application/vnd.tcpdump.pcap',
+    buffer: buildDemoPcap(),
+  });
+  const demoRow = page.locator('tr', { hasText: 'demo.pcap' }).first();
+  await expect(demoRow).toBeVisible();
+  await expect(demoRow).toContainText('105', { timeout: 15_000 });
+
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'report.pcap',
+    mimeType: 'application/vnd.tcpdump.pcap',
+    buffer: buildSecurityPcap(),
+  });
+  const reportRow = page.locator('tr', { hasText: 'report.pcap' }).first();
+  await expect(reportRow).toBeVisible();
+  await expect(reportRow).toContainText('20', { timeout: 15_000 });
+
+  await demoRow.getByRole('button', { name: '打开' }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/overview$/);
+  const demoPacketsUrl = page.url().replace('/overview', '/packets');
+  await expect(page.locator('.workspace-sparkline svg polyline')).toBeVisible();
+  await expect(page.locator('.workspace-sparkline-meta')).toContainText('峰值吞吐');
+
+  const nav = page.locator('.workspace-view-switch');
+  await nav.getByText('数据包', { exact: true }).click();
+  await expect(page.getByText('共 105 个包')).toBeVisible();
+  await expect(page).toHaveURL(/\/captures\/\d+\/packets$/);
+  await page.getByRole('combobox', { name: '切换文件' }).click();
+  await page.locator('.ant-select-item-option', { hasText: 'report.pcap' }).first().click();
+  await expect(page.locator('.workspace-title-row h4')).toHaveText('report.pcap');
+  await expect(page.getByText('共 20 个包')).toBeVisible();
+  await expect(page).toHaveURL(/\/captures\/\d+\/packets$/);
+  const reportPacketsUrl = page.url();
+  expect(reportPacketsUrl).not.toBe(demoPacketsUrl);
+
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'switched.pcap',
+    mimeType: 'application/vnd.tcpdump.pcap',
+    buffer: buildExtendedPcap(),
+  });
+  await expect(page).toHaveURL(/\/captures\/\d+\/overview$/);
+  await expect(page.locator('.workspace-title-row h4')).toHaveText('switched.pcap');
+  expect(page.url()).not.toBe(reportPacketsUrl);
+
+  await page.locator('.workspace-sidebar').getByRole('link', { name: '帮助' }).click();
+  await expect(page).toHaveURL(/\/help$/);
+  await expect(page.getByRole('heading', { name: '使用帮助' })).toBeVisible();
+  await expect(page.locator('.ant-card-head-title', { hasText: '显示过滤器' })).toBeVisible();
+  await expect(page.locator('.ant-card', { hasText: '安全检测规则' })).toContainText('ARP 欺骗嫌疑');
+  await expect(page.locator('.ant-card', { hasText: 'API 概览' })).toContainText('/api/v1/captures/{id}/report');
+  await page.getByRole('link', { name: /返回列表/ }).click();
+  await expect(page).toHaveURL('/');
+  await expect(page.getByRole('link', { name: '使用帮助' })).toBeVisible();
+});
