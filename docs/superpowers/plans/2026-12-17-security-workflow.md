@@ -5711,3 +5711,37 @@ git commit -m "feat: add alert triage and suppression UI"
 ```
 
 ---
+
+## 执行后修订（2026-12-17）
+
+按 Subagent-driven 方式在 worktree `app-workflow` 执行 5 个任务并 fast-forward 合并到本地 `main`。实现提交为 `4c8f694`（Task 1 模型与引擎）、`a5a6fb8`（Task 2 迁移与存储）、`d1595f8`（Task 3 API）、`f056da9`（Task 4 前端类型/客户端/辅助）、`2ae838f`（Task 5 页面/验收）、收尾修复 `e25b54f`。整分支终审结论 **READY TO MERGE**（无 Critical/Important，7 个 Minor），随后进行一轮收尾修复并经定向复审 APPROVED。合并后 `main` 代码提交为 `e25b54f`。
+
+### 最终验证（合并后 main，`e25b54f`）
+
+- Go：`gofmt -l internal cmd` 无输出，`go vet ./...` 无输出，`go test -count=1 ./...` 全通过，顶层 `--- PASS` 312 行（起点 306）；`go.mod`、`go.sum`、`web/pnpm-lock.yaml` 未变化；新增迁移 `007_workflow.sql`。
+- 前端：`npx tsc --noEmit` 通过；`pnpm test` 17 个文件 72 个测试通过；`pnpm build` 成功；`pnpm e2e` 7 个 Playwright 验收通过（约 29.3 秒）。
+- 任务评审：Task 1–5 均 Spec/Quality Approved，无任务内修复轮次；终审 READY TO MERGE；收尾修复后定向复审 APPROVED。
+
+### 裁决与修复记录
+
+1. **终审结论 READY TO MERGE 后的收尾修复（`e25b54f`）**：终审仅列非阻塞 Minor，但以下 4 组涉及真实交互竞态/行为与测试强度，裁定执行一轮修复：
+   - 研判保存竞态：`saveTriage` 在 await 前捕获 `alertID`，成功后在 `setSelectedAlert` 中仅当当前抽屉仍是同一告警时才关闭；保存期间禁止关闭抽屉与点击取消，避免慢请求关闭新告警的抽屉。
+   - 重复抑制规则反馈与空备注保留：新增前在当前抑制列表中查找同 `(rule_id, value)`；命中且新备注为空时沿用原备注，成功提示区分“已添加/已更新”，避免清空已有备注与误导文案。
+   - 第七个 Playwright 用例将 KPI“已抑制”断言收紧为具体卡片含 `1`（抑制后）与 `0`（删除后）。
+   - 存储测试修复忽略 `SecurityReport` 错误并断言重复抑制 `created_at` 保留；API 测试补充多 JSON 对象体 400 与缺失捕获 GET 抑制列表 404。
+   - 定向复审 APPROVED，未发现新增 Critical/Important。
+2. **接受的非阻塞 Minor**：
+   - 备注长度：前端 `TextArea maxLength=2000` 按字符计数，后端按 UTF-8 字节 ≤2000 校验；中文等宽字符可能在提交时收到 400（错误提示且抽屉保留），spec 同时沿用“UI 2000 字/API 2000 字节”，记录为已知 UX 差异。
+   - `lib/security.ts` 中 `TRIAGE_STATUS_OPTIONS`/`TRIAGE_LABELS` 与 `SECURITY_RULES`/`RULE_LABELS` 标签数据重复，后续可派生为单一来源。
+   - API 未单测 64 KiB 请求体上限；`apiPost`/`apiPatch` 无独立单测（实现简单且由 e2e 覆盖）；存储测试仍有部分可选加强项（细粒度断言等），均非阻塞。
+   - 收尾修复复审残留建议（抑制列表加载缓存窗口、更新失败提示文案、取消回调防御、KPI 精确文本断言）记录为后续打磨项。
+3. **任务评审 Minor**：Task 1 JSON 测试子串/资产与大小写抑制测试缺口/引擎防御性 nit；Task 2 恢复 suppress 成员与 created_at 断言缺口（收尾已补 created_at 与错误检查）、Task 3 64KiB/多对象/缺失捕获测试缺口（收尾已补多对象与缺失捕获）、Task 4 标签重复与 apiPost 测试缺口、Task 5 保存竞态/重复抑制/KPI 断言（收尾已修主要项）。
+4. **产物与清理**：worktree 的 `web/node_modules` 符号链接与 `web/tsconfig.tsbuildinfo` 未入库，合并前已清理；构建、增量与 e2e 产物未提交。合并后清理 worktree、分支、SDD 工作区与 `/tmp/acapa-plan16`。
+
+### 明确阶段限制
+
+见 spec §17.10.4：研判状态/备注按告警 ID 持久化，告警 ID 由规则与关键实体哈希生成，重解析会清空（`StartCapture` 清理两张工作流表）；无操作者身份/审计日志（无鉴权前提）、无并发冲突提示；抑制规则仅支持 `rule_id` + 精确实体值（大小写不敏感）匹配，不支持正则/时间窗/全局跨捕获；`summary.total`/资产/IoC 不含已抑制告警；案件、证据导出、审计追踪与扩展规则留待 5b-2。
+
+### 下一阶段交接
+
+阶段 5b-1 已交付迁移 007 与工作流模型/引擎、存储方法、PATCH 告警研判与抑制规则 CRUD API、前端类型/客户端/辅助、安全态势页研判抽屉与抑制规则页签及第七个 Playwright 验收。阶段 5b-2（第 17 份计划）继续：案件管理（创建/列表/删除/关联告警）、案件证据导出（Markdown/JSON 含研判状态备注）、审计追踪、抑制/规则扩展；之后进入第 6 阶段报告与平台能力。
