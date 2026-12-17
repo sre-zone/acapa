@@ -97,6 +97,10 @@ func (s *Store) FlowReport(ctx context.Context, captureID int64, transport strin
 	return out, nil
 }
 
+// maxStreamInputBytes bounds the raw payload bytes decoded per direction before reassembly,
+// leaving a little headroom over the output cap so truncation is reported consistently.
+const maxStreamInputBytes = flow.MaxStreamBytes + 64*1024
+
 // FlowStream reassembles the Follow Stream payloads of one TCP/UDP flow from stored raw frames.
 func (s *Store) FlowStream(ctx context.Context, captureID int64, transport, ip1 string, port1 uint16, ip2 string, port2 uint16, direction string) (*model.FlowStream, error) {
 	transport = strings.ToLower(strings.TrimSpace(transport))
@@ -116,9 +120,9 @@ func (s *Store) FlowStream(ctx context.Context, captureID int64, transport, ip1 
 	}
 	aIP, aPort, bIP, bPort := flow.CanonicalEndpoints(ip1, port1, ip2, port2)
 	upperTransport := strings.ToUpper(transport)
-	rows, err := s.db.QueryContext(ctx, `SELECT p.seq, p.src_ip, p.dst_ip, p.src_port, p.dst_port, p.tcp_flags, d.raw
+	rows, err := s.db.QueryContext(ctx, `SELECT p.seq, p.src_ip, p.dst_ip, p.src_port, p.dst_port, p.tcp_flags, p.payload_len, d.raw
 		FROM packets p JOIN packet_details d ON d.packet_id = p.id
-		WHERE p.capture_id = ? AND p.transport = ? AND p.network IN ('IPv4', 'IPv6')
+		WHERE p.capture_id = ? AND p.transport = ? AND p.network IN ('IPv4', 'IPv6') AND p.malformed = 0
 			AND ((p.src_ip = ? AND p.src_port = ? AND p.dst_ip = ? AND p.dst_port = ?)
 				OR (p.src_ip = ? AND p.src_port = ? AND p.dst_ip = ? AND p.dst_port = ?))
 		ORDER BY p.seq`, captureID, upperTransport,
@@ -131,6 +135,8 @@ func (s *Store) FlowStream(ctx context.Context, captureID int64, transport, ip1 
 		tcpAB, tcpBA   []flow.TCPSegment
 		udpAB, udpBA   [][]byte
 		matchedPackets int
+		inputBytes     [2]int64
+		inputTruncated [2]bool
 	)
 	for rows.Next() {
 		var (
@@ -138,9 +144,10 @@ func (s *Store) FlowStream(ctx context.Context, captureID int64, transport, ip1 
 			srcIP, dstIP     string
 			srcPort, dstPort sql.NullInt64
 			flags            int64
+			payloadLen       int64
 			raw              []byte
 		)
-		if err := rows.Scan(&seq, &srcIP, &dstIP, &srcPort, &dstPort, &flags, &raw); err != nil {
+		if err := rows.Scan(&seq, &srcIP, &dstIP, &srcPort, &dstPort, &flags, &payloadLen, &raw); err != nil {
 			return nil, fmt.Errorf("scan flow stream row of capture %d: %w", captureID, err)
 		}
 		matchedPackets++
@@ -151,6 +158,17 @@ func (s *Store) FlowStream(ctx context.Context, captureID int64, transport, ip1 
 		if !aToB && !(srcIP == bIP && uint16(srcPort.Int64) == bPort && dstIP == aIP && uint16(dstPort.Int64) == aPort) {
 			continue
 		}
+		if (direction == "a_to_b" && !aToB) || (direction == "b_to_a" && aToB) {
+			continue
+		}
+		dir := 1
+		if aToB {
+			dir = 0
+		}
+		if inputBytes[dir] >= maxStreamInputBytes && payloadLen > 0 {
+			inputTruncated[dir] = true
+			continue
+		}
 		segment, ok := flow.SegmentOf(raw, capture.LinkType)
 		if !ok || len(segment.Payload) == 0 {
 			continue
@@ -159,20 +177,24 @@ func (s *Store) FlowStream(ctx context.Context, captureID int64, transport, ip1 
 			if segment.Transport != "TCP" {
 				continue
 			}
-			seqStart := segment.TCPSeq
-			if segment.SYN {
-				seqStart++
+		} else {
+			if segment.Transport != "UDP" {
+				continue
 			}
-			tcpSeg := flow.TCPSegment{Seq: seqStart, Payload: segment.Payload}
+		}
+		if inputBytes[dir]+int64(len(segment.Payload)) > maxStreamInputBytes {
+			inputTruncated[dir] = true
+			continue
+		}
+		inputBytes[dir] += int64(len(segment.Payload))
+		if transport == "tcp" {
+			tcpSeg := flow.TCPSegment{Seq: segment.TCPSeq, Payload: segment.Payload}
 			if aToB {
 				tcpAB = append(tcpAB, tcpSeg)
 			} else {
 				tcpBA = append(tcpBA, tcpSeg)
 			}
 		} else {
-			if segment.Transport != "UDP" {
-				continue
-			}
 			if aToB {
 				udpAB = append(udpAB, segment.Payload)
 			} else {
@@ -204,12 +226,12 @@ func (s *Store) FlowStream(ctx context.Context, captureID int64, transport, ip1 
 	if direction != "b_to_a" {
 		encoded, size, truncated := assemble(tcpAB, udpAB)
 		result.AToB, result.AToBBytes = encoded, size
-		result.Truncated = result.Truncated || truncated
+		result.Truncated = result.Truncated || truncated || inputTruncated[0]
 	}
 	if direction != "a_to_b" {
 		encoded, size, truncated := assemble(tcpBA, udpBA)
 		result.BToA, result.BToABytes = encoded, size
-		result.Truncated = result.Truncated || truncated
+		result.Truncated = result.Truncated || truncated || inputTruncated[1]
 	}
 	return result, nil
 }

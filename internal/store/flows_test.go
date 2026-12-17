@@ -23,6 +23,7 @@ THE SOFTWARE.
 package store
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"errors"
@@ -92,6 +93,19 @@ func seedFlowCapture(t *testing.T, s *Store) *model.Capture {
 		flowRow(6, at(12), "10.0.0.1", "10.0.0.2", port(40000), port(80), "TCP", model.TCPFlagPSH|model.TCPFlagACK, model.TCPAnomalyRetransmission, 6, 60, "", flowTCPFrame(t, 40000, 80, 1001, false, true, true, []byte("hello "))),
 		flowRow(7, at(13), "10.0.0.1", "8.8.8.8", port(53000), port(9999), "UDP", 0, 0, 8, 60, "", flowUDPFrame(t, 53000, 9999, []byte("datagram"))),
 		flowRow(8, at(14), "10.0.0.1", "10.0.0.9", nil, port(80), "TCP", model.TCPFlagSYN, 0, 0, 60, "", flowTCPFrame(t, 40001, 80, 1, true, false, false, nil)),
+	}
+	if err := s.InsertPackets(ctx, c.ID, rows, nil); err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+func seedFlowCaptureRows(t *testing.T, s *Store, name string, rows []PacketRow) *model.Capture {
+	t.Helper()
+	ctx := context.Background()
+	c := createCapture(t, s, name)
+	if err := s.StartCapture(ctx, c.ID, "pcap", uint32(layers.LinkTypeEthernet), "Ethernet"); err != nil {
+		t.Fatal(err)
 	}
 	if err := s.InsertPackets(ctx, c.ID, rows, nil); err != nil {
 		t.Fatal(err)
@@ -232,5 +246,60 @@ func TestFlowStream(t *testing.T) {
 	}
 	if _, err := s.FlowStream(ctx, c.ID, "tcp", "10.0.0.1", 40000, "10.0.0.2", 80, "nope"); err == nil {
 		t.Error("invalid direction stream succeeded")
+	}
+
+	// Oversized streams are bounded by the input budget and output cap.
+	port := func(p uint16) *uint16 { return &p }
+	ts := time.Date(2026, 7, 29, 11, 58, 42, 0, time.UTC)
+	chunk := bytes.Repeat([]byte("x"), 60000)
+	bigRows := make([]PacketRow, 0, 37)
+	for i := range 37 {
+		raw := flowTCPFrame(t, 40000, 80, uint32(1000+i*len(chunk)), false, true, true, chunk)
+		bigRows = append(bigRows, flowRow(int64(i+1), ts.Add(time.Duration(i)*time.Millisecond), "10.0.0.1", "10.0.0.2",
+			port(40000), port(80), "TCP", model.TCPFlagPSH|model.TCPFlagACK, 0, len(chunk), 60, "", raw))
+	}
+	bigCapture := seedFlowCaptureRows(t, s, "bigflow", bigRows)
+	big, err := s.FlowStream(ctx, bigCapture.ID, "tcp", "10.0.0.1", 40000, "10.0.0.2", 80, "both")
+	if err != nil {
+		t.Fatalf("big flow stream: %v", err)
+	}
+	if big.AToBBytes != int64(flow.MaxStreamBytes) || !big.Truncated || big.BToABytes != 0 || big.BToA != "" {
+		t.Errorf("big flow stream metadata = %+v (truncated=%v)", big, big.Truncated)
+	}
+	bigData, err := base64.StdEncoding.DecodeString(big.AToB)
+	if err != nil || len(bigData) != flow.MaxStreamBytes {
+		t.Errorf("big flow decoded bytes = %d, err=%v, want %d", len(bigData), err, flow.MaxStreamBytes)
+	}
+
+	// Garbage raw frames must not decode into bogus payloads or turn into ErrNotFound.
+	garbageRows := []PacketRow{
+		flowRow(1, ts, "10.0.0.1", "10.0.0.2", port(41000), port(80), "TCP", model.TCPFlagPSH|model.TCPFlagACK, 0, 10, 60, "",
+			[]byte{0xde, 0xad, 0xbe, 0xef, 0x00, 0x01}),
+		flowRow(2, ts.Add(time.Millisecond), "10.0.0.1", "10.0.0.2", port(41000), port(80), "TCP", model.TCPFlagPSH|model.TCPFlagACK, 0, 0, 60, "",
+			[]byte{}),
+	}
+	garbageCapture := seedFlowCaptureRows(t, s, "garbageflow", garbageRows)
+	garbageStream, err := s.FlowStream(ctx, garbageCapture.ID, "tcp", "10.0.0.1", 41000, "10.0.0.2", 80, "both")
+	if err != nil {
+		t.Fatalf("garbage flow stream: %v", err)
+	}
+	if garbageStream.AToB != "" || garbageStream.AToBBytes != 0 || garbageStream.BToA != "" || garbageStream.BToABytes != 0 || garbageStream.Truncated {
+		t.Errorf("garbage flow stream = %+v, want empty payload", garbageStream)
+	}
+
+	// SYN payload consumes the sequence number after SYN itself.
+	synRows := []PacketRow{
+		flowRow(1, ts, "10.0.0.1", "10.0.0.2", port(42000), port(80), "TCP", model.TCPFlagSYN, 0, 1, 60, "",
+			flowTCPFrame(t, 42000, 80, 100, true, false, false, []byte("a"))),
+		flowRow(2, ts.Add(time.Millisecond), "10.0.0.1", "10.0.0.2", port(42000), port(80), "TCP", model.TCPFlagPSH|model.TCPFlagACK, 0, 1, 60, "",
+			flowTCPFrame(t, 42000, 80, 101, false, true, true, []byte("b"))),
+	}
+	synCapture := seedFlowCaptureRows(t, s, "synflow", synRows)
+	synStream, err := s.FlowStream(ctx, synCapture.ID, "tcp", "10.0.0.1", 42000, "10.0.0.2", 80, "both")
+	if err != nil {
+		t.Fatalf("SYN payload flow stream: %v", err)
+	}
+	if got := decodeBase64(t, synStream.AToB); got != "ab" || synStream.AToBBytes != 2 || synStream.Truncated {
+		t.Errorf("SYN payload a_to_b = %q (bytes=%d, truncated=%v), want ab", got, synStream.AToBBytes, synStream.Truncated)
 	}
 }

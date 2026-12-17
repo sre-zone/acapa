@@ -149,6 +149,16 @@ func TestFlowsAPI(t *testing.T) {
 	if empty.Total != 2 || empty.Items == nil || len(empty.Items) != 0 || empty.Summary.Flows != 2 {
 		t.Errorf("offset flows = %+v", empty)
 	}
+	var maxOffset model.FlowReport
+	res = call(t, h, http.MethodGet, base+"/flows?offset=1073741824")
+	if res.status != http.StatusOK {
+		t.Fatalf("max offset flows = %d %s", res.status, res.body)
+	}
+	decode(t, res, &maxOffset)
+	if maxOffset.Total != 2 || maxOffset.Items == nil || len(maxOffset.Items) != 0 {
+		t.Errorf("max offset flows = %+v", maxOffset)
+	}
+	wantError(t, call(t, h, http.MethodGet, base+"/flows?offset=1073741825"), http.StatusBadRequest, "bad_request")
 
 	streamURL := base + "/flows/stream?transport=tcp&a_ip=10.0.0.1&a_port=40000&b_ip=10.0.0.2&b_port=80"
 	var stream model.FlowStream
@@ -201,7 +211,11 @@ func TestFlowsAPI(t *testing.T) {
 	wantError(t, call(t, h, http.MethodGet, base+"/flows/stream?transport=tcp&a_ip=10.9.9.9&a_port=1&b_ip=10.9.9.8&b_port=2"), http.StatusNotFound, "not_found")
 	wantError(t, call(t, h, http.MethodGet, "/api/v1/captures/abc/flows"), http.StatusBadRequest, "bad_request")
 	for _, path := range []string{"/flows", "/flows/stream"} {
-		wantError(t, call(t, h, http.MethodPost, base+path), http.StatusMethodNotAllowed, "method_not_allowed")
+		post := call(t, h, http.MethodPost, base+path)
+		wantError(t, post, http.StatusMethodNotAllowed, "method_not_allowed")
+		if allow := post.header.Get("Allow"); allow != "GET" {
+			t.Errorf("POST %s Allow = %q, want GET", path, allow)
+		}
 		res := call(t, h, http.MethodDelete, base+path)
 		if allow := res.header.Get("Allow"); allow != "GET" {
 			t.Errorf("DELETE %s Allow = %q, want GET", path, allow)

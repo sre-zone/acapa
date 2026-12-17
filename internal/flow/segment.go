@@ -46,6 +46,9 @@ func SegmentOf(raw []byte, linkType uint32) (seg Segment, ok bool) {
 		return Segment{}, false
 	}
 	pkt := gopacket.NewPacket(raw, layers.LinkType(linkType), gopacket.Default)
+	if pkt.ErrorLayer() != nil {
+		return Segment{}, false
+	}
 	for _, layer := range pkt.Layers() {
 		switch v := layer.(type) {
 		case *layers.TCP:

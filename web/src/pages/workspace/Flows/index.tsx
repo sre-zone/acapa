@@ -215,26 +215,22 @@ export default function Flows() {
     );
   } else if (query.isError && !query.data) {
     body = <Alert type="error" showIcon message="加载流分析失败" description={errorMessage(query.error)} />;
-  } else if (!query.data || query.data.total === 0) {
-    body = (
-      <>
-        {staleErrorAlert}
-        <Empty description="暂无流数据" />
-      </>
-    );
   } else {
-    const summary = query.data.summary;
+    const hasFlows = !!query.data && query.data.total > 0;
+    const summary = query.data?.summary;
     body = (
       <>
         {staleErrorAlert}
-        <div className="kpi-grid">
-          <div className="kpi-card"><div className="kpi-label">流总数</div><div className="kpi-value mono">{formatCount(summary.flows)}</div></div>
-          <div className="kpi-card"><div className="kpi-label">TCP 流</div><div className="kpi-value mono">{formatCount(summary.tcp)}</div></div>
-          <div className="kpi-card"><div className="kpi-label">UDP 流</div><div className="kpi-value mono">{formatCount(summary.udp)}</div></div>
-          <div className="kpi-card"><div className="kpi-label">已建立</div><div className="kpi-value mono">{formatCount(summary.established)}</div></div>
-          <div className="kpi-card"><div className="kpi-label">重传包</div><div className="kpi-value mono">{formatCount(summary.retrans)}</div></div>
-          <div className="kpi-card"><div className="kpi-label">平均 RTT</div><div className="kpi-value mono">{summary.avg_rtt_ms > 0 ? `${summary.avg_rtt_ms.toFixed(1)} ms` : '—'}</div></div>
-        </div>
+        {hasFlows && summary && (
+          <div className="kpi-grid">
+            <div className="kpi-card"><div className="kpi-label">流总数</div><div className="kpi-value mono">{formatCount(summary.flows)}</div></div>
+            <div className="kpi-card"><div className="kpi-label">TCP 流</div><div className="kpi-value mono">{formatCount(summary.tcp)}</div></div>
+            <div className="kpi-card"><div className="kpi-label">UDP 流</div><div className="kpi-value mono">{formatCount(summary.udp)}</div></div>
+            <div className="kpi-card"><div className="kpi-label">已建立</div><div className="kpi-value mono">{formatCount(summary.established)}</div></div>
+            <div className="kpi-card"><div className="kpi-label">重传包</div><div className="kpi-value mono">{formatCount(summary.retrans)}</div></div>
+            <div className="kpi-card"><div className="kpi-label">平均 RTT</div><div className="kpi-value mono">{summary.avg_rtt_ms > 0 ? `${summary.avg_rtt_ms.toFixed(1)} ms` : '—'}</div></div>
+          </div>
+        )}
         <Tabs
           activeKey={transport}
           onChange={(key) => {
@@ -247,37 +243,41 @@ export default function Flows() {
             { key: 'udp', label: 'UDP' },
           ]}
         />
-        <Table<Flow>
-          rowKey={(item) => `${item.transport}-${item.a_ip}-${item.a_port}-${item.b_ip}-${item.b_port}`}
-          size="small"
-          className="packet-table"
-          columns={columns}
-          dataSource={query.data.items}
-          loading={query.isFetching}
-          onChange={handleTableChange}
-          onRow={(item) => ({
-            onClick: () =>
-              navigate(`/captures/${capture.id}/packets?${new URLSearchParams({ filter: flowFilter(item) }).toString()}`),
-            style: { cursor: 'pointer' },
-          })}
-          pagination={{
-            current: page,
-            pageSize,
-            total: query.data.total,
-            showSizeChanger: true,
-            pageSizeOptions: ['50', '100', '200'],
-            showTotal: (total) => `共 ${formatCount(total)} 条`,
-            onChange: (nextPage, nextSize) => {
-              if (nextSize !== pageSize) {
-                setPage(1);
-                setPageSize(nextSize);
-              } else {
-                setPage(nextPage);
-              }
-            },
-          }}
-          scroll={{ x: 1450 }}
-        />
+        {hasFlows && query.data ? (
+          <Table<Flow>
+            rowKey={(item) => `${item.transport}-${item.a_ip}-${item.a_port}-${item.b_ip}-${item.b_port}`}
+            size="small"
+            className="packet-table"
+            columns={columns}
+            dataSource={query.data.items}
+            loading={query.isFetching}
+            onChange={handleTableChange}
+            onRow={(item) => ({
+              onClick: () =>
+                navigate(`/captures/${capture.id}/packets?${new URLSearchParams({ filter: flowFilter(item) }).toString()}`),
+              style: { cursor: 'pointer' },
+            })}
+            pagination={{
+              current: page,
+              pageSize,
+              total: query.data.total,
+              showSizeChanger: true,
+              pageSizeOptions: ['50', '100', '200'],
+              showTotal: (total) => `共 ${formatCount(total)} 条`,
+              onChange: (nextPage, nextSize) => {
+                if (nextSize !== pageSize) {
+                  setPage(1);
+                  setPageSize(nextSize);
+                } else {
+                  setPage(nextPage);
+                }
+              },
+            }}
+            scroll={{ x: 1450 }}
+          />
+        ) : (
+          <Empty description="暂无流数据" />
+        )}
       </>
     );
   }

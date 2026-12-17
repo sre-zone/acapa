@@ -370,6 +370,18 @@ test('extract plaintext credentials and files', async ({ page }) => {
   expect(download.suggestedFilename()).toMatch(/^capture-\d+-file-[0-9a-f]{64}-secret\.txt$/);
   const bytes = await readFile((await download.path()) as string, 'utf8');
   expect(bytes).toBe('hello world');
+
+  // The TCP-only capture has no UDP flows; the transport tabs must stay usable on an empty result.
+  await nav.getByText('流分析', { exact: true }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/flows$/);
+  const flowCard = page.locator('.ant-card', { hasText: 'TCP/UDP 流' });
+  const flowRows = flowCard.locator('.packet-table tbody tr.ant-table-row');
+  await expect(flowRows.first()).toBeVisible();
+  await flowCard.getByRole('tab', { name: 'UDP', exact: true }).click();
+  await expect(flowCard.getByText('暂无流数据')).toBeVisible();
+  await expect(flowCard.getByRole('tab', { name: '全部', exact: true })).toBeVisible();
+  await flowCard.getByRole('tab', { name: '全部', exact: true }).click();
+  await expect(flowRows.first()).toBeVisible();
 });
 
 test('analyze flows and follow stream', async ({ page }) => {

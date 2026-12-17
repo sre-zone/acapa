@@ -46,10 +46,12 @@ func TestSegmentOf(t *testing.T) {
 		t.Errorf("TCP segment = %+v, ok=%v", seg, ok)
 	}
 
+	// Port 53 would make gopacket run its DNS decoder and surface a decode error
+	// for this non-DNS payload; keep the UDP payload opaque on a generic port.
 	udpFrame := testpackets.Build(
 		testpackets.Ethernet(layers.EthernetTypeIPv4),
 		testpackets.IPv4(layers.IPProtocolUDP),
-		testpackets.UDP(53000, 53),
+		testpackets.UDP(53000, 9999),
 		gopacket.Payload([]byte("datagram")),
 	)
 	seg, ok = SegmentOf(udpFrame, uint32(layers.LinkTypeEthernet))
@@ -65,5 +67,13 @@ func TestSegmentOf(t *testing.T) {
 	}
 	if _, ok := SegmentOf(tcpFrame, 9999); ok {
 		t.Error("SegmentOf(unknown link type) ok")
+	}
+
+	truncatedTCP := tcpFrame[:14+20+4]
+	if pkt := gopacket.NewPacket(truncatedTCP, layers.LinkTypeEthernet, gopacket.Default); pkt.ErrorLayer() == nil {
+		t.Fatalf("truncated TCP header frame has no error layer: %v", pkt)
+	}
+	if seg, ok := SegmentOf(truncatedTCP, uint32(layers.LinkTypeEthernet)); ok {
+		t.Errorf("SegmentOf(truncated TCP header) = %+v, ok=true", seg)
 	}
 }
