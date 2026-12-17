@@ -656,3 +656,23 @@ export interface AuditReport {
   total: number;
   items: AuditEvent[];
 }
+
+export interface CaptureReport {
+  generated_at: string;
+  capture: Capture;
+  protocols: ProtocolStat[];
+  layers: LayerStat[];
+  conversations: ConversationStat[];
+  endpoints: EndpointStats;
+  hosts: HostStats;
+  flows: FlowReport;
+  dns: DNSReport;
+  http: HTTPReport;
+  tls: TLSReport;
+  certificates: CertificateReport;
+  credentials: CredentialReport;
+  files: FileReport;
+  security: SecurityReport;
+  cases: Case[];
+  suppressions: Suppression[];
+}
