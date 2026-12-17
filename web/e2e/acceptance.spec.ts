@@ -1064,3 +1064,105 @@ test('show hosts, report and help pages in English', async ({ page }) => {
   await page.getByRole('link', { name: /返回列表/ }).click();
   await expect(page).toHaveURL('/');
 });
+
+test('show application layer pages in English', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('.language-switch').getByText('EN', { exact: true }).click();
+  const upload = async (name: string, buffer: Buffer, packets: string) => {
+    await expect(page.locator('.upload-box')).toBeVisible();
+    await page.locator('.upload-box input[type="file"]').setInputFiles({
+      name,
+      mimeType: 'application/vnd.tcpdump.pcap',
+      buffer,
+    });
+    const row = page.locator('tr', { hasText: name }).first();
+    await expect(row).toBeVisible();
+    await expect(row.locator('td').nth(2)).toHaveText(packets, { timeout: 15_000 });
+    await row.getByRole('button', { name: 'Open' }).click();
+    await expect(page).toHaveURL(/\/captures\/\d+\/overview$/);
+  };
+
+  await upload('l10n-app-demo.pcap', buildDemoPcap(105), '105');
+  const nav = page.locator('.workspace-view-switch');
+  await nav.getByText('DNS Analysis', { exact: true }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/app\/dns$/);
+  const dnsCard = page.locator('.ant-card', { hasText: 'DNS Analysis' });
+  await expect(dnsCard.locator('.ant-card-head-title', { hasText: 'DNS Analysis' })).toBeVisible();
+  await expect(dnsCard).toContainText('Queries and responses are paired by ID and endpoints');
+  await expect(dnsCard.locator('.kpi-grid')).toContainText('Queries');
+  await expect(dnsCard.locator('.kpi-grid')).toContainText('Average latency');
+  await expect(dnsCard.getByRole('columnheader', { name: 'Domain' })).toBeVisible();
+  await expect(dnsCard.getByRole('columnheader', { name: 'Answers' })).toBeVisible();
+  await expect(dnsCard.getByRole('columnheader', { name: 'Result' })).toBeVisible();
+  await expect(dnsCard.getByText('35 total')).toBeVisible();
+  await expect(dnsCard.locator('.packet-table')).toContainText('example.com');
+  await expect(dnsCard.locator('.packet-table')).toContainText('Unanswered');
+  await dnsCard.locator('.packet-table tbody tr.ant-table-row').first().click();
+  await expect(page).toHaveURL(/\/packets\?filter=/);
+
+  await nav.getByText('HTTP Transactions', { exact: true }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/app\/http$/);
+  const httpCard = page.locator('.ant-card', { hasText: 'HTTP Transactions' });
+  await expect(httpCard.locator('.ant-card-head-title', { hasText: 'HTTP Transactions' })).toBeVisible();
+  await expect(httpCard.locator('.kpi-grid')).toContainText('Requests');
+  await expect(httpCard.locator('.kpi-grid')).toContainText('Average duration');
+  await expect(httpCard.getByRole('columnheader', { name: 'Method' })).toBeVisible();
+  await expect(httpCard.getByRole('columnheader', { name: 'Response Body' })).toBeVisible();
+  await expect(httpCard.getByText('35 total')).toBeVisible();
+  await expect(httpCard.locator('.packet-table')).toContainText('GET');
+  await expect(httpCard.locator('.packet-table')).toContainText('Incomplete');
+
+  await page.locator('.workspace-sidebar').getByRole('link', { name: /Back to list/ }).click();
+  await expect(page).toHaveURL('/');
+  await upload('l10n-app-tls.pcap', buildTLSPcap(), '2');
+  const appNav = page.locator('.workspace-view-switch');
+  await appNav.getByText('TLS / Certificates', { exact: true }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/app\/tls$/);
+  const tlsCard = page.locator('.ant-card', { hasText: 'TLS Analysis' });
+  await expect(tlsCard.locator('.ant-card-head-title', { hasText: 'TLS Analysis' })).toBeVisible();
+  await expect(tlsCard.locator('.kpi-grid')).toContainText('Matched handshakes');
+  await expect(tlsCard.locator('.kpi-grid')).toContainText('Total certificates');
+  await expect(tlsCard.locator('.kpi-grid')).toContainText('Self-signed certificates');
+  await expect(tlsCard.getByRole('columnheader', { name: 'Cipher Suite' })).toBeVisible();
+  await expect(tlsCard.locator('.packet-table')).toContainText('example.com');
+  await expect(tlsCard.locator('.packet-table')).toContainText('Matched');
+  await expect(tlsCard.getByText('1 total')).toBeVisible();
+  const certCard = page.locator('.ant-card', { hasText: 'Certificates' }).filter({ has: page.locator('.ant-card-head-title', { hasText: 'Certificates' }) });
+  await expect(certCard.locator('.ant-card-head-title', { hasText: 'Certificates' })).toBeVisible();
+  await expect(certCard.getByRole('columnheader', { name: 'Serial Number' })).toBeVisible();
+  await expect(certCard.locator('.packet-table')).toContainText('example.com');
+  await expect(certCard.locator('.packet-table')).toContainText('Self-signed');
+  await expect(certCard.getByRole('link', { name: 'Download' })).toBeVisible();
+  await expect(certCard.getByText('1 certificates')).toBeVisible();
+
+  await page.locator('.workspace-sidebar').getByRole('link', { name: /Back to list/ }).click();
+  await expect(page).toHaveURL('/');
+  await upload('l10n-app-creds.pcap', buildCredsPcap(), '4');
+  await appNav.getByText('Credentials', { exact: true }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/app\/credentials$/);
+  const credCard = page.locator('.ant-card', { hasText: 'Plaintext Credentials' });
+  await expect(credCard.locator('.ant-card-head-title', { hasText: 'Plaintext Credentials' })).toBeVisible();
+  await expect(credCard.locator('.kpi-grid')).toContainText('Total credentials');
+  await expect(credCard.locator('.kpi-grid')).toContainText('With password');
+  await expect(credCard.locator('.kpi-grid')).toContainText('With token');
+  await expect(credCard.getByRole('columnheader', { name: 'Source' })).toBeVisible();
+  await expect(credCard.getByRole('columnheader', { name: 'Username' })).toBeVisible();
+  await expect(credCard.locator('.packet-table')).toContainText('HTTP Form');
+  await expect(credCard.locator('.packet-table')).toContainText('HTTP Bearer');
+  await expect(credCard.locator('.packet-table')).toContainText('FTP');
+  await expect(credCard.getByText('6 total')).toBeVisible();
+
+  await appNav.getByText('Extracted Files', { exact: true }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/app\/files$/);
+  const fileCard = page.locator('.ant-card', { hasText: 'Extracted Files' });
+  await expect(fileCard.locator('.ant-card-head-title', { hasText: 'Extracted Files' })).toBeVisible();
+  await expect(fileCard.locator('.kpi-grid')).toContainText('Total files');
+  await expect(fileCard.locator('.kpi-grid')).toContainText('Total size');
+  await expect(fileCard.getByRole('columnheader', { name: 'Filename' })).toBeVisible();
+  await expect(fileCard.getByRole('columnheader', { name: 'Content Type' })).toBeVisible();
+  await expect(fileCard.getByRole('columnheader', { name: 'Magic Bytes' })).toBeVisible();
+  await expect(fileCard.locator('.packet-table')).toContainText('secret.txt');
+  await expect(fileCard.locator('.packet-table')).toContainText('text/plain');
+  await expect(fileCard.getByRole('link', { name: 'Download' })).toBeVisible();
+  await expect(fileCard.getByText('1 total')).toBeVisible();
+});

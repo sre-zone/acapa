@@ -8,6 +8,7 @@ import { fileDownloadURL, getFileReport } from '../../../api/app';
 import { isActiveStatus } from '../../../api/hooks';
 import type { Capture, FileInfo } from '../../../api/types';
 import { formatBytes, formatCount } from '../../../lib/format';
+import { useI18n } from '../../../i18n';
 
 function shortDigest(sha: string): string {
   return sha.length > 16 ? `${sha.slice(0, 16)}…` : sha;
@@ -15,6 +16,7 @@ function shortDigest(sha: string): string {
 
 export default function AppFiles() {
   const capture = useOutletContext<Capture>();
+  const { t } = useI18n();
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(50);
   const query = useQuery({
@@ -24,12 +26,12 @@ export default function AppFiles() {
   });
 
   const columns: TableProps<FileInfo>['columns'] = [
-    { title: '序号', key: 'seq', width: 70, align: 'right', render: (_, file) => <span className="mono">{file.seq}</span> },
-    { title: '文件名', key: 'filename', width: 200, ellipsis: true, render: (_, file) => <span className="mono" title={file.filename}>{file.filename || '—'}</span> },
-    { title: '来源', key: 'source', width: 80, render: (_, file) => <span className="mono">{file.source || '—'}</span> },
-    { title: '类型', key: 'content_type', width: 180, ellipsis: true, render: (_, file) => <span className="mono" title={file.content_type}>{file.content_type || '—'}</span> },
-    { title: '大小', key: 'size', width: 100, align: 'right', render: (_, file) => <span className="mono">{formatBytes(file.size)}</span> },
-    { title: '魔数', key: 'magic', width: 190, ellipsis: true, render: (_, file) => <span className="mono" title={file.magic}>{file.magic || '—'}</span> },
+    { title: t('app.col.seq'), key: 'seq', width: 70, align: 'right', render: (_, file) => <span className="mono">{file.seq}</span> },
+    { title: t('app.files.col.filename'), key: 'filename', width: 200, ellipsis: true, render: (_, file) => <span className="mono" title={file.filename}>{file.filename || '—'}</span> },
+    { title: t('app.files.col.source'), key: 'source', width: 80, render: (_, file) => <span className="mono">{file.source || '—'}</span> },
+    { title: t('app.files.col.contentType'), key: 'content_type', width: 180, ellipsis: true, render: (_, file) => <span className="mono" title={file.content_type}>{file.content_type || '—'}</span> },
+    { title: t('app.files.col.size'), key: 'size', width: 100, align: 'right', render: (_, file) => <span className="mono">{formatBytes(file.size)}</span> },
+    { title: t('app.files.col.magic'), key: 'magic', width: 190, ellipsis: true, render: (_, file) => <span className="mono" title={file.magic}>{file.magic || '—'}</span> },
     {
       title: 'SHA-256',
       key: 'sha',
@@ -37,12 +39,12 @@ export default function AppFiles() {
       render: (_, file) => <span className="mono" title={file.sha256}>{shortDigest(file.sha256)}</span>,
     },
     {
-      title: '操作',
+      title: t('common.operation'),
       key: 'download',
       width: 80,
       render: (_, file) => (
         <a href={fileDownloadURL(capture.id, file.sha256)} download>
-          下载
+          {t('app.download')}
         </a>
       ),
     },
@@ -52,7 +54,7 @@ export default function AppFiles() {
     <Alert
       type="error"
       showIcon
-      message="加载文件列表失败"
+      message={t('app.files.loadError')}
       description={errorMessage(query.error)}
       style={{ marginBottom: 12 }}
     />
@@ -66,12 +68,12 @@ export default function AppFiles() {
       </div>
     );
   } else if (query.isError && !query.data) {
-    body = <Alert type="error" showIcon message="加载文件列表失败" description={errorMessage(query.error)} />;
+    body = <Alert type="error" showIcon message={t('app.files.loadError')} description={errorMessage(query.error)} />;
   } else if (!query.data || query.data.total === 0) {
     body = (
       <>
         {staleErrorAlert}
-        <Empty description="暂无提取的文件数据" />
+        <Empty description={t('app.files.empty')} />
       </>
     );
   } else {
@@ -79,8 +81,8 @@ export default function AppFiles() {
       <>
         {staleErrorAlert}
         <div className="kpi-grid">
-          <div className="kpi-card"><div className="kpi-label">文件总数</div><div className="kpi-value mono">{formatCount(query.data.total)}</div></div>
-          <div className="kpi-card"><div className="kpi-label">总大小</div><div className="kpi-value mono">{formatBytes(query.data.total_bytes)}</div></div>
+          <div className="kpi-card"><div className="kpi-label">{t('app.files.kpi.total')}</div><div className="kpi-value mono">{formatCount(query.data.total)}</div></div>
+          <div className="kpi-card"><div className="kpi-label">{t('app.files.kpi.totalBytes')}</div><div className="kpi-value mono">{formatBytes(query.data.total_bytes)}</div></div>
         </div>
         <Table<FileInfo>
           rowKey={(file) => file.sha256}
@@ -95,7 +97,7 @@ export default function AppFiles() {
             total: query.data.total,
             showSizeChanger: true,
             pageSizeOptions: ['50', '100', '200'],
-            showTotal: (total) => `共 ${formatCount(total)} 条`,
+            showTotal: (total) => t('common.total', { total: formatCount(total) }),
             onChange: (nextPage, nextSize) => {
               if (nextSize !== pageSize) {
                 setPage(1);
@@ -112,7 +114,7 @@ export default function AppFiles() {
   }
 
   return (
-    <Card title="提取的文件" extra={<span className="page-subtitle">从 HTTP 响应体提取（单文件上限 1 MiB）；点击下载获取原始字节</span>}>
+    <Card title={t('app.files.title')} extra={<span className="page-subtitle">{t('app.files.subtitle')}</span>}>
       {body}
     </Card>
   );
