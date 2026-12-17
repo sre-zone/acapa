@@ -563,6 +563,8 @@ export interface SecurityAlert {
   evidence_seq: number;
   filter: string;
   count: number;
+  status: string;
+  note: string;
   first_ts: string | null;
   last_ts: string | null;
 }
@@ -596,6 +598,7 @@ export interface SecuritySummary {
   info: number;
   assets: number;
   iocs: number;
+  suppressed: number;
   kill_chain: Record<string, number>;
 }
 
@@ -605,4 +608,20 @@ export interface SecurityReport {
   summary: SecuritySummary;
   assets: AssetRisk[];
   iocs: IoC[];
+}
+
+
+export interface AlertTriage {
+  alert_id: string;
+  status: string;
+  note: string;
+  updated_at: string | null;
+}
+
+export interface Suppression {
+  id: number;
+  rule_id: string;
+  value: string;
+  note: string;
+  created_at: string | null;
 }

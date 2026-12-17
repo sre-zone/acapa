@@ -40,6 +40,24 @@ export async function apiDelete(path: string): Promise<void> {
   if (!res.ok) throw await parseError(res);
 }
 
+async function apiJSON<T>(method: string, path: string, body: unknown): Promise<T> {
+  const res = await fetch(path, {
+    method,
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw await parseError(res);
+  return (await res.json()) as T;
+}
+
+export function apiPost<T>(path: string, body: unknown): Promise<T> {
+  return apiJSON<T>('POST', path, body);
+}
+
+export function apiPatch<T>(path: string, body: unknown): Promise<T> {
+  return apiJSON<T>('PATCH', path, body);
+}
+
 export function errorMessage(err: unknown): string {
   if (err instanceof Error) return err.message;
   return String(err);

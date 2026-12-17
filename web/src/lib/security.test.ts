@@ -30,6 +30,8 @@ const alert: SecurityAlert = {
   evidence_seq: 1,
   filter: 'ip.addr==10.0.0.9',
   count: 10,
+  status: 'pending',
+  note: '',
   first_ts: null,
   last_ts: null,
 };
@@ -43,6 +45,7 @@ const summary: SecuritySummary = {
   info: 0,
   assets: 1,
   iocs: 2,
+  suppressed: 0,
   kill_chain: { 'credential-access': 1, 'command-and-control': 1 },
 };
 

@@ -57,6 +57,26 @@ const KILL_CHAIN_LABELS: Record<string, string> = {
   'defense-evasion': '防御规避',
 };
 
+export const TRIAGE_STATUS_OPTIONS: Array<{ value: string; label: string }> = [
+  { value: 'pending', label: '待研判' },
+  { value: 'investigating', label: '调查中' },
+  { value: 'confirmed', label: '已确认' },
+  { value: 'dismissed', label: '已排除' },
+  { value: 'escalated', label: '已升级' },
+];
+
+export const SECURITY_RULES: Array<{ value: string; label: string }> = [
+  { value: 'port_scan', label: '端口扫描嫌疑' },
+  { value: 'suspicious_port', label: '可疑端口通信' },
+  { value: 'arp_spoof', label: 'ARP 欺骗嫌疑' },
+  { value: 'cleartext_credentials', label: '明文凭据传输' },
+  { value: 'dns_tunnel', label: 'DNS 隧道嫌疑' },
+  { value: 'dga_domain', label: '疑似 DGA 域名' },
+  { value: 'weak_tls', label: '弱 TLS 版本' },
+  { value: 'suspicious_cert', label: '可疑 TLS 证书' },
+  { value: 'suspicious_file', label: '可疑文件传输' },
+];
+
 export const KILL_CHAIN_ORDER = [
   'reconnaissance',
   'delivery',
@@ -65,6 +85,34 @@ export const KILL_CHAIN_ORDER = [
   'exfiltration',
   'defense-evasion',
 ];
+
+const TRIAGE_LABELS: Record<string, string> = {
+  pending: '待研判',
+  investigating: '调查中',
+  confirmed: '已确认',
+  dismissed: '已排除',
+  escalated: '已升级',
+};
+
+const TRIAGE_COLORS: Record<string, string> = {
+  pending: 'default',
+  investigating: 'processing',
+  confirmed: 'success',
+  dismissed: 'default',
+  escalated: 'warning',
+};
+
+const RULE_LABELS: Record<string, string> = {
+  port_scan: '端口扫描嫌疑',
+  suspicious_port: '可疑端口通信',
+  arp_spoof: 'ARP 欺骗嫌疑',
+  cleartext_credentials: '明文凭据传输',
+  dns_tunnel: 'DNS 隧道嫌疑',
+  dga_domain: '疑似 DGA 域名',
+  weak_tls: '弱 TLS 版本',
+  suspicious_cert: '可疑 TLS 证书',
+  suspicious_file: '可疑文件传输',
+};
 
 const ENTITY_KIND_LABELS: Record<string, string> = {
   ip: 'IP',
@@ -120,4 +168,19 @@ export function entityKindLabel(kind: string): string {
 export function attackTechnique(alert: SecurityAlert): string {
   if (alert.technique && alert.technique_name) return `${alert.technique} ${alert.technique_name}`;
   return alert.technique || alert.technique_name || '—';
+}
+
+
+export function triageStatusLabel(status: string): string {
+  if (!status) return '待研判';
+  return ownLookup(TRIAGE_LABELS, status, status);
+}
+
+export function triageStatusColor(status: string): string {
+  return ownLookup(TRIAGE_COLORS, status, 'default');
+}
+
+export function ruleLabel(ruleID: string): string {
+  if (!ruleID) return '—';
+  return ownLookup(RULE_LABELS, ruleID, ruleID);
 }
