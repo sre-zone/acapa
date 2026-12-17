@@ -68,6 +68,7 @@ type AssetRisk struct {
 	Score      int      `json:"score"`
 	Level      string   `json:"level"`
 	Alerts     int64    `json:"alerts"`
+	Confidence int      `json:"confidence"`
 	Signals    []string `json:"signals"`
 	Techniques []string `json:"techniques"`
 }
@@ -79,6 +80,7 @@ type IoC struct {
 	Score      int      `json:"score"`
 	Level      string   `json:"level"`
 	Alerts     int64    `json:"alerts"`
+	Confidence int      `json:"confidence"`
 	Signals    []string `json:"signals"`
 	Techniques []string `json:"techniques"`
 }

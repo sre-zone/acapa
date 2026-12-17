@@ -41,11 +41,12 @@ const (
 	SeverityLow      = "low"
 	SeverityInfo     = "info"
 
-	CategoryRecon      = "recon"
-	CategoryCredential = "credential"
-	CategoryC2         = "c2"
-	CategoryTLS        = "tls"
-	CategoryFile       = "file"
+	CategoryRecon        = "recon"
+	CategoryCredential   = "credential"
+	CategoryC2           = "c2"
+	CategoryTLS          = "tls"
+	CategoryFile         = "file"
+	CategoryExfiltration = "exfiltration"
 
 	KillChainReconnaissance = "reconnaissance"
 	KillChainDelivery       = "delivery"
@@ -66,6 +67,7 @@ var severities = map[string]bool{
 
 var categories = map[string]bool{
 	CategoryRecon: true, CategoryCredential: true, CategoryC2: true, CategoryTLS: true, CategoryFile: true,
+	CategoryExfiltration: true,
 }
 
 // ValidSeverityFilter accepts "", "all" or one of critical/high/medium/low/info.
@@ -89,6 +91,8 @@ type PacketFact struct {
 	DstPort   *int
 	Transport string
 	Network   string
+	Protocol  string
+	WireLen   int64
 }
 
 type ARPFact struct {
@@ -109,12 +113,13 @@ type DNSFact struct {
 }
 
 type TLSFact struct {
-	Seq     int64
-	TSNs    int64
-	SrcIP   string
-	DstIP   string
-	SNI     string
-	Version string
+	Seq            int64
+	TSNs           int64
+	SrcIP          string
+	DstIP          string
+	SNI            string
+	Version        string
+	SelectedCipher string
 }
 
 type CertFact struct {
@@ -173,15 +178,24 @@ const (
 	dnsTunnelMinLen   = 48
 	dnsTunnelMinLabel = 32
 	dgaMinLabelLen    = 12
+	icmpSweepMinDst   = 5
+	largeTransferMin  = 1024 * 1024
 )
 
 var suspiciousPorts = map[int]bool{
 	1337: true, 4444: true, 5555: true, 6666: true, 6667: true, 31337: true,
 }
 
+var weakCiphers = map[string]bool{
+	"0x0000": true, "0x0001": true, "0x0002": true, "0x0003": true, "0x0004": true,
+	"0x0005": true, "0x0006": true, "0x0007": true, "0x0008": true, "0x0009": true,
+	"0x000a": true, "0x0016": true,
+}
+
 var ruleIDs = map[string]bool{
 	"port_scan": true, "suspicious_port": true, "arp_spoof": true, "cleartext_credentials": true,
 	"dns_tunnel": true, "dga_domain": true, "weak_tls": true, "suspicious_cert": true, "suspicious_file": true,
+	"icmp_sweep": true, "weak_cipher": true, "large_transfer": true,
 }
 
 // ValidRuleID reports whether id is one of the built-in diagnostic rule IDs.
@@ -310,6 +324,9 @@ func evaluate(facts Facts) []model.Alert {
 	weakTLS(facts, b, &alerts)
 	suspiciousCerts(facts, b, &alerts)
 	suspiciousFiles(facts, b, &alerts)
+	icmpSweep(facts, b, &alerts)
+	weakCipher(facts, b, &alerts)
+	largeTransfer(facts, b, &alerts)
 	sort.SliceStable(alerts, func(i, j int) bool {
 		a, c := alerts[i], alerts[j]
 		if severityRank(a.Severity) != severityRank(c.Severity) {
@@ -940,6 +957,156 @@ func suspiciousFiles(facts Facts, b *alertBuilder, out *[]model.Alert) {
 	}
 }
 
+func icmpSweep(facts Facts, b *alertBuilder, out *[]model.Alert) {
+	type state struct {
+		dsts              map[string]struct{}
+		firstSeq, firstTS int64
+		lastTS            int64
+	}
+	bySrc := map[string]*state{}
+	for _, p := range facts.Packets {
+		if p.SrcIP == "" || p.DstIP == "" {
+			continue
+		}
+		proto := strings.ToUpper(strings.TrimSpace(p.Protocol))
+		if proto != "ICMP" && proto != "ICMPV6" {
+			continue
+		}
+		st := bySrc[p.SrcIP]
+		if st == nil {
+			st = &state{dsts: map[string]struct{}{}}
+			bySrc[p.SrcIP] = st
+		}
+		st.dsts[p.DstIP] = struct{}{}
+		updateRange(p.Seq, p.TSNs, &st.firstSeq, &st.firstTS, &st.lastTS)
+	}
+	srcs := make([]string, 0, len(bySrc))
+	for src := range bySrc {
+		srcs = append(srcs, src)
+	}
+	sort.Strings(srcs)
+	for _, src := range srcs {
+		st := bySrc[src]
+		if len(st.dsts) < icmpSweepMinDst {
+			continue
+		}
+		seen := map[entityKey]bool{}
+		var entities []model.SecurityEntity
+		appendEntity(&entities, seen, model.EntityIP, src)
+		alert := model.Alert{
+			RuleID: "icmp_sweep", Title: "ICMP 扫描嫌疑", Severity: SeverityMedium, Category: CategoryRecon,
+			Description: fmt.Sprintf("源 IP %s 向 %d 个不同目的 IP 发送 ICMP/ICMPv6 探测（阈值 %d），疑似主机发现扫描", src, len(st.dsts), icmpSweepMinDst),
+			Remediation: "确认探测来源并限制 ICMP/ICMPv6 探测，排查是否存在内网横向发现行为",
+			Technique:   "T1018", TechniqueName: "Remote System Discovery", Tactic: "Discovery", KillChain: KillChainReconnaissance,
+			Entities: entities, EvidenceSeq: st.firstSeq, Filter: "(icmp || icmpv6) && ip.addr==" + src,
+			Count: int64(len(st.dsts)), FirstTS: nanoPtr(st.firstTS), LastTS: nanoPtr(st.lastTS),
+		}
+		b.add(out, alert, src)
+	}
+}
+
+func weakCipher(facts Facts, b *alertBuilder, out *[]model.Alert) {
+	type state struct {
+		a, b, sni, cipher string
+		count             int64
+		firstSeq, firstTS int64
+		lastTS            int64
+	}
+	states := map[string]*state{}
+	for _, t := range facts.TLS {
+		cipher := strings.ToLower(strings.TrimSpace(t.SelectedCipher))
+		if !weakCiphers[cipher] {
+			continue
+		}
+		a, c := canonicalIPPair(t.SrcIP, t.DstIP)
+		key := a + "|" + c + "|" + cipher
+		st := states[key]
+		if st == nil {
+			st = &state{a: a, b: c, cipher: cipher}
+			states[key] = st
+		}
+		if st.sni == "" && t.SNI != "" {
+			st.sni = t.SNI
+		}
+		st.count++
+		updateRange(t.Seq, t.TSNs, &st.firstSeq, &st.firstTS, &st.lastTS)
+	}
+	keys := make([]string, 0, len(states))
+	for k := range states {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		st := states[k]
+		seen := map[entityKey]bool{}
+		var entities []model.SecurityEntity
+		appendEntity(&entities, seen, model.EntityIP, st.a)
+		appendEntity(&entities, seen, model.EntityIP, st.b)
+		appendEntity(&entities, seen, model.EntityDomain, st.sni)
+		desc := fmt.Sprintf("TLS 会话协商了弱密码套件 %s（%s ↔ %s）", st.cipher, st.a, st.b)
+		if st.sni != "" {
+			desc += "，SNI " + st.sni
+		}
+		alert := model.Alert{
+			RuleID: "weak_cipher", Title: "弱 TLS 密码套件", Severity: SeverityHigh, Category: CategoryTLS,
+			Description: desc,
+			Remediation: "禁用 RC4/3DES/NULL/EXPORT 等弱密码套件，仅保留 AEAD 强套件并升级服务端配置",
+			Technique:   "T1573", TechniqueName: "Encrypted Channel", Tactic: "Command and Control", KillChain: KillChainC2,
+			Entities: entities, EvidenceSeq: st.firstSeq, Filter: ipPairFilter("tls", st.a, st.b),
+			Count: st.count, FirstTS: nanoPtr(st.firstTS), LastTS: nanoPtr(st.lastTS),
+		}
+		b.add(out, alert, k)
+	}
+}
+
+func largeTransfer(facts Facts, b *alertBuilder, out *[]model.Alert) {
+	type state struct {
+		src, dst          string
+		bytes, packets    int64
+		firstSeq, firstTS int64
+		lastTS            int64
+	}
+	states := map[string]*state{}
+	for _, p := range facts.Packets {
+		if p.SrcIP == "" || p.DstIP == "" || p.WireLen <= 0 || p.SrcIP == p.DstIP {
+			continue
+		}
+		key := p.SrcIP + "|" + p.DstIP
+		st := states[key]
+		if st == nil {
+			st = &state{src: p.SrcIP, dst: p.DstIP}
+			states[key] = st
+		}
+		st.bytes += p.WireLen
+		st.packets++
+		updateRange(p.Seq, p.TSNs, &st.firstSeq, &st.firstTS, &st.lastTS)
+	}
+	keys := make([]string, 0, len(states))
+	for k := range states {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		st := states[k]
+		if st.bytes < largeTransferMin {
+			continue
+		}
+		seen := map[entityKey]bool{}
+		var entities []model.SecurityEntity
+		appendEntity(&entities, seen, model.EntityIP, st.src)
+		appendEntity(&entities, seen, model.EntityIP, st.dst)
+		alert := model.Alert{
+			RuleID: "large_transfer", Title: "大流量外传嫌疑", Severity: SeverityHigh, Category: CategoryExfiltration,
+			Description: fmt.Sprintf("源 IP %s 向 %s 传输 %d 字节（%d 个包），超过大流量外传阈值 %d 字节", st.src, st.dst, st.bytes, st.packets, largeTransferMin),
+			Remediation: "核对该目的地址与进程，确认数据外传风险并考虑阻断或限速",
+			Technique:   "T1041", TechniqueName: "Exfiltration Over C2 Channel", Tactic: "Exfiltration", KillChain: KillChainExfiltration,
+			Entities: entities, EvidenceSeq: st.firstSeq, Filter: "ip.addr==" + st.src + " && ip.addr==" + st.dst,
+			Count: st.packets, FirstTS: nanoPtr(st.firstTS), LastTS: nanoPtr(st.lastTS),
+		}
+		b.add(out, alert, k)
+	}
+}
+
 func filterAlerts(alerts []model.Alert, severity, category string) []model.Alert {
 	severity = strings.ToLower(strings.TrimSpace(severity))
 	category = strings.ToLower(strings.TrimSpace(category))
@@ -1017,6 +1184,29 @@ func entryScore(e *aggEntry) int {
 	return score
 }
 
+func severityConfidence(s string) int {
+	switch s {
+	case SeverityCritical:
+		return 95
+	case SeverityHigh:
+		return 85
+	case SeverityMedium:
+		return 70
+	case SeverityLow:
+		return 50
+	default:
+		return 30
+	}
+}
+
+func entryConfidence(e *aggEntry) int {
+	conf := severityConfidence(levelForScore(entryScore(e))) + int(e.alerts-1)*5
+	if conf > 100 {
+		conf = 100
+	}
+	return conf
+}
+
 func sortedKeys(m map[string]struct{}) []string {
 	out := make([]string, 0, len(m))
 	for k := range m {
@@ -1037,7 +1227,7 @@ func rankAssets(alerts []model.Alert) []model.AssetRisk {
 		score := entryScore(e)
 		out = append(out, model.AssetRisk{
 			Asset: e.value, Kind: e.kind, Score: score, Level: levelForScore(score),
-			Alerts: e.alerts, Signals: sortedKeys(e.titles), Techniques: sortedKeys(e.techs),
+			Alerts: e.alerts, Confidence: entryConfidence(e), Signals: sortedKeys(e.titles), Techniques: sortedKeys(e.techs),
 		})
 	}
 	return out
@@ -1049,7 +1239,7 @@ func collectIoCs(alerts []model.Alert) []model.IoC {
 		score := entryScore(e)
 		out = append(out, model.IoC{
 			Value: e.value, Kind: e.kind, Score: score, Level: levelForScore(score),
-			Alerts: e.alerts, Signals: sortedKeys(e.titles), Techniques: sortedKeys(e.techs),
+			Alerts: e.alerts, Confidence: entryConfidence(e), Signals: sortedKeys(e.titles), Techniques: sortedKeys(e.techs),
 		})
 	}
 	return out
