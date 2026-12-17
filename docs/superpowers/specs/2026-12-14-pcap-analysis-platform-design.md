@@ -835,7 +835,7 @@ v1 的 6 份计划（后端基础、解析引擎两期、应用层协议、入�
 | 3. 应用层分析 | 3a（第 10 份计划）：DNS/HTTP 事务配对与报表 API、应用层过滤字段与 DNS/HTTP 页面；3b-1（第 11 份计划）：TLS SNI/版本/密码套件/ALPN、JA3/JA4、X.509 证书、TLS/证书页面；3b-2（待规划）：文件提取、明文凭据与令牌 | 3a **已完成**（第 10 份计划，2026-12-16 合并，提交 `c5dee65`）；3b-1 **已完成**（第 11 份计划，2026-12-16 合并，提交 `9b4be2f`）；3b-2 **已完成**（第 12 份计划，2026-12-17 合并，提交 `e6cd6ea`） |
 | 4. TCP/UDP 流与取证基础 | 4a（第 13 份计划）：TCP/UDP 流聚合（状态/RTT/重传/排序）、Follow Stream 重组与 API、前端流分析与追踪流抽屉；4b（第 14 份计划）：主机清单/取证页面（主机/ARP/DHCP 浏览、搜索与数据包下钻，凭据/文件页已在第 12 份计划交付） | 4a **已完成**（第 13 份计划，2026-12-17 合并，提交 `bfbaacb`）；4b **已完成**（第 14 份计划，2026-12-17 合并，提交 `4ecf8ba`） |
 | 5. 安全分析与研判 | 5a（第 15 份计划）：内置安全诊断规则引擎（9 条规则）、IoC/ATT&CK 映射、态势摘要、资产风险榜与前端安全态势页面；5b-1（第 16 份计划）：研判裁决/备注持久化、抑制规则 CRUD 与报告集成、前端研判抽屉与抑制规则页签；5b-2（第 17 份计划）：案件管理、证据导出（Markdown/JSON）与审计追踪、前端案件/审计页签；5b-3（第 18 份计划）：扩展检测规则（ICMP 扫描/弱 TLS 密码套件/大流量外传）与资产/IoC 置信度评分、前端置信度列 | 5a **已完成**（第 15 份计划，2026-12-17 合并，提交 `15b06d1`）；5b-1 **已完成**（第 16 份计划，2026-12-17 合并，提交 `e25b54f`）；5b-2 **已完成**（第 17 份计划，2026-12-17 合并，提交 `9d1adb4`）；5b-3 **已完成**（第 18 份计划，2026-12-17 合并，提交 `945c9dc`） |
-| 6. 报告与平台能力 | 6a（第 19 份计划）：综合报告导出（Markdown/HTML/JSON/CSV/pcap/IoC）与前端分析报告页；6b-1（第 20 份计划）：工作区换文件、顶部吞吐缩略时间轴、帮助页面；6b-2（待规划）：中/英文切换；6c（待规划）：TLS 密钥导入与解密、HTTP/2 明文还原 | 6a **已完成**（第 19 份计划，2026-12-17 合并，提交 `59ead4a`）；6b-1 **已完成**（第 20 份计划，2026-12-17 合并，提交 `e9fdbf9`）；6b-2、6c 待规划 |
+| 6. 报告与平台能力 | 6a（第 19 份计划）：综合报告导出（Markdown/HTML/JSON/CSV/pcap/IoC）与前端分析报告页；6b-1（第 20 份计划）：工作区换文件、顶部吞吐缩略时间轴、帮助页面；6b-2a（第 21 份计划）：i18n 基础设施、语言切换与首页/工作区壳层翻译；6b-2b（待规划）：数据包工作台与流量分析页面翻译；6b-2c（待规划）：应用层/安全/取证/报告/帮助页面与共享标签翻译；6c（待规划）：TLS 密钥导入与解密、HTTP/2 明文还原 | 6a **已完成**（第 19 份计划，2026-12-17 合并，提交 `59ead4a`）；6b-1 **已完成**（第 20 份计划，2026-12-17 合并，提交 `e9fdbf9`）；6b-2a **计划已编写**（第 21 份计划，2026-12-17，待执行）；6b-2b、6b-2c、6c 待规划 |
 
 ### 17.1 阶段 1：解析事实与数据模型扩展
 
@@ -1561,3 +1561,22 @@ TCP 异常以方向流 `(src_ip, src_port, dst_ip, dst_port)` 为状态单位，
 
 - 新增第十一个 Playwright 用例：上传 `buildDemoPcap()`（105 包）为 `demo.pcap` 与 `buildSecurityPcap()`（20 包）为 `report.pcap`（列表中按名称取`.first()` 以适配跨用例共享后端数据库产生的同名捕获；下拉选项同样取`.first()`），打开 `demo.pcap` 进入总览，断言 `.workspace-sparkline svg polyline` 可见且 `.workspace-sparkline-meta` 含“峰值吞吐”；切到数据包页（共 105 个包），通过 `combobox` “切换文件”选择 `report.pcap`，断言标题变为 `report.pcap`、当前仍为数据包页且共 20 个包、URL 捕获 ID 变化；通过工作区隐藏文件输入上传 `buildExtendedPcap()` 为 `switched.pcap`，断言跳转 `/captures/<new>/overview` 且标题为 `switched.pcap`；点击侧栏“帮助”进入 `/help`，断言“使用帮助”“显示过滤器”卡片、安全规则表含 `ARP 欺骗嫌疑`、API 概览含 `/api/v1/captures/{id}/report`；点击“← 返回列表”回到首页并可见“使用帮助”链接；既有 10 个验收用例保留。
 - 本阶段限制：工作区切换下拉仅加载 `listCaptures()` 的最近 100 条捕获，更多捕获需回列表或搜索；切换捕获时丢弃当前视图查询参数（过滤/选中包等）；工作区上传不显示百分比进度（仅按钮 loading，成功/失败 message），上传后直接跳转新捕获总览；缩略时间轴为无交互 SVG（无 tooltip/缩放），峰值吞吐按时间桶字节峰值换算，不替代总览页可切换包数/字节的完整时间轴；帮助内容为静态中文，尚未接入 6b-2 的中/英文切换；无后端/迁移改动。
+
+### 17.15 阶段 6b-2a：i18n 基础设施、语言切换与壳层翻译（第 21 份计划）
+
+本阶段落地中/英文切换的第一个切片：引入零依赖轻量 i18n 模块（中/英词典、变量插值、本地存储持久化、`document.documentElement.lang` 与 antd locale 同步）、语言切换控件，并翻译首页（上传区、捕获列表）与工作区壳层（侧栏导航、顶部元信息、换文件/上传、缩略时间轴提示、进度与错误提示）。数据包工作台与流量分析页面翻译留到 6b-2b；应用层/安全/取证/报告/帮助页面与共享标签（规则/等级/状态/类别等）翻译留到 6b-2c。**不改后端、无数据库迁移、不新增依赖**。
+
+#### 17.15.1 i18n 核心与语言切换（`web/src/i18n`、`web/src/components/LanguageSwitch.tsx`、`web/src/App.tsx`）
+
+- `web/src/i18n/messages.ts`：`Lang='zh'|'en'`、`LANG_STORAGE_KEY='acapa.lang'`；`zh` 字典（`as const`）定义首页/上传/列表/导航/工作区壳层共 70 余条 key，`en` 为 `Record<MessageKey,string>` 保证键集编译期对齐；`messages` 导出双语映射；`normalizeLang(value)` 大小写不敏感识别 `en`，其余回退 `zh`；`loadLang(storage?)` 安全读取（storage 为空/抛错回退 `zh`）；`persistLang(lang, storage?)` 写入（抛错静默）；`translate(lang, key, vars?)` 使用 `{name}` 占位符插值，缺失变量保留占位符，未知 key 回退 key。
+- `web/src/i18n/index.tsx`：`I18nProvider` 从 `window.localStorage` 初始化语言（SSR/无 window 回退 zh），`setLang` 经 `normalizeLang` 更新，effect 中持久化并设置 `document.documentElement.lang`（`zh-CN`/`en`）；`useI18n()` 返回 `{lang, setLang, t}`，无 Provider 时默认中文。
+- `web/src/components/LanguageSwitch.tsx`：`Segmented` 选项 `中文`/`EN`（`size="small"`，外层 `.language-switch`），调用 `setLang`。
+- `web/src/App.tsx`：`App` 包 `I18nProvider`；`AppShell` 读取 `lang` 并向 `ConfigProvider` 传 `enUS`/`zhCN`，其余主题/路由/QueryClient 不变。
+- 测试：`web/src/i18n/messages.test.ts` 断言中英键集一致且全部非空、翻译与变量插值（含缺失变量与未知 key）、`normalizeLang`/`loadLang`（含抛错/空存储）与 `persistLang`（含抛错/空存储）。
+
+#### 17.15.2 首页与工作区壳层翻译及第 12 个 Playwright 验收
+
+- 首页：`CapturesPage/index.tsx` 使用 `useI18n` 翻译副标题、帮助链接、列表错误/空状态，并在页头加入 `LanguageSwitch`；`UploadArea.tsx` 翻译拖拽提示/说明/脚注/上传失败消息；`CapturesTable.tsx` 翻译列头、状态标签/失败 tooltip、删除禁用提示、删除/打开按钮、Popconfirm 标题/确认文案/按钮与成功/失败 message；默认中文文案与既有行为保持一致。
+- 工作区壳层：`workspace/index.tsx` 将 `NAV_SECTIONS` 改为 `titleKey`/`labelKey`（`MessageKey`）并通过 `t` 渲染全部分组与导航项；翻译返回列表/帮助、加载失败/文件不存在、返回列表按钮、峰值吞吐/sparkline title、切换文件 aria-label、上传新文件、上传成功/失败消息、列表加载失败提示、元信息四个标签、排队中/等待解析/解析中（带 `{percent}`/`{count}`）/解析失败/未知错误、解析中提示；在标题行操作区加入 `LanguageSwitch`；所有既有换文件/上传/缩略图/失效逻辑不变。
+- 新增第十二个 Playwright 用例：首页默认中文（副标题 `pcap 分析平台`），点击 `.language-switch` 的 `EN` 后断言 `pcap analysis platform`、英文上传提示与 `Help` 链接；上传 `buildExtendedPcap()` 为 `lang.pcap`，断言表头 `Name` 与行 `5` 包并点击 `Open`；进入工作区断言侧栏 `← Back to list`/`Help`、导航 `Packets`/`Security Posture`/`Analysis Report`、元信息 `Packets:`、`Peak throughput`、`Switch file` combobox 与 `Upload new file` 按钮；`reload()` 后仍为英文（localStorage 持久化）；切回 `中文` 断言 `← 返回列表`/`数据包`/`切换文件`/`峰值吞吐`；点击侧栏返回列表回到首页并恢复中文；既有 11 个验收用例保留。
+- 本阶段限制：仅首页与工作区壳层完成英文化，其余分析页面（总览/数据包/协议分层/会话/流/图表/拓扑/应用层/安全/取证/分析报告/帮助）及共享标签在后端派生文本暂保持中文，待 6b-2b/6b-2c 补齐；后端错误消息与导出的 Markdown/HTML/CSV/IoC 报告保持既有中文；语言仅保存在当前浏览器 localStorage（不随账户/服务端同步，不写 URL 参数）；不引入复数规则、日期/数字 locale 格式化或富文本插值；antd 组件内置文案随 `ConfigProvider` 切换 `zhCN`/`enUS`。
