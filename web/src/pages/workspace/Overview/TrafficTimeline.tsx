@@ -4,10 +4,12 @@ import type { EChartsOption } from 'echarts';
 import type { TimelineBucket } from '../../../api/types';
 import { EChart } from '../../../components/EChart';
 import { formatAxisTime, rfc3339ToNs } from '../../../lib/time';
+import { useI18n } from '../../../i18n';
 
 type Mode = 'packets' | 'bytes';
 
 export function TrafficTimeline({ items, loading }: { items: TimelineBucket[]; loading: boolean }) {
+  const { t } = useI18n();
   const [mode, setMode] = useState<Mode>('packets');
 
   const option = useMemo<EChartsOption>(() => {
@@ -36,7 +38,7 @@ export function TrafficTimeline({ items, loading }: { items: TimelineBucket[]; l
       },
       series: [
         {
-          name: mode === 'packets' ? '包数' : '字节数',
+          name: mode === 'packets' ? t('overview.timeline.seriesPackets') : t('overview.timeline.seriesBytes'),
           type: 'bar',
           data: values,
           itemStyle: { color: '#3b82f6' },
@@ -44,7 +46,7 @@ export function TrafficTimeline({ items, loading }: { items: TimelineBucket[]; l
         },
       ],
     };
-  }, [items, mode]);
+  }, [items, mode, t]);
 
   let body;
   if (loading && items.length === 0) {
@@ -54,21 +56,21 @@ export function TrafficTimeline({ items, loading }: { items: TimelineBucket[]; l
       </div>
     );
   } else if (items.length === 0) {
-    body = <Empty description="暂无时间轴数据" />;
+    body = <Empty description={t('overview.timeline.empty')} />;
   } else {
     body = <EChart option={option} height={260} />;
   }
 
   return (
     <Card
-      title="流量时间轴"
+      title={t('overview.timeline.title')}
       extra={
         <Segmented
           size="small"
           value={mode}
           options={[
-            { label: '按包数', value: 'packets' },
-            { label: '按字节', value: 'bytes' },
+            { label: t('overview.mode.byPackets'), value: 'packets' },
+            { label: t('overview.mode.byBytes'), value: 'bytes' },
           ]}
           onChange={(value) => setMode(value as Mode)}
         />

@@ -5,6 +5,7 @@ import { errorMessage } from '../../../api/client';
 import { isActiveStatus } from '../../../api/hooks';
 import { getConversationStats, getEndpointStats, getProtocolStats, getTimeline } from '../../../api/stats';
 import type { Capture } from '../../../api/types';
+import { useI18n } from '../../../i18n';
 import { KpiCards } from './KpiCards';
 import { ProtocolDonut } from './ProtocolDonut';
 import { TopConversations } from './TopConversations';
@@ -12,11 +13,13 @@ import { TopEndpoints } from './TopEndpoints';
 import { TrafficTimeline } from './TrafficTimeline';
 
 function QueryError({ error }: { error: unknown }) {
-  return <Alert type="error" showIcon message="加载统计失败" description={errorMessage(error)} />;
+  const { t } = useI18n();
+  return <Alert type="error" showIcon message={t('overview.loadError')} description={errorMessage(error)} />;
 }
 
 export default function Overview() {
   const capture = useOutletContext<Capture>();
+  const { t } = useI18n();
   const interval = isActiveStatus(capture.status) ? 1000 : false;
 
   const protocolsQuery = useQuery({
@@ -46,7 +49,7 @@ export default function Overview() {
     <div>
       {capture.status === 'queued' && capture.packet_count === 0 ? (
         <div style={{ padding: 32, textAlign: 'center', color: '#8b949e' }}>
-          <Spin /> <span style={{ marginLeft: 8 }}>等待解析…</span>
+          <Spin /> <span style={{ marginLeft: 8 }}>{t('overview.waiting')}</span>
         </div>
       ) : (
         <>

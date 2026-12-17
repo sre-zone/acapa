@@ -1,8 +1,10 @@
 import { Card, Empty, Spin } from 'antd';
 import type { EndpointStats as EndpointStatsData } from '../../../api/types';
 import { formatBytes, formatCount, ratioPercent } from '../../../lib/format';
+import { useI18n } from '../../../i18n';
 
 export function TopEndpoints({ data, loading }: { data: EndpointStatsData | undefined; loading: boolean }) {
+  const { t } = useI18n();
   const items = data?.items ?? [];
   const maxBytes = items.reduce((max, item) => Math.max(max, item.bytes), 0);
 
@@ -14,16 +16,16 @@ export function TopEndpoints({ data, loading }: { data: EndpointStatsData | unde
       </div>
     );
   } else if (items.length === 0) {
-    body = <Empty description="暂无端点数据" />;
+    body = <Empty description={t('overview.endpoints.empty')} />;
   } else {
     body = (
       <div>
         <div className="top-list-row endpoint header">
-          <span>地址</span>
-          <span className="num">包数</span>
-          <span className="num">字节数</span>
-          <span>收发拆分（↑ 发送 / ↓ 接收）</span>
-          <span>比例</span>
+          <span>{t('overview.endpoints.colAddress')}</span>
+          <span className="num">{t('common.packets')}</span>
+          <span className="num">{t('common.bytes')}</span>
+          <span>{t('overview.endpoints.colSplit')}</span>
+          <span>{t('common.share')}</span>
         </div>
         {items.map((item) => (
           <div className="top-list-row endpoint" key={item.ip}>
@@ -32,7 +34,7 @@ export function TopEndpoints({ data, loading }: { data: EndpointStatsData | unde
             </span>
             <span className="num mono">{formatCount(item.packets)}</span>
             <span className="num mono">{formatBytes(item.bytes)}</span>
-            <span className="ellipsis mono" title="发送 / 接收">
+            <span className="ellipsis mono" title={t('overview.endpoints.titleSplit')}>
               ↑ {formatCount(item.packets_tx)} / {formatBytes(item.bytes_tx)} · ↓ {formatCount(item.packets_rx)} /{' '}
               {formatBytes(item.bytes_rx)}
             </span>
@@ -45,6 +47,6 @@ export function TopEndpoints({ data, loading }: { data: EndpointStatsData | unde
     );
   }
 
-  const totalText = data ? `（共 ${formatCount(data.total)} 个地址）` : '';
-  return <Card title={`TOP 端点${totalText}`}>{body}</Card>;
+  const totalText = data ? t('overview.endpoints.total', { count: formatCount(data.total) }) : '';
+  return <Card title={`${t('overview.endpoints.title')}${totalText}`}>{body}</Card>;
 }

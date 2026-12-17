@@ -2,8 +2,10 @@ import { Card, Empty, Spin, Tag } from 'antd';
 import type { ConversationStat } from '../../../api/types';
 import { formatBytes, formatCount, ratioPercent } from '../../../lib/format';
 import { protocolColor } from '../../../lib/protocol';
+import { useI18n } from '../../../i18n';
 
 export function TopConversations({ items, loading }: { items: ConversationStat[]; loading: boolean }) {
+  const { t } = useI18n();
   const maxBytes = items.reduce((max, item) => Math.max(max, item.bytes), 0);
 
   let body;
@@ -14,17 +16,17 @@ export function TopConversations({ items, loading }: { items: ConversationStat[]
       </div>
     );
   } else if (items.length === 0) {
-    body = <Empty description="暂无会话数据" />;
+    body = <Empty description={t('overview.conversations.empty')} />;
   } else {
     body = (
       <div>
         <div className="top-list-row header">
-          <span>端点 A</span>
-          <span>端点 B</span>
-          <span>传输层</span>
-          <span className="num">包数</span>
-          <span className="num">字节数</span>
-          <span>比例</span>
+          <span>{t('common.endpointA')}</span>
+          <span>{t('common.endpointB')}</span>
+          <span>{t('common.transport')}</span>
+          <span className="num">{t('common.packets')}</span>
+          <span className="num">{t('common.bytes')}</span>
+          <span>{t('common.share')}</span>
         </div>
         {items.map((item) => (
           <div className="top-list-row" key={`${item.transport}-${item.a}-${item.b}`}>
@@ -50,5 +52,5 @@ export function TopConversations({ items, loading }: { items: ConversationStat[]
     );
   }
 
-  return <Card title="TOP 会话">{body}</Card>;
+  return <Card title={t('overview.conversations.title')}>{body}</Card>;
 }

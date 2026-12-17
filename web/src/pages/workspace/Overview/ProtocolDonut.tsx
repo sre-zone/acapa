@@ -5,10 +5,12 @@ import type { ProtocolStat } from '../../../api/types';
 import { EChart } from '../../../components/EChart';
 import { formatCount, formatPercent } from '../../../lib/format';
 import { protocolColor } from '../../../lib/protocol';
+import { useI18n } from '../../../i18n';
 
 type Mode = 'bytes' | 'packets';
 
 export function ProtocolDonut({ items, loading }: { items: ProtocolStat[]; loading: boolean }) {
+  const { t } = useI18n();
   const [mode, setMode] = useState<Mode>('bytes');
   const valueOf = (item: ProtocolStat) => (mode === 'bytes' ? item.bytes : item.packets);
   const total = items.reduce((sum, item) => sum + valueOf(item), 0);
@@ -43,7 +45,7 @@ export function ProtocolDonut({ items, loading }: { items: ProtocolStat[]; loadi
       </div>
     );
   } else if (items.length === 0) {
-    body = <Empty description="暂无协议数据" />;
+    body = <Empty description={t('overview.protocols.empty')} />;
   } else {
     body = (
       <div className="donut-layout">
@@ -66,14 +68,14 @@ export function ProtocolDonut({ items, loading }: { items: ProtocolStat[]; loadi
 
   return (
     <Card
-      title="协议构成"
+      title={t('overview.protocols.title')}
       extra={
         <Segmented
           size="small"
           value={mode}
           options={[
-            { label: '按字节', value: 'bytes' },
-            { label: '按包数', value: 'packets' },
+            { label: t('overview.mode.byBytes'), value: 'bytes' },
+            { label: t('overview.mode.byPackets'), value: 'packets' },
           ]}
           onChange={(value) => setMode(value as Mode)}
         />

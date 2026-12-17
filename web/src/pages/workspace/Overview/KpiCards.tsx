@@ -1,5 +1,6 @@
 import type { Capture, EndpointStats, ProtocolStat } from '../../../api/types';
 import { formatBytes, formatCount, formatDuration, formatThroughput } from '../../../lib/format';
+import { useI18n } from '../../../i18n';
 
 export function KpiCards({
   capture,
@@ -10,13 +11,14 @@ export function KpiCards({
   endpoints: EndpointStats | undefined;
   protocols: ProtocolStat[];
 }) {
+  const { t } = useI18n();
   const cards = [
-    { label: '数据包', value: formatCount(capture.packet_count) },
-    { label: '字节', value: formatBytes(capture.total_bytes) },
-    { label: '时长', value: formatDuration(capture.duration_s) },
-    { label: '平均吞吐', value: formatThroughput(capture.total_bytes, capture.duration_s) },
-    { label: 'IP 端点数', value: endpoints ? formatCount(endpoints.total) : '—' },
-    { label: '协议数', value: formatCount(protocols.length) },
+    { label: t('overview.kpi.packets'), value: formatCount(capture.packet_count) },
+    { label: t('overview.kpi.bytes'), value: formatBytes(capture.total_bytes) },
+    { label: t('overview.kpi.duration'), value: formatDuration(capture.duration_s) },
+    { label: t('overview.kpi.avgThroughput'), value: formatThroughput(capture.total_bytes, capture.duration_s) },
+    { label: t('overview.kpi.ipEndpoints'), value: endpoints ? formatCount(endpoints.total) : '—' },
+    { label: t('overview.kpi.protocols'), value: formatCount(protocols.length) },
   ];
   return (
     <div className="kpi-grid">
