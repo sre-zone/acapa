@@ -327,6 +327,15 @@ func TestAppExtractionAPI(t *testing.T) {
 	if ct := safeContentType("text/plain; x=\"\x7f\""); ct != "application/octet-stream" {
 		t.Errorf("safeContentType(control 0x7f) = %q, want application/octet-stream", ct)
 	}
+	if ct := safeContentType("text/plain\r\n"); ct != "application/octet-stream" {
+		t.Errorf("safeContentType(trailing CRLF) = %q, want application/octet-stream", ct)
+	}
+	if ct := safeContentType("\ttext/plain"); ct != "application/octet-stream" {
+		t.Errorf("safeContentType(leading tab) = %q, want application/octet-stream", ct)
+	}
+	if ct := safeContentType(strings.Repeat("a", 256)); ct != "application/octet-stream" {
+		t.Errorf("safeContentType(256 bytes) = %q, want application/octet-stream", ct)
+	}
 	if ct := safeContentType("text/plain; charset=utf-8"); ct != "text/plain; charset=utf-8" {
 		t.Errorf("safeContentType(utf-8) = %q, want unchanged", ct)
 	}

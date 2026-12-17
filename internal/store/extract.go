@@ -25,6 +25,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -32,13 +33,30 @@ import (
 	"github.com/sre-zone/acapa/internal/model"
 )
 
+func captureExistsTx(ctx context.Context, tx *sql.Tx, id int64) error {
+	var one int
+	err := tx.QueryRowContext(ctx, `SELECT 1 FROM captures WHERE id = ?`, id).Scan(&one)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return fmt.Errorf("capture %d: %w", id, ErrNotFound)
+	case err != nil:
+		return fmt.Errorf("query capture %d: %w", id, err)
+	}
+	return nil
+}
+
 // CredentialReport lists a capture's extracted plaintext credentials and their password/token counts.
 func (s *Store) CredentialReport(ctx context.Context, captureID int64, limit, offset int) (*model.CredentialReport, error) {
 	out := &model.CredentialReport{Items: []model.CredentialInfo{}}
-	if err := s.captureExists(ctx, captureID); err != nil {
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return out, fmt.Errorf("begin read for credentials of capture %d: %w", captureID, err)
+	}
+	defer tx.Rollback()
+	if err := captureExistsTx(ctx, tx, captureID); err != nil {
 		return out, err
 	}
-	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*),
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*),
 			COALESCE(SUM(CASE WHEN password <> '' THEN 1 ELSE 0 END), 0),
 			COALESCE(SUM(CASE WHEN token <> '' THEN 1 ELSE 0 END), 0)
 		FROM capture_credentials WHERE capture_id = ?`, captureID).Scan(&out.Total, &out.WithPassword, &out.WithToken); err != nil {
@@ -50,7 +68,7 @@ func (s *Store) CredentialReport(ctx context.Context, captureID int64, limit, of
 	if offset < 0 {
 		offset = 0
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT seq, ts_ns, src_ip, dst_ip, src_port, dst_port, source, username, password, token, detail
+	rows, err := tx.QueryContext(ctx, `SELECT seq, ts_ns, src_ip, dst_ip, src_port, dst_port, source, username, password, token, detail
 		FROM capture_credentials WHERE capture_id = ? ORDER BY seq, id LIMIT ? OFFSET ?`, captureID, limit, offset)
 	if err != nil {
 		return out, fmt.Errorf("query credentials of capture %d: %w", captureID, err)
@@ -81,10 +99,15 @@ func (s *Store) CredentialReport(ctx context.Context, captureID int64, limit, of
 // FileReport lists metadata of a capture's extracted files and their total size.
 func (s *Store) FileReport(ctx context.Context, captureID int64, limit, offset int) (*model.FileReport, error) {
 	out := &model.FileReport{Items: []model.FileInfo{}}
-	if err := s.captureExists(ctx, captureID); err != nil {
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return out, fmt.Errorf("begin read for files of capture %d: %w", captureID, err)
+	}
+	defer tx.Rollback()
+	if err := captureExistsTx(ctx, tx, captureID); err != nil {
 		return out, err
 	}
-	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*), COALESCE(SUM(size), 0) FROM capture_files WHERE capture_id = ?`,
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*), COALESCE(SUM(size), 0) FROM capture_files WHERE capture_id = ?`,
 		captureID).Scan(&out.Total, &out.TotalBytes); err != nil {
 		return out, fmt.Errorf("count files of capture %d: %w", captureID, err)
 	}
@@ -94,7 +117,7 @@ func (s *Store) FileReport(ctx context.Context, captureID int64, limit, offset i
 	if offset < 0 {
 		offset = 0
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT seq, ts_ns, source, filename, content_type, size, sha256, magic
+	rows, err := tx.QueryContext(ctx, `SELECT seq, ts_ns, source, filename, content_type, size, sha256, magic
 		FROM capture_files WHERE capture_id = ? ORDER BY seq, sha256 LIMIT ? OFFSET ?`, captureID, limit, offset)
 	if err != nil {
 		return out, fmt.Errorf("query files of capture %d: %w", captureID, err)

@@ -43,8 +43,26 @@ export default function AppCredentials() {
   const columns: TableProps<CredentialInfo>['columns'] = [
     { title: '序号', key: 'seq', width: 70, align: 'right', render: (_, tx) => <span className="mono">{tx.seq}</span> },
     { title: '来源', key: 'source', width: 140, render: (_, tx) => sourceTag(tx.source) },
-    { title: '客户端', key: 'client', width: 170, ellipsis: true, render: (_, tx) => <span className="mono">{endpoint(tx.src_ip, tx.src_port)}</span> },
-    { title: '服务器', key: 'server', width: 170, ellipsis: true, render: (_, tx) => <span className="mono">{endpoint(tx.dst_ip, tx.dst_port)}</span> },
+    {
+      title: '客户端',
+      key: 'client',
+      width: 170,
+      ellipsis: true,
+      render: (_, tx) =>
+        tx.source === 'http_set_cookie'
+          ? <span className="mono">{endpoint(tx.dst_ip, tx.dst_port)}</span>
+          : <span className="mono">{endpoint(tx.src_ip, tx.src_port)}</span>,
+    },
+    {
+      title: '服务器',
+      key: 'server',
+      width: 170,
+      ellipsis: true,
+      render: (_, tx) =>
+        tx.source === 'http_set_cookie'
+          ? <span className="mono">{endpoint(tx.src_ip, tx.src_port)}</span>
+          : <span className="mono">{endpoint(tx.dst_ip, tx.dst_port)}</span>,
+    },
     { title: '用户名', key: 'username', width: 140, ellipsis: true, render: (_, tx) => <span className="mono">{tx.username || '—'}</span> },
     { title: '密码', key: 'password', width: 160, ellipsis: true, render: (_, tx) => <span className="mono">{tx.password || '—'}</span> },
     { title: '令牌', key: 'token', ellipsis: true, render: (_, tx) => <span className="mono" title={tx.token}>{tx.token || '—'}</span> },

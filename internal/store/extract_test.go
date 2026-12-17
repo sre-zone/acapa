@@ -158,4 +158,20 @@ func TestFileReportAndDownload(t *testing.T) {
 	if _, err := s.FileDownload(ctx, 999, "aa"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("FileDownload missing capture error = %v, want ErrNotFound", err)
 	}
+
+	nilCapture := createCapture(t, s, "nil-data")
+	if err := s.InsertBatch(ctx, nilCapture.ID, nil, nil, &model.BatchFacts{Files: []model.ExtractedFile{{
+		Seq: 1, TSNs: ts.UnixNano(), Source: "http", Filename: "empty.bin", ContentType: "application/octet-stream",
+		Size: 7, SHA256: "cc", Magic: "application/octet-stream", Data: nil,
+	}}}); err != nil {
+		t.Fatal(err)
+	}
+	nilReport, err := s.FileReport(ctx, nilCapture.ID, 10, 0)
+	if err != nil || nilReport.Total != 1 || nilReport.TotalBytes != 7 || len(nilReport.Items) != 1 || nilReport.Items[0].Size != 7 {
+		t.Errorf("nil-data file report = %+v, %v", nilReport, err)
+	}
+	nilDownload, err := s.FileDownload(ctx, nilCapture.ID, "cc")
+	if err != nil || len(nilDownload.Data) != 0 {
+		t.Errorf("FileDownload nil-data = %+v, %v", nilDownload, err)
+	}
 }

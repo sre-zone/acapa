@@ -164,6 +164,16 @@ func TestExtractHTTPResponseFileAndCookie(t *testing.T) {
 		t.Errorf("oversized response credentials = %+v", creds)
 	}
 
+	eviltContentType := []byte("HTTP/1.1 200 OK\r\nContent-Type: text/plain; x=\"" + strings.Repeat("a", 300) + "\x01\"\r\n\r\nabc")
+	_, file = ExtractHTTP(eviltContentType, ParseHTTP(eviltContentType, false))
+	if file == nil {
+		t.Fatal("long content-type file = nil")
+	}
+	if strings.ContainsRune(file.ContentType, '\x01') || len(file.ContentType) != maxContentTypeBytes ||
+		!strings.HasPrefix(file.ContentType, `text/plain; x="`) {
+		t.Errorf("long content-type file = %q (len %d)", file.ContentType, len(file.ContentType))
+	}
+
 	if creds, file = ExtractHTTP(nil, nil); creds != nil || file != nil {
 		t.Errorf("ExtractHTTP(nil, nil) = %+v, %+v", creds, file)
 	}

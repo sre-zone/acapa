@@ -77,6 +77,7 @@ func TestCompile(t *testing.T) {
 		{"http.request.method == GET", "http_method COLLATE NOCASE = ?", []any{"GET"}},
 		{"http.request.uri contains \"/api\"", `http_uri LIKE ? ESCAPE '\'`, []any{"%/api%"}},
 		{"http.response.code >= 400", "http_status >= ?", []any{int64(400)}},
+		{"ftp", "(service = 'ftp')", nil},
 	}
 	for _, tc := range cases {
 		sql, args, err := Compile(tc.expr)

@@ -335,9 +335,20 @@ test('extract plaintext credentials and files', async ({ page }) => {
   await expect(credCard.locator('.packet-table')).toContainText('bob');
   await expect(credCard.locator('.packet-table')).toContainText('hunter2');
 
+  // Response credentials orient client/server by direction: Set-Cookie packet is server -> client.
+  const setCookieRow = credRows.filter({ hasText: 'HTTP Set-Cookie' });
+  await expect(setCookieRow.locator('td').nth(2)).toContainText('10.0.0.1:40000');
+  await expect(setCookieRow.locator('td').nth(3)).toContainText('10.0.0.2:80');
+
   await credRows.first().click();
   await expect(page).toHaveURL(/\/packets\?filter=/);
   await expect(page.getByText('共 2 个包')).toBeVisible();
+
+  await nav.getByText('明文凭据', { exact: true }).click();
+  await expect(credCard.locator('.packet-table tbody tr.ant-table-row')).toHaveCount(6);
+  await credRows.filter({ hasText: 'FTP' }).click();
+  await expect(page).toHaveURL(/\/packets\?filter=/);
+  await expect(page.getByText('共 1 个包')).toBeVisible();
 
   await nav.getByText('明文凭据', { exact: true }).click();
   await expect(credCard.locator('.packet-table tbody tr.ant-table-row')).toHaveCount(6);

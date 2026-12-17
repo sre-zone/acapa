@@ -240,14 +240,17 @@ func safeDownloadStem(name string) string {
 }
 
 func safeContentType(value string) string {
-	value = strings.TrimSpace(value)
-	if value == "" || len(value) > 255 {
+	if len(value) > 255 {
 		return "application/octet-stream"
 	}
 	for i := 0; i < len(value); i++ {
 		if value[i] < 0x20 || value[i] == 0x7f {
 			return "application/octet-stream"
 		}
+	}
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return "application/octet-stream"
 	}
 	if _, _, err := mime.ParseMediaType(value); err != nil {
 		return "application/octet-stream"

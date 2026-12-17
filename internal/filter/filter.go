@@ -646,6 +646,7 @@ var predicateSQL = map[string]string{
 	"ipv4":         "network = 'IPv4'",
 	"ipv6":         "network = 'IPv6'",
 	"http":         "service = 'http'",
+	"ftp":          "service = 'ftp'",
 	"dns":          "(service IN ('dns', 'mdns') OR protocol = 'DNS')",
 	"tls":          "(service = 'tls' OR protocol = 'TLS')",
 	"ssl":          "(service = 'tls' OR protocol = 'TLS')",
