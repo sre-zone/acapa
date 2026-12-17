@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Alert, Card, Empty, Select, Spin, Table, Tabs, Tag } from 'antd';
 import type { TableProps } from 'antd';
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useNavigate, useOutletContext } from 'react-router';
 import { errorMessage } from '../../../api/client';
 import { isActiveStatus } from '../../../api/hooks';
@@ -46,7 +46,14 @@ export default function Security() {
         offset: (page - 1) * pageSize,
       }),
     refetchInterval: polling,
+    placeholderData: keepPreviousData,
   });
+
+  useEffect(() => {
+    if (!query.data || query.isFetching) return;
+    const maxPage = Math.max(1, Math.ceil(query.data.total / pageSize));
+    if (page > maxPage) setPage(maxPage);
+  }, [query.data, query.isFetching, page, pageSize]);
 
   const alertColumns: TableProps<SecurityAlert>['columns'] = [
     {

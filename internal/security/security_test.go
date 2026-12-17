@@ -330,3 +330,85 @@ func TestRuleBoundaries(t *testing.T) {
 		t.Errorf("duplicate credential alerts = %+v", dup.Items)
 	}
 }
+
+func TestDGAAndDNSFilterEdges(t *testing.T) {
+	base := time.Date(2026, 7, 29, 11, 58, 42, 0, time.UTC)
+	ns := func(sec int64) int64 { return base.Add(time.Duration(sec) * time.Second).UnixNano() }
+	dgaCount := func(qname string) int {
+		facts := Facts{DNS: []DNSFact{{Seq: 1, TSNs: ns(1), SrcIP: "10.0.0.1", QName: qname, QType: "A"}}}
+		count := 0
+		for _, a := range Report(facts, Options{Limit: 10}).Items {
+			if a.RuleID == "dga_domain" {
+				count++
+			}
+		}
+		return count
+	}
+	if got := dgaCount("123456789012.bad"); got != 1 {
+		t.Errorf("12-digit SLD DGA alerts = %d, want 1", got)
+	}
+	if got := dgaCount("12345678901.bad"); got != 0 {
+		t.Errorf("11-digit SLD DGA alerts = %d, want 0", got)
+	}
+	if got := dgaCount("bcdfghjklmnp.bad"); got != 1 {
+		t.Errorf("12-consonant SLD DGA alerts = %d, want 1", got)
+	}
+	if got := dgaCount("example.com"); got != 0 {
+		t.Errorf("example.com DGA alerts = %d, want 0", got)
+	}
+
+	tunnelQ := strings.Repeat("a", 20) + `"` + `\` + strings.Repeat("b", 12) + ".example.com"
+	facts := Facts{DNS: []DNSFact{{Seq: 2, TSNs: ns(2), SrcIP: "10.0.0.1", QName: tunnelQ, QType: "TXT"}}}
+	report := Report(facts, Options{Limit: 10})
+	if report.Total != 1 || report.Items[0].RuleID != "dns_tunnel" {
+		t.Fatalf("quoted tunnel qname alerts = %+v", report.Items)
+	}
+	_, args, err := filter.Compile(report.Items[0].Filter)
+	if err != nil {
+		t.Fatalf("dns tunnel filter %q does not compile: %v", report.Items[0].Filter, err)
+	}
+	found := false
+	for _, arg := range args {
+		if s, ok := arg.(string); ok && s == strings.ToLower(tunnelQ) {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("compiled filter args = %#v, want qname %q", args, strings.ToLower(tunnelQ))
+	}
+
+	dotted := strings.Repeat("a", 32) + ".x.."
+	facts = Facts{DNS: []DNSFact{{Seq: 3, TSNs: ns(3), SrcIP: "10.0.0.1", QName: dotted, QType: "TXT"}}}
+	report = Report(facts, Options{Limit: 10})
+	if report.Total != 1 || report.Items[0].RuleID != "dns_tunnel" {
+		t.Fatalf("dotted tunnel qname alerts = %+v", report.Items)
+	}
+	wantQ := strings.Repeat("a", 32) + ".x"
+	if got := report.Items[0].Entities[0].Value; got != wantQ {
+		t.Errorf("dotted entity = %q, want %q", got, wantQ)
+	}
+	if strings.Contains(report.Items[0].Filter, "..") || !strings.Contains(report.Items[0].Filter, `"`+wantQ+`"`) {
+		t.Errorf("dotted filter = %q, want normalized %q", report.Items[0].Filter, wantQ)
+	}
+
+	for _, v := range []string{"", "all", "ALL", "critical", "High", " medium ", "low", "info"} {
+		if !ValidSeverityFilter(v) {
+			t.Errorf("ValidSeverityFilter(%q) = false, want true", v)
+		}
+	}
+	for _, v := range []string{"bogus", "severe", "0"} {
+		if ValidSeverityFilter(v) {
+			t.Errorf("ValidSeverityFilter(%q) = true, want false", v)
+		}
+	}
+	for _, v := range []string{"", "all", "Recon", "credential", "c2", "tls", "file"} {
+		if !ValidCategoryFilter(v) {
+			t.Errorf("ValidCategoryFilter(%q) = false, want true", v)
+		}
+	}
+	for _, v := range []string{"bogus", "network", "credentials"} {
+		if ValidCategoryFilter(v) {
+			t.Errorf("ValidCategoryFilter(%q) = true, want false", v)
+		}
+	}
+}

@@ -28,7 +28,6 @@ import (
 	"fmt"
 	"path"
 	"sort"
-	"strconv"
 	"strings"
 	"time"
 
@@ -172,7 +171,6 @@ const (
 	dnsTunnelMinLen   = 48
 	dnsTunnelMinLabel = 32
 	dgaMinLabelLen    = 12
-	suspiciousPortMax = 31337
 )
 
 var suspiciousPorts = map[int]bool{
@@ -430,7 +428,6 @@ func suspiciousPort(facts Facts, b *alertBuilder, out *[]model.Alert) {
 func arpSpoof(facts Facts, b *alertBuilder, out *[]model.Alert) {
 	type state struct {
 		macs            map[string]struct{}
-		packets         int64
 		firstTS, lastTS int64
 	}
 	byIP := map[string]*state{}
@@ -444,7 +441,6 @@ func arpSpoof(facts Facts, b *alertBuilder, out *[]model.Alert) {
 			byIP[a.IP] = st
 		}
 		st.macs[a.MAC] = struct{}{}
-		st.packets += a.Packets
 		if a.FirstTSNs > 0 && (st.firstTS == 0 || a.FirstTSNs < st.firstTS) {
 			st.firstTS = a.FirstTSNs
 		}
@@ -548,7 +544,7 @@ func aggregateDNSQueries(facts Facts) map[string]*dnsAgg {
 		if d.IsResponse {
 			continue
 		}
-		qname := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(d.QName), "."))
+		qname := strings.ToLower(strings.TrimRight(strings.TrimSpace(d.QName), "."))
 		if qname == "" {
 			continue
 		}
@@ -575,8 +571,14 @@ func sortedDNSKeys(m map[string]*dnsAgg) []string {
 	return keys
 }
 
+func quoteFilterValue(s string) string {
+	s = strings.ReplaceAll(s, `\`, `\\`)
+	s = strings.ReplaceAll(s, `"`, `\"`)
+	return `"` + s + `"`
+}
+
 func dnsFilter(qname string) string {
-	return "dns && dns.qry.name==" + strconv.Quote(qname)
+	return "dns && dns.qry.name==" + quoteFilterValue(qname)
 }
 
 func dnsTunnel(facts Facts, b *alertBuilder, out *[]model.Alert) {
@@ -632,11 +634,11 @@ func isDGAqname(qname string) (string, bool) {
 			return "", false
 		}
 	}
-	if letters == 0 {
-		return "", false
-	}
 	digitRatio := float64(digits) / float64(len(label))
-	vowelRatio := float64(vowels) / float64(letters)
+	vowelRatio := 0.0
+	if letters > 0 {
+		vowelRatio = float64(vowels) / float64(letters)
+	}
 	if digitRatio < 0.2 && vowelRatio > 0.2 {
 		return "", false
 	}

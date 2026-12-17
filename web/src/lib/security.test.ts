@@ -53,6 +53,8 @@ describe('security helpers', () => {
     expect(severityLabel('critical')).toBe('严重');
     expect(severityLabel('high')).toBe('高危');
     expect(severityLabel('unknown')).toBe('unknown');
+    expect(severityLabel('constructor')).toBe('constructor');
+    expect(severityLabel('toString')).toBe('toString');
     expect(severityLabel('')).toBe('—');
     expect(severityColor('critical')).toBe('magenta');
     expect(severityColor('high')).toBe('red');

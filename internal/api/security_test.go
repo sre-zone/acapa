@@ -119,6 +119,29 @@ func TestSecurityEndpoint(t *testing.T) {
 		t.Errorf("all filter = status %d %+v", res.status, all)
 	}
 
+	var filtered model.SecurityReport
+	res = call(t, h, http.MethodGet, base+"/security?severity=CRITICAL&category=CREDENTIAL")
+	decode(t, res, &filtered)
+	if res.status != http.StatusOK || filtered.Total != 1 || len(filtered.Items) != 1 || filtered.Items[0].RuleID != "arp_spoof" {
+		t.Errorf("case-insensitive filter = status %d %+v", res.status, filtered)
+	}
+
+	var maxLimit model.SecurityReport
+	res = call(t, h, http.MethodGet, base+"/security?limit=1000")
+	decode(t, res, &maxLimit)
+	if res.status != http.StatusOK || maxLimit.Total != 4 || len(maxLimit.Items) != 4 {
+		t.Errorf("max limit = status %d total %d items %d", res.status, maxLimit.Total, len(maxLimit.Items))
+	}
+
+	var highOffset model.SecurityReport
+	res = call(t, h, http.MethodGet, base+"/security?offset=1073741824")
+	decode(t, res, &highOffset)
+	if res.status != http.StatusOK || highOffset.Total != 4 || len(highOffset.Items) != 0 {
+		t.Errorf("max offset = status %d total %d items %d", res.status, highOffset.Total, len(highOffset.Items))
+	}
+
+	wantError(t, call(t, h, http.MethodGet, base+"/security?limit=abc"), http.StatusBadRequest, "bad_request")
+
 	for _, path := range []string{
 		base + "/security?severity=bogus",
 		base + "/security?category=bogus",
