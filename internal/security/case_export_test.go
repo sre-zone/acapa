@@ -67,4 +67,36 @@ func TestCaseExportSelectionAndMarkdown(t *testing.T) {
 	if !strings.Contains(empty, "# Case: Empty") || !strings.Contains(empty, "_No alerts in this case._") || !strings.Contains(empty, "- Alerts: 0") {
 		t.Errorf("empty markdown = %s", empty)
 	}
+
+	singleLine := FormatCaseMarkdown(model.CaseExport{
+		Case: model.Case{ID: 4, CaptureID: 9, Title: "Incident\nOne", Note: "line1\r\nline2"},
+		Alerts: []model.Alert{{
+			ID: "a1", RuleID: "arp_spoof", Title: "ARP\nTitle", Severity: "high",
+			Status: model.TriageConfirmed, Note: "first\nsecond", Description: "desc\nline",
+			Remediation: "fix\r\nnow", Filter: "",
+			Entities: []model.SecurityEntity{{Kind: "ip", Value: "10.0.0.1\n10.0.0.2"}},
+		}},
+	})
+	for _, fragment := range []string{
+		"# Case: Incident One\n", "- Note: line1 line2\n",
+		"### 1. [HIGH] ARP Title (arp_spoof)\n", "- Triage note: first second\n",
+		"- Description: desc line\n", "- Remediation: fix now\n",
+		"- Filter: ``\n", "- Entities: ip:10.0.0.1 10.0.0.2\n",
+	} {
+		if !strings.Contains(singleLine, fragment) {
+			t.Errorf("single-line markdown is missing %q:\n%s", fragment, singleLine)
+		}
+	}
+	headings := 0
+	for _, line := range strings.Split(singleLine, "\n") {
+		if strings.HasPrefix(line, "#") {
+			headings++
+		}
+	}
+	if headings != 3 {
+		t.Errorf("markdown has %d headings, want 3:\n%s", headings, singleLine)
+	}
+	if strings.Contains(singleLine, "\r") {
+		t.Errorf("markdown contains bare carriage return:\n%q", singleLine)
+	}
 }

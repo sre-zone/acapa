@@ -68,6 +68,7 @@ export default function Security() {
   const [caseTitle, setCaseTitle] = useState('');
   const [caseNote, setCaseNote] = useState('');
   const [selectedCaseAlertIDs, setSelectedCaseAlertIDs] = useState<string[]>([]);
+  const [alertLabels, setAlertLabels] = useState<Record<string, string>>({});
   const [creatingCase, setCreatingCase] = useState(false);
   const polling = isActiveStatus(capture.status) ? 1000 : false;
 
@@ -89,6 +90,23 @@ export default function Security() {
     const maxPage = Math.max(1, Math.ceil(query.data.total / pageSize));
     if (page > maxPage) setPage(maxPage);
   }, [query.data, query.isFetching, page, pageSize]);
+
+  useEffect(() => {
+    const items = query.data?.items;
+    if (!items || items.length === 0) return;
+    setAlertLabels((previous) => {
+      let changed = false;
+      const next = { ...previous };
+      for (const alert of items) {
+        const label = `${severityLabel(alert.severity)} ${alert.title}（${alert.rule_id}）`;
+        if (next[alert.id] !== label) {
+          next[alert.id] = label;
+          changed = true;
+        }
+      }
+      return changed ? next : previous;
+    });
+  }, [query.data]);
 
   const suppressionsQuery = useQuery({
     queryKey: ['security', 'suppressions', capture.id],
@@ -165,7 +183,9 @@ export default function Security() {
   };
 
   const createCaseHandler = async () => {
-    if (!caseTitle.trim()) {
+    const title = caseTitle.trim();
+    const note = caseNote.trim();
+    if (!title) {
       message.error('请输入案件标题');
       return;
     }
@@ -176,8 +196,8 @@ export default function Security() {
     setCreatingCase(true);
     try {
       await createCase(capture.id, {
-        title: caseTitle,
-        note: caseNote,
+        title,
+        note,
         alert_ids: selectedCaseAlertIDs,
       });
       message.success('案件已创建');
@@ -666,10 +686,7 @@ export default function Security() {
         return <Alert type="error" showIcon message="加载案件失败" description={errorMessage(casesQuery.error)} />;
       }
       const items = casesQuery.data?.items ?? [];
-      const alertOptions = (data.items ?? []).map((alert) => ({
-        value: alert.id,
-        label: `${severityLabel(alert.severity)} ${alert.title}（${alert.rule_id}）`,
-      }));
+      const alertOptions = Object.entries(alertLabels).map(([value, label]) => ({ value, label }));
       return (
         <>
           {casesQuery.isError && (
@@ -680,12 +697,14 @@ export default function Security() {
               value={caseTitle}
               onChange={(event) => setCaseTitle(event.target.value)}
               placeholder="案件标题"
+              maxLength={200}
               style={{ width: 200 }}
             />
             <Input
               value={caseNote}
               onChange={(event) => setCaseNote(event.target.value)}
               placeholder="案件备注（可选）"
+              maxLength={2000}
               style={{ width: 240 }}
             />
             <Select

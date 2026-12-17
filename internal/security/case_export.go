@@ -58,18 +58,23 @@ func formatNano(t model.NanoTime) string {
 	return t.UTC().Format(time.RFC3339Nano)
 }
 
+// inlineMarkdown collapses embedded line breaks so interpolated values stay on one line.
+func inlineMarkdown(s string) string {
+	return strings.NewReplacer("\r\n", " ", "\r", " ", "\n", " ").Replace(strings.TrimSpace(s))
+}
+
 // FormatCaseMarkdown renders a Markdown evidence report of a case and its alerts.
 func FormatCaseMarkdown(export model.CaseExport) string {
 	var b strings.Builder
 	c := export.Case
-	fmt.Fprintf(&b, "# Case: %s\n\n", c.Title)
+	fmt.Fprintf(&b, "# Case: %s\n\n", inlineMarkdown(c.Title))
 	fmt.Fprintf(&b, "- Capture: #%d\n", c.CaptureID)
 	fmt.Fprintf(&b, "- Case ID: %d\n", c.ID)
 	fmt.Fprintf(&b, "- Alerts: %d\n", len(export.Alerts))
 	fmt.Fprintf(&b, "- Created: %s\n", formatNano(c.CreatedAt))
 	fmt.Fprintf(&b, "- Updated: %s\n", formatNano(c.UpdatedAt))
 	if c.Note != "" {
-		fmt.Fprintf(&b, "- Note: %s\n", c.Note)
+		fmt.Fprintf(&b, "- Note: %s\n", inlineMarkdown(c.Note))
 	}
 	b.WriteString("\n## Alerts\n")
 	if len(export.Alerts) == 0 {
@@ -77,25 +82,24 @@ func FormatCaseMarkdown(export model.CaseExport) string {
 		return b.String()
 	}
 	for i, a := range export.Alerts {
-		fmt.Fprintf(&b, "\n### %d. [%s] %s (%s)\n", i+1, strings.ToUpper(a.Severity), a.Title, a.RuleID)
+		fmt.Fprintf(&b, "\n### %d. [%s] %s (%s)\n", i+1, strings.ToUpper(a.Severity), inlineMarkdown(a.Title), a.RuleID)
 		fmt.Fprintf(&b, "- Status: %s\n", a.Status)
 		if a.Note != "" {
-			fmt.Fprintf(&b, "- Triage note: %s\n", a.Note)
+			fmt.Fprintf(&b, "- Triage note: %s\n", inlineMarkdown(a.Note))
 		}
 		fmt.Fprintf(&b, "- ATT&CK: %s %s (%s)\n", a.Technique, a.TechniqueName, a.Tactic)
 		fmt.Fprintf(&b, "- Kill chain: %s\n", a.KillChain)
-		fmt.Fprintf(&b, "- Description: %s\n", a.Description)
-		fmt.Fprintf(&b, "- Remediation: %s\n", a.Remediation)
+		fmt.Fprintf(&b, "- Description: %s\n", inlineMarkdown(a.Description))
+		fmt.Fprintf(&b, "- Remediation: %s\n", inlineMarkdown(a.Remediation))
 		if a.EvidenceSeq > 0 {
 			fmt.Fprintf(&b, "- Evidence packet: #%d\n", a.EvidenceSeq)
 		}
-		if a.Filter != "" {
-			fmt.Fprintf(&b, "- Filter: `%s`\n", a.Filter)
-		}
+		filter := strings.ReplaceAll(inlineMarkdown(a.Filter), "`", "'")
+		fmt.Fprintf(&b, "- Filter: `%s`\n", filter)
 		if len(a.Entities) > 0 {
 			parts := make([]string, 0, len(a.Entities))
 			for _, e := range a.Entities {
-				parts = append(parts, e.Kind+":"+e.Value)
+				parts = append(parts, inlineMarkdown(e.Kind)+":"+inlineMarkdown(e.Value))
 			}
 			fmt.Fprintf(&b, "- Entities: %s\n", strings.Join(parts, ", "))
 		}

@@ -119,6 +119,11 @@ func (a *API) securityCase(w http.ResponseWriter, r *http.Request) {
 	}
 	c, err := a.store.Case(r.Context(), captureID, caseID)
 	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			writeError(w, r, &Error{Status: http.StatusNotFound, Code: "not_found",
+				Message: fmt.Sprintf("case %d not found in capture %d", caseID, captureID)})
+			return
+		}
 		writeError(w, r, storeError(err, "case", caseID))
 		return
 	}

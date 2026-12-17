@@ -724,8 +724,9 @@ test('export case evidence and audit actions', async ({ page }) => {
   expect(exported.case.title).toBe('Incident-1');
   expect(exported.alerts).toHaveLength(2);
   const arpAlert = exported.alerts.find((alert: { rule_id: string }) => alert.rule_id === 'arp_spoof');
-  expect(arpAlert.status).toBe('confirmed');
-  expect(arpAlert.note).toBe('case evidence');
+  expect(arpAlert).toBeDefined();
+  expect(arpAlert?.status).toBe('confirmed');
+  expect(arpAlert?.note).toBe('case evidence');
 
   await caseRows.getByRole('button', { name: '删除' }).click();
   await page.locator('.ant-popconfirm').getByRole('button', { name: '删除' }).click();
