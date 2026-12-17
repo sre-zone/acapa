@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
-import { buildCredsPcap, buildDemoPcap, buildFlowsPcap, buildHostsPcap, buildTLSPcap } from './fixtures';
+import { buildCredsPcap, buildDemoPcap, buildFlowsPcap, buildHostsPcap, buildSecurityPcap, buildTLSPcap } from './fixtures';
 
 test('upload, browse, link tree and hex, and delete a capture', async ({ page }) => {
   await page.goto('/');
@@ -510,4 +510,73 @@ test('inventory hosts, ARP bindings and DHCP events', async ({ page }) => {
   await rows.filter({ hasText: '发现' }).click();
   await expect(page).toHaveURL(/\/packets\?filter=/);
   await expect(page.getByText('共 2 个包')).toBeVisible();
+});
+
+
+test('diagnose security findings and triage posture', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'security.pcap',
+    mimeType: 'application/vnd.tcpdump.pcap',
+    buffer: buildSecurityPcap(),
+  });
+  const row = page.locator('tr', { hasText: 'security.pcap' });
+  await expect(row).toBeVisible();
+  await expect(row).toContainText('20', { timeout: 15_000 });
+  await row.getByRole('button', { name: '打开' }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/overview$/);
+
+  const nav = page.locator('.workspace-view-switch');
+  await nav.getByText('态势研判', { exact: true }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/security$/);
+  const card = page.locator('.ant-card', { hasText: '安全分析与态势研判' });
+  await expect(card.locator('.ant-card-head-title', { hasText: '安全分析与态势研判' })).toBeVisible();
+  await expect(card.locator('.kpi-grid')).toContainText('告警总数');
+  await expect(card.locator('.kpi-grid')).toContainText('资产风险');
+  await expect(card.locator('.kpi-grid')).toContainText('威胁指标');
+  await expect(card.locator('.kill-chain-strip')).toContainText('命令与控制');
+  await expect(card.locator('.kill-chain-strip')).toContainText('凭据访问');
+
+  let panel = card.getByRole('tabpanel');
+  let rows = panel.locator('.packet-table tbody tr.ant-table-row');
+  await expect(rows).toHaveCount(9);
+  await expect(panel.locator('.packet-table')).toContainText('ARP 欺骗嫌疑');
+  await expect(panel.locator('.packet-table')).toContainText('端口扫描嫌疑');
+  await expect(panel.locator('.packet-table')).toContainText('T1046 Network Service Discovery');
+  await expect(panel.locator('.packet-table')).toContainText('严重');
+  await expect(panel.locator('.packet-table')).toContainText('高危');
+
+  const filters = card.locator('.security-filters');
+  await filters.locator('.ant-select').nth(0).click();
+  await page.locator('.ant-select-item-option', { hasText: '严重' }).click();
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText('ARP 欺骗嫌疑');
+
+  await filters.locator('.ant-select').nth(0).click();
+  await page.locator('.ant-select-item-option', { hasText: '低危' }).click();
+  await expect(rows).toHaveCount(0);
+  await expect(panel.getByText('暂无告警数据')).toBeVisible();
+  await expect(filters).toBeVisible();
+
+  await filters.locator('.ant-select').nth(0).click();
+  await page.locator('.ant-select-item-option', { hasText: '全部级别' }).click();
+  await expect(rows).toHaveCount(9);
+  await rows.filter({ hasText: 'ARP 欺骗嫌疑' }).click();
+  await expect(page).toHaveURL(/\/packets\?filter=/);
+  await expect(page.getByText('共 2 个包')).toBeVisible();
+
+  await nav.getByText('态势研判', { exact: true }).click();
+  await expect(rows).toHaveCount(9);
+  await card.getByRole('tab', { name: '资产风险榜' }).click();
+  panel = card.getByRole('tabpanel');
+  await expect(panel.locator('.packet-table')).toContainText('10.0.0.1');
+  await expect(panel.locator('.packet-table')).toContainText('100');
+  await expect(panel.locator('.packet-table')).toContainText('MAC');
+  await expect(panel.locator('.packet-table')).toContainText('ARP 欺骗嫌疑');
+
+  await card.getByRole('tab', { name: 'IoC 指标' }).click();
+  panel = card.getByRole('tabpanel');
+  await expect(panel.locator('.packet-table')).toContainText('payload.exe');
+  await expect(panel.locator('.packet-table')).toContainText('文件');
+  await expect(panel.locator('.packet-table')).toContainText('T1105');
 });

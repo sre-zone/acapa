@@ -442,3 +442,110 @@ export function buildHostsPcap(): Buffer {
   });
   return Buffer.concat(records);
 }
+
+function securityOldClientHello(): Buffer {
+  const sniName = Buffer.from('example.com', 'ascii');
+  const sniList = Buffer.alloc(5);
+  sniList.writeUInt16BE(sniName.length + 3, 0);
+  sniList[2] = 0;
+  sniList.writeUInt16BE(sniName.length, 3);
+  const sni = tlsExtension(0, Buffer.concat([sniList, sniName]));
+  const body = Buffer.alloc(2 + 32 + 1 + 2 + 4 + 1 + 1 + 2);
+  body.writeUInt16BE(0x0301, 0);
+  body[34] = 0;
+  body.writeUInt16BE(4, 35);
+  body.writeUInt16BE(0x1301, 37);
+  body.writeUInt16BE(0x1302, 39);
+  body[41] = 1;
+  body[42] = 0;
+  body.writeUInt16BE(sni.length, 43);
+  return tlsRecord(tlsHandshake(1, Buffer.concat([body, sni])));
+}
+
+export function buildSecurityPcap(): Buffer {
+  const baseSeconds = Math.floor(Date.UTC(2026, 6, 29, 11, 58, 42) / 1000);
+  const globalHeader = Buffer.alloc(24);
+  globalHeader.writeUInt32LE(0xa1b2c3d4, 0);
+  globalHeader.writeUInt16LE(2, 4);
+  globalHeader.writeUInt16LE(4, 6);
+  globalHeader.writeUInt32LE(0, 12);
+  globalHeader.writeUInt32LE(65535, 16);
+  globalHeader.writeUInt32LE(1, 20);
+
+  const client = ipv4(10, 0, 0, 1);
+  const server = ipv4(10, 0, 0, 2);
+  const dns = ipv4(8, 8, 8, 8);
+  const scanner = ipv4(10, 0, 0, 9);
+  const suspiciousSrc = ipv4(10, 0, 0, 8);
+  const suspiciousDst = ipv4(10, 0, 0, 7);
+  const dgaClient = ipv4(10, 0, 0, 3);
+  const zeroMac = '00:00:00:00:00:00';
+  const broadcast = 'ff:ff:ff:ff:ff:ff';
+  const frames: Buffer[] = [];
+
+  frames.push(ethernetFrame('aa:aa:aa:aa:aa:01', broadcast, 0x0806, arpPayload(1, 'aa:aa:aa:aa:aa:01', client, zeroMac, server)));
+  frames.push(ethernetFrame('aa:aa:aa:aa:aa:02', broadcast, 0x0806, arpPayload(2, 'aa:aa:aa:aa:aa:02', client, zeroMac, server)));
+
+  for (let portNumber = 1; portNumber <= 10; portNumber += 1) {
+    const tcp = tcpHeader(50000, portNumber, 1000 + portNumber, 0x02);
+    const ip = ipv4Header(6, scanner, server, 20 + tcp.length, 10 + portNumber);
+    frames.push(ethernet(Buffer.concat([ip, tcp])));
+  }
+
+  const suspiciousTCP = tcpHeader(50001, 4444, 3000, 0x02);
+  const suspiciousIP = ipv4Header(6, suspiciousSrc, suspiciousDst, 20 + suspiciousTCP.length, 30);
+  frames.push(ethernet(Buffer.concat([suspiciousIP, suspiciousTCP])));
+
+  const authRequest = Buffer.from(
+    'GET /login HTTP/1.1\r\nHost: example.com\r\nAuthorization: Basic YWxpY2U6c2VjcmV0\r\n\r\n',
+    'ascii',
+  );
+  const authTCP = tcpHeader(40000, 80, 2000, 0x18);
+  const authIP = ipv4Header(6, client, server, 20 + authTCP.length + authRequest.length, 40);
+  frames.push(ethernet(Buffer.concat([authIP, authTCP, authRequest])));
+
+  const downloadRequest = Buffer.from('GET /download HTTP/1.1\r\nHost: example.com\r\n\r\n', 'ascii');
+  const downloadReqTCP = tcpHeader(40001, 80, 2100, 0x18);
+  const downloadReqIP = ipv4Header(6, client, server, 20 + downloadReqTCP.length + downloadRequest.length, 41);
+  frames.push(ethernet(Buffer.concat([downloadReqIP, downloadReqTCP, downloadRequest])));
+
+  const downloadResponse = Buffer.from(
+    'HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\n' +
+      'Content-Disposition: attachment; filename="payload.exe"\r\nContent-Length: 6\r\n\r\nMZfake',
+    'ascii',
+  );
+  const downloadRespTCP = tcpHeader(80, 40001, 5000, 0x18);
+  const downloadRespIP = ipv4Header(6, server, client, 20 + downloadRespTCP.length + downloadResponse.length, 42);
+  frames.push(ethernet(Buffer.concat([downloadRespIP, downloadRespTCP, downloadResponse])));
+
+  const tunnelName = `${'a'.repeat(36)}.tunnel.example.com`;
+  const tunnelQuery = dnsQuery(7, tunnelName);
+  const tunnelUDP = udpHeader(53000, 53, 8 + tunnelQuery.length);
+  const tunnelIP = ipv4Header(17, client, dns, 20 + tunnelUDP.length + tunnelQuery.length, 50);
+  frames.push(ethernet(Buffer.concat([tunnelIP, tunnelUDP, tunnelQuery])));
+
+  const dgaQuery = dnsQuery(8, 'xq7v9k2m4z8b1n6p3.bad');
+  const dgaUDP = udpHeader(53001, 53, 8 + dgaQuery.length);
+  const dgaIP = ipv4Header(17, dgaClient, dns, 20 + dgaUDP.length + dgaQuery.length, 51);
+  frames.push(ethernet(Buffer.concat([dgaIP, dgaUDP, dgaQuery])));
+
+  const clientHello = securityOldClientHello();
+  const serverHello = tlsServerHelloAndCertificate();
+  const clientTCP = tcpHeader(40002, 443, 3000, 0x18);
+  const clientIP = ipv4Header(6, client, server, 20 + clientTCP.length + clientHello.length, 60);
+  frames.push(ethernet(Buffer.concat([clientIP, clientTCP, clientHello])));
+  const serverTCP = tcpHeader(443, 40002, 7000, 0x18);
+  const serverIP = ipv4Header(6, server, client, 20 + serverTCP.length + serverHello.length, 61);
+  frames.push(ethernet(Buffer.concat([serverIP, serverTCP, serverHello])));
+
+  const records: Buffer[] = [globalHeader];
+  frames.forEach((frame, index) => {
+    const header = Buffer.alloc(16);
+    header.writeUInt32LE(baseSeconds + index + 1, 0);
+    header.writeUInt32LE(0, 4);
+    header.writeUInt32LE(frame.length, 8);
+    header.writeUInt32LE(frame.length, 12);
+    records.push(header, frame);
+  });
+  return Buffer.concat(records);
+}
