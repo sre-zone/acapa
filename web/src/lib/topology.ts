@@ -1,14 +1,20 @@
 import type { EChartsOption } from 'echarts';
 import type { Topology, TopologyNode } from '../api/types';
+import { translate } from '../i18n/messages';
+import type { Lang, MessageKey } from '../i18n/messages';
 
 export const TOPOLOGY_KINDS: TopologyNode['kind'][] = ['internal', 'external', 'multicast', 'loopback'];
 
-export const TOPOLOGY_KIND_LABELS: Record<TopologyNode['kind'], string> = {
-  internal: '内网',
-  external: '外网',
-  multicast: '组播',
-  loopback: '环回',
+export const TOPOLOGY_KIND_LABEL_KEYS: Record<TopologyNode['kind'], MessageKey> = {
+  internal: 'topology.kind.internal',
+  external: 'topology.kind.external',
+  multicast: 'topology.kind.multicast',
+  loopback: 'topology.kind.loopback',
 };
+
+export function topologyKindLabel(kind: TopologyNode['kind'], lang: Lang = 'zh'): string {
+  return translate(lang, TOPOLOGY_KIND_LABEL_KEYS[kind]);
+}
 
 export const TOPOLOGY_KIND_COLORS: Record<TopologyNode['kind'], string> = {
   internal: '#60a5fa',
@@ -22,7 +28,7 @@ export function topologyNodeSize(bytes: number, maxBytes: number): number {
   return 18 + Math.round(26 * Math.sqrt(ratio));
 }
 
-export function buildTopologyOption(topology: Topology): EChartsOption {
+export function buildTopologyOption(topology: Topology, lang: Lang = 'zh'): EChartsOption {
   const maxBytes = Math.max(1, ...topology.nodes.map((node) => node.bytes));
   const maxEdgeBytes = Math.max(1, ...topology.edges.map((edge) => edge.bytes));
   const data = topology.nodes.map((node) => ({
@@ -47,7 +53,7 @@ export function buildTopologyOption(topology: Topology): EChartsOption {
         layout: 'force',
         roam: true,
         draggable: true,
-        categories: TOPOLOGY_KINDS.map((kind) => ({ name: TOPOLOGY_KIND_LABELS[kind] })),
+        categories: TOPOLOGY_KINDS.map((kind) => ({ name: topologyKindLabel(kind, lang) })),
         data,
         links,
         force: { repulsion: 220, edgeLength: [60, 180], gravity: 0.08 },

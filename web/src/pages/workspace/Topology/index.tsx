@@ -12,12 +12,14 @@ import { endpointFilter } from '../../../lib/traffic';
 import {
   buildTopologyOption,
   TOPOLOGY_KIND_COLORS,
-  TOPOLOGY_KIND_LABELS,
+  TOPOLOGY_KIND_LABEL_KEYS,
   TOPOLOGY_KINDS,
 } from '../../../lib/topology';
+import { useI18n } from '../../../i18n';
 
 export default function Topology() {
   const capture = useOutletContext<Capture>();
+  const { t, lang } = useI18n();
   const navigate = useNavigate();
   const [nodeLimit, setNodeLimit] = useState(50);
   const query = useQuery({
@@ -25,7 +27,10 @@ export default function Topology() {
     queryFn: () => getTrafficTopology(capture.id, nodeLimit, 100),
     refetchInterval: isActiveStatus(capture.status) ? 1000 : false,
   });
-  const option = useMemo(() => buildTopologyOption(query.data ?? { nodes: [], edges: [], total_hosts: 0 }), [query.data]);
+  const option = useMemo(
+    () => buildTopologyOption(query.data ?? { nodes: [], edges: [], total_hosts: 0 }, lang),
+    [query.data, lang],
+  );
   const onEvents = useMemo<ChartEventHandlers>(
     () => ({
       dblclick: (params: unknown) => {
@@ -50,24 +55,24 @@ export default function Topology() {
       </div>
     );
   } else if (query.isError) {
-    body = <Alert type="error" showIcon message="加载拓扑失败" description={errorMessage(query.error)} />;
+    body = <Alert type="error" showIcon message={t('topology.loadError')} description={errorMessage(query.error)} />;
   } else if (!data || data.nodes.length === 0) {
-    body = <Empty description="暂无拓扑数据" />;
+    body = <Empty description={t('topology.empty')} />;
   } else {
     body = <EChart option={option} height={540} onEvents={onEvents} />;
   }
 
   return (
     <Card
-      title="拓扑图"
+      title={t('topology.title')}
       extra={
         <Segmented
           size="small"
           value={nodeLimit}
           options={[
-            { label: '20 节点', value: 20 },
-            { label: '50 节点', value: 50 },
-            { label: '100 节点', value: 100 },
+            { label: t('topology.nodes', { count: 20 }), value: 20 },
+            { label: t('topology.nodes', { count: 50 }), value: 50 },
+            { label: t('topology.nodes', { count: 100 }), value: 100 },
           ]}
           onChange={(value) => setNodeLimit(value as number)}
         />
@@ -78,18 +83,20 @@ export default function Topology() {
           {TOPOLOGY_KINDS.map((kind) => (
             <span key={kind} className="topology-legend-item">
               <span className="legend-dot" style={{ background: TOPOLOGY_KIND_COLORS[kind] }} />
-              {TOPOLOGY_KIND_LABELS[kind]}
+              {t(TOPOLOGY_KIND_LABEL_KEYS[kind])}
             </span>
           ))}
         </div>
-        <span className="page-subtitle">
-          节点大小表示流量，连线表示主机对流量；拖拽可调整布局，双击节点查看其数据包。
-        </span>
+        <span className="page-subtitle">{t('topology.hint')}</span>
       </div>
       {data && (
         <div className="page-subtitle" style={{ marginBottom: 8 }}>
-          显示主机 {formatCount(data.nodes.length)} / {formatCount(data.total_hosts)}，连线 {formatCount(data.edges.length)} 条
-          {data.total_hosts > data.nodes.length ? '（按流量取前 N 台主机）' : ''}
+          {t('topology.showing', {
+            shown: formatCount(data.nodes.length),
+            total: formatCount(data.total_hosts),
+            edges: formatCount(data.edges.length),
+          })}
+          {data.total_hosts > data.nodes.length ? t('topology.topOnly') : ''}
         </div>
       )}
       {body}

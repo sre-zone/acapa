@@ -19,6 +19,7 @@ import { formatBytes, formatCount } from '../../../lib/format';
 import { protocolColor } from '../../../lib/protocol';
 import { formatTCPFlags } from '../../../lib/tcp';
 import { timelineLabels } from '../../../lib/traffic';
+import { useI18n } from '../../../i18n';
 
 type Metric = 'bytes' | 'packets';
 
@@ -41,6 +42,7 @@ function ChartFrame({
   emptyText: string;
   children: React.ReactNode;
 }) {
+  const { t } = useI18n();
   let body;
   if (loading) {
     body = (
@@ -49,7 +51,7 @@ function ChartFrame({
       </div>
     );
   } else if (error) {
-    body = <Alert type="error" showIcon message="加载图表失败" description={errorMessage(error)} />;
+    body = <Alert type="error" showIcon message={t('charts.loadError')} description={errorMessage(error)} />;
   } else if (empty) {
     body = <Empty description={emptyText} />;
   } else {
@@ -64,6 +66,7 @@ function ChartFrame({
 
 export default function Charts() {
   const capture = useOutletContext<Capture>();
+  const { t } = useI18n();
   const interval = isActiveStatus(capture.status) ? 1000 : false;
   const [metric, setMetric] = useState<Metric>('bytes');
   const [logScale, setLogScale] = useState(false);
@@ -113,7 +116,7 @@ export default function Charts() {
       yAxis: { type: 'value', axisLabel: { color: '#8b949e' }, splitLine: { lineStyle: { color: '#21262d' } } },
       series: [
         {
-          name: '包数',
+          name: t('charts.series.packets'),
           type: 'bar',
           data: items.map((item) => item.packets),
           itemStyle: { color: '#3b82f6' },
@@ -121,7 +124,7 @@ export default function Charts() {
         },
       ],
     };
-  }, [lengthsQuery.data]);
+  }, [lengthsQuery.data, t]);
 
   const eventsOption = useMemo<EChartsOption>(() => {
     const data = eventsQuery.data;
@@ -132,10 +135,10 @@ export default function Charts() {
       { key: 'syn', name: 'SYN', color: '#60a5fa' },
       { key: 'fin', name: 'FIN', color: '#34d399' },
       { key: 'rst', name: 'RST', color: '#f87171' },
-      { key: 'retrans', name: '重传', color: '#fbbf24' },
-      { key: 'dup_ack', name: '重复 ACK', color: '#a78bfa' },
-      { key: 'zero_window', name: '零窗口', color: '#fb923c' },
-      { key: 'gap', name: '缺口', color: '#f472b6' },
+      { key: 'retrans', name: t('charts.event.retrans'), color: '#fbbf24' },
+      { key: 'dup_ack', name: t('charts.event.dupAck'), color: '#a78bfa' },
+      { key: 'zero_window', name: t('charts.event.zeroWindow'), color: '#fb923c' },
+      { key: 'gap', name: t('charts.event.gap'), color: '#f472b6' },
     ];
     return {
       grid: { left: 48, right: 16, top: 34, bottom: 36 },
@@ -157,7 +160,7 @@ export default function Charts() {
         itemStyle: { color: item.color },
       })),
     };
-  }, [eventsQuery.data]);
+  }, [eventsQuery.data, t]);
 
   const flagsOption = useMemo<EChartsOption>(() => {
     const items = (flagsQuery.data?.items ?? []).slice(0, 12);
@@ -174,7 +177,7 @@ export default function Charts() {
       },
       series: [
         {
-          name: '包数',
+          name: t('charts.series.packets'),
           type: 'bar',
           data: items.map((item) => item.packets),
           itemStyle: { color: '#a78bfa' },
@@ -182,7 +185,7 @@ export default function Charts() {
         },
       ],
     };
-  }, [flagsQuery.data]);
+  }, [flagsQuery.data, t]);
 
   const servicesOption = useMemo<EChartsOption>(() => {
     const items = servicesQuery.data?.items ?? [];
@@ -199,7 +202,7 @@ export default function Charts() {
       },
       series: [
         {
-          name: '字节数',
+          name: t('charts.series.bytes'),
           type: 'bar',
           data: items.map((item) => ({
             value: item.bytes,
@@ -209,7 +212,7 @@ export default function Charts() {
         },
       ],
     };
-  }, [servicesQuery.data]);
+  }, [servicesQuery.data, t]);
 
   const protocolData = protocolQuery.data;
   const protocolEmpty = !protocolData || protocolData.series.length === 0;
@@ -225,71 +228,73 @@ export default function Charts() {
       <div className="chart-grid">
         <div className="chart-card-wide">
           <ChartFrame
-            title="协议吞吐"
+            title={t('charts.protocol.title')}
             extra={
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <Segmented
                   size="small"
                   value={metric}
                   options={[
-                    { label: '字节', value: 'bytes' },
-                    { label: '包数', value: 'packets' },
+                    { label: t('charts.protocol.bytes'), value: 'bytes' },
+                    { label: t('charts.protocol.packets'), value: 'packets' },
                   ]}
                   onChange={(value) => setMetric(value as Metric)}
                 />
                 <Button size="small" type={logScale ? 'primary' : 'default'} onClick={() => setLogScale((value) => !value)}>
-                  对数坐标
+                  {t('charts.protocol.logScale')}
                 </Button>
               </div>
             }
             loading={protocolQuery.isPending}
             error={protocolQuery.error}
             empty={protocolEmpty}
-            emptyText="暂无协议吞吐数据"
+            emptyText={t('charts.protocol.empty')}
           >
             <EChart option={protocolOption} height={300} />
           </ChartFrame>
         </div>
         <ChartFrame
-          title="包长分布"
+          title={t('charts.length.title')}
           loading={lengthsQuery.isPending}
           error={lengthsQuery.error}
           empty={lengthsItems.every((item) => item.packets === 0)}
-          emptyText="暂无包长数据"
+          emptyText={t('charts.length.empty')}
         >
           <EChart option={lengthsOption} height={260} />
         </ChartFrame>
         <ChartFrame
-          title="TCP 事件"
+          title={t('charts.events.title')}
           loading={eventsQuery.isPending}
           error={eventsQuery.error}
           empty={eventsEmpty}
-          emptyText="暂无 TCP 事件"
+          emptyText={t('charts.events.empty')}
         >
           <EChart option={eventsOption} height={280} />
         </ChartFrame>
         <ChartFrame
-          title="TCP 标志分布"
+          title={t('charts.flags.title')}
           loading={flagsQuery.isPending}
           error={flagsQuery.error}
           empty={flagsItems.length === 0}
-          emptyText="暂无 TCP 标志数据"
+          emptyText={t('charts.flags.empty')}
         >
           <EChart option={flagsOption} height={280} />
         </ChartFrame>
         <ChartFrame
-          title="TOP 服务端口"
+          title={t('charts.services.title')}
           loading={servicesQuery.isPending}
           error={servicesQuery.error}
           empty={serviceItems.length === 0}
-          emptyText="暂无服务端口数据"
+          emptyText={t('charts.services.empty')}
         >
           <EChart option={servicesOption} height={280} />
         </ChartFrame>
       </div>
       <div className="page-subtitle">
-        图表按整份抓包统计；包长单位为字节，服务端口按传输层/端口聚合（共 {formatCount(lengthsItems.reduce((sum, item) => sum + item.packets, 0))} 包，
-        最大桶 {formatBytes(Math.max(0, ...lengthsItems.map((item) => item.bytes)))}）。
+        {t('charts.footnote', {
+          packets: formatCount(lengthsItems.reduce((sum, item) => sum + item.packets, 0)),
+          maxBytes: formatBytes(Math.max(0, ...lengthsItems.map((item) => item.bytes))),
+        })}
       </div>
     </div>
   );

@@ -957,3 +957,61 @@ test('switch interface language between Chinese and English', async ({ page }) =
   await expect(page.getByText('pcap 分析平台')).toBeVisible();
   await expect(page.getByRole('link', { name: '使用帮助' })).toBeVisible();
 });
+
+test('show analysis pages in English', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('.language-switch').getByText('EN', { exact: true }).click();
+  await expect(page.getByText('pcap analysis platform')).toBeVisible();
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'lang-demo.pcap',
+    mimeType: 'application/vnd.tcpdump.pcap',
+    buffer: buildDemoPcap(),
+  });
+  const row = page.locator('tr', { hasText: 'lang-demo.pcap' }).first();
+  await expect(row).toBeVisible();
+  await expect(row).toContainText('105', { timeout: 15_000 });
+  await row.getByRole('button', { name: 'Open' }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/overview$/);
+
+  await expect(page.locator('.ant-card-head-title', { hasText: 'Protocol Composition' })).toBeVisible();
+  await expect(page.locator('.ant-card-head-title', { hasText: 'Traffic Timeline' })).toBeVisible();
+  await expect(page.locator('.ant-card-head-title', { hasText: 'Top Conversations' })).toBeVisible();
+  await expect(page.locator('.ant-card-head-title', { hasText: 'Top Endpoints' })).toBeVisible();
+  await expect(page.locator('.kpi-card', { hasText: 'IP endpoints' })).toBeVisible();
+
+  const nav = page.locator('.workspace-view-switch');
+  await nav.getByText('Packets', { exact: true }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/packets$/);
+  await expect(page.getByPlaceholder('Display filter, e.g. tcp.port==443 && ip.addr==192.168.1.0/24')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'HTTP Request', exact: true })).toBeVisible();
+  await expect(page.getByRole('columnheader', { name: /Source/ })).toBeVisible();
+  await expect(page.getByText('105 packets')).toBeVisible();
+
+  await nav.getByText('Protocol Layers', { exact: true }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/layers$/);
+  await expect(page.locator('.ant-card-head-title', { hasText: 'Protocol Layers' })).toBeVisible();
+  await expect(page.getByRole('columnheader', { name: 'Protocol Layer' })).toBeVisible();
+
+  await nav.getByText('Conversations / Endpoints', { exact: true }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/conversations$/);
+  await expect(page.getByRole('tab', { name: 'IPv4 Conversations' })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Service Ports' })).toBeVisible();
+
+  await nav.getByText('Flow Analysis', { exact: true }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/flows$/);
+  await expect(page.locator('.ant-card-head-title', { hasText: 'TCP/UDP Flows' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Follow stream' }).first()).toBeVisible();
+  await expect(page.locator('.kpi-card', { hasText: 'Established' })).toBeVisible();
+
+  await nav.getByText('Charts', { exact: true }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/charts$/);
+  await expect(page.locator('.ant-card-head-title', { hasText: 'Protocol Throughput' })).toBeVisible();
+  await expect(page.locator('.ant-card-head-title', { hasText: 'Packet Length Distribution' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Log scale' })).toBeVisible();
+
+  await nav.getByText('Topology', { exact: true }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/topology$/);
+  await expect(page.locator('.ant-card-head-title', { hasText: 'Topology Graph' })).toBeVisible();
+  await expect(page.getByText('Internal', { exact: true })).toBeVisible();
+  await expect(page.getByText('20 nodes', { exact: true })).toBeVisible();
+});
