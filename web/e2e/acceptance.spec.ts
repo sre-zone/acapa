@@ -1020,3 +1020,47 @@ test('show analysis pages in English', async ({ page }) => {
   await expect(page.getByText('Internal', { exact: true })).toBeVisible();
   await expect(page.getByText('20 nodes', { exact: true })).toBeVisible();
 });
+
+test('show hosts, report and help pages in English', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('.language-switch').getByText('EN', { exact: true }).click();
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'l10n-pages.pcap',
+    mimeType: 'application/vnd.tcpdump.pcap',
+    buffer: buildSecurityPcap(),
+  });
+  const row = page.locator('tr', { hasText: 'l10n-pages.pcap' }).first();
+  await expect(row).toBeVisible();
+  await expect(row).toContainText('20', { timeout: 15_000 });
+  await row.getByRole('button', { name: 'Open' }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/overview$/);
+
+  const nav = page.locator('.workspace-view-switch');
+  await nav.getByText('Host Inventory', { exact: true }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/hosts$/);
+  await expect(page.locator('.ant-card-head-title', { hasText: 'Host Inventory & Forensics' })).toBeVisible();
+  await expect(page.locator('.kpi-card', { hasText: 'Total hosts' })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'ARP Bindings' })).toBeVisible();
+  await expect(page.getByRole('columnheader', { name: 'Hostname' })).toBeVisible();
+  await page.getByRole('tab', { name: 'DHCP Events' }).click();
+  await expect(page.getByText('No DHCP event data')).toBeVisible();
+
+  await nav.getByText('Analysis Report', { exact: true }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/report$/);
+  await expect(page.locator('.ant-card-head-title', { hasText: 'Analysis Report' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Export Markdown' })).toBeVisible();
+  await expect(page.getByText('Confidence').first()).toBeVisible();
+
+  await page.locator('.workspace-sidebar').getByRole('link', { name: 'Help' }).click();
+  await expect(page).toHaveURL(/\/help$/);
+  await expect(page.getByRole('heading', { name: 'Help' })).toBeVisible();
+  await expect(page.locator('.ant-card-head-title', { hasText: 'Quick Start' })).toBeVisible();
+  await expect(page.locator('.ant-card-head-title', { hasText: 'Display Filters' })).toBeVisible();
+  await expect(page.locator('.ant-card', { hasText: 'Security Detection Rules' })).toContainText('Port Scan Suspicion');
+  await expect(page.locator('.ant-card', { hasText: 'Report Export Formats' })).toContainText('Export Markdown');
+  await expect(page.locator('.ant-card', { hasText: 'API Overview' })).toContainText('/api/v1/captures/{id}/report');
+  await page.locator('.language-switch').getByText('中文', { exact: true }).click();
+  await expect(page.getByRole('heading', { name: '使用帮助' })).toBeVisible();
+  await page.getByRole('link', { name: /返回列表/ }).click();
+  await expect(page).toHaveURL('/');
+});
