@@ -17,7 +17,8 @@ import type {
   Suppression,
 } from '../../../api/types';
 import { formatBytes, formatCount, formatDuration } from '../../../lib/format';
-import { REPORT_FORMATS } from '../../../lib/report';
+import { reportFormats } from '../../../lib/report';
+import { useI18n } from '../../../i18n';
 import {
   entityKindLabel,
   ruleLabel,
@@ -35,6 +36,7 @@ interface SummaryRow {
 
 export default function Report() {
   const capture = useOutletContext<Capture>();
+  const { t, lang } = useI18n();
   const query = useQuery({
     queryKey: ['report', capture.id],
     queryFn: () => getCaptureReport(capture.id),
@@ -43,31 +45,31 @@ export default function Report() {
 
   const alertColumns: TableProps<SecurityAlert>['columns'] = [
     {
-      title: '级别',
+      title: t('report.col.severity'),
       key: 'severity',
       width: 80,
-      render: (_, alert) => <Tag color={severityColor(alert.severity)}>{severityLabel(alert.severity)}</Tag>,
+      render: (_, alert) => <Tag color={severityColor(alert.severity)}>{severityLabel(alert.severity, lang)}</Tag>,
     },
-    { title: '规则', key: 'rule', width: 150, render: (_, alert) => ruleLabel(alert.rule_id) },
-    { title: '标题', key: 'title', ellipsis: true, render: (_, alert) => alert.title },
+    { title: t('report.col.rule'), key: 'rule', width: 150, render: (_, alert) => ruleLabel(alert.rule_id, lang) },
+    { title: t('report.col.title'), key: 'title', ellipsis: true, render: (_, alert) => alert.title },
     {
-      title: '状态',
+      title: t('report.col.status'),
       key: 'status',
       width: 90,
       render: (_, alert) => (
-        <Tag color={triageStatusColor(alert.status)}>{triageStatusLabel(alert.status)}</Tag>
+        <Tag color={triageStatusColor(alert.status)}>{triageStatusLabel(alert.status, lang)}</Tag>
       ),
     },
     { title: 'ATT&CK', key: 'technique', width: 120, render: (_, alert) => alert.technique || '—' },
     {
-      title: '证据包',
+      title: t('report.col.evidence'),
       key: 'evidence',
       width: 80,
       align: 'right',
       render: (_, alert) => <span className="mono">{alert.evidence_seq}</span>,
     },
     {
-      title: '过滤器',
+      title: t('report.col.filter'),
       key: 'filter',
       width: 240,
       ellipsis: true,
@@ -76,61 +78,61 @@ export default function Report() {
   ];
 
   const assetColumns: TableProps<AssetRisk>['columns'] = [
-    { title: '资产', key: 'asset', render: (_, item) => <span className="mono">{item.asset}</span> },
-    { title: '类型', key: 'kind', width: 80, render: (_, item) => entityKindLabel(item.kind) },
-    { title: '分值', key: 'score', width: 80, align: 'right', render: (_, item) => <span className="mono">{item.score}</span> },
+    { title: t('report.col.asset'), key: 'asset', render: (_, item) => <span className="mono">{item.asset}</span> },
+    { title: t('report.col.kind'), key: 'kind', width: 80, render: (_, item) => entityKindLabel(item.kind, lang) },
+    { title: t('report.col.score'), key: 'score', width: 80, align: 'right', render: (_, item) => <span className="mono">{item.score}</span> },
     {
-      title: '等级',
+      title: t('report.col.level'),
       key: 'level',
       width: 90,
-      render: (_, item) => <Tag color={severityColor(item.level)}>{severityLabel(item.level)}</Tag>,
+      render: (_, item) => <Tag color={severityColor(item.level)}>{severityLabel(item.level, lang)}</Tag>,
     },
     {
-      title: '置信度',
+      title: t('report.col.confidence'),
       key: 'confidence',
       width: 90,
       render: (_, item) => <span className="mono">{item.confidence}%</span>,
     },
-    { title: '告警数', key: 'alerts', width: 80, align: 'right', render: (_, item) => <span className="mono">{item.alerts}</span> },
-    { title: '技术', key: 'techniques', render: (_, item) => item.techniques.join(', ') || '—' },
+    { title: t('report.col.alerts'), key: 'alerts', width: 80, align: 'right', render: (_, item) => <span className="mono">{item.alerts}</span> },
+    { title: t('report.col.techniques'), key: 'techniques', render: (_, item) => item.techniques.join(', ') || '—' },
   ];
 
   const iocColumns: TableProps<IoC>['columns'] = [
-    { title: '指标', key: 'value', render: (_, item) => <span className="mono">{item.value}</span> },
-    { title: '类型', key: 'kind', width: 80, render: (_, item) => entityKindLabel(item.kind) },
-    { title: '分值', key: 'score', width: 80, align: 'right', render: (_, item) => <span className="mono">{item.score}</span> },
+    { title: t('report.col.indicator'), key: 'value', render: (_, item) => <span className="mono">{item.value}</span> },
+    { title: t('report.col.kind'), key: 'kind', width: 80, render: (_, item) => entityKindLabel(item.kind, lang) },
+    { title: t('report.col.score'), key: 'score', width: 80, align: 'right', render: (_, item) => <span className="mono">{item.score}</span> },
     {
-      title: '等级',
+      title: t('report.col.level'),
       key: 'level',
       width: 90,
-      render: (_, item) => <Tag color={severityColor(item.level)}>{severityLabel(item.level)}</Tag>,
+      render: (_, item) => <Tag color={severityColor(item.level)}>{severityLabel(item.level, lang)}</Tag>,
     },
     {
-      title: '置信度',
+      title: t('report.col.confidence'),
       key: 'confidence',
       width: 90,
       render: (_, item) => <span className="mono">{item.confidence}%</span>,
     },
-    { title: '告警数', key: 'alerts', width: 80, align: 'right', render: (_, item) => <span className="mono">{item.alerts}</span> },
-    { title: '技术', key: 'techniques', render: (_, item) => item.techniques.join(', ') || '—' },
+    { title: t('report.col.alerts'), key: 'alerts', width: 80, align: 'right', render: (_, item) => <span className="mono">{item.alerts}</span> },
+    { title: t('report.col.techniques'), key: 'techniques', render: (_, item) => item.techniques.join(', ') || '—' },
   ];
 
   const protocolColumns: TableProps<ProtocolStat>['columns'] = [
-    { title: '协议', key: 'name', render: (_, item) => item.name },
-    { title: '包数', key: 'packets', align: 'right', render: (_, item) => <span className="mono">{formatCount(item.packets)}</span> },
-    { title: '字节数', key: 'bytes', align: 'right', render: (_, item) => <span className="mono">{formatBytes(item.bytes)}</span> },
+    { title: t('report.col.protocol'), key: 'name', render: (_, item) => item.name },
+    { title: t('common.packets'), key: 'packets', align: 'right', render: (_, item) => <span className="mono">{formatCount(item.packets)}</span> },
+    { title: t('common.bytes'), key: 'bytes', align: 'right', render: (_, item) => <span className="mono">{formatBytes(item.bytes)}</span> },
   ];
 
   const hostColumns: TableProps<HostStat>['columns'] = [
     { title: 'IP', key: 'ip', render: (_, host) => <span className="mono">{host.ip}</span> },
-    { title: '主机名', key: 'hostname', render: (_, host) => host.hostname || '—' },
-    { title: 'OS 猜测', key: 'os', render: (_, host) => host.os_guess || '—' },
-    { title: '包数', key: 'packets', align: 'right', render: (_, host) => <span className="mono">{formatCount(host.packets)}</span> },
-    { title: '字节数', key: 'bytes', align: 'right', render: (_, host) => <span className="mono">{formatBytes(host.bytes)}</span> },
+    { title: t('report.col.hostname'), key: 'hostname', render: (_, host) => host.hostname || '—' },
+    { title: t('report.col.os'), key: 'os', render: (_, host) => host.os_guess || '—' },
+    { title: t('common.packets'), key: 'packets', align: 'right', render: (_, host) => <span className="mono">{formatCount(host.packets)}</span> },
+    { title: t('common.bytes'), key: 'bytes', align: 'right', render: (_, host) => <span className="mono">{formatBytes(host.bytes)}</span> },
   ];
 
   const flowColumns: TableProps<Flow>['columns'] = [
-    { title: '传输', key: 'transport', width: 70, render: (_, flow) => flow.transport },
+    { title: t('report.col.transport'), key: 'transport', width: 70, render: (_, flow) => flow.transport },
     {
       title: 'A',
       key: 'a',
@@ -141,42 +143,42 @@ export default function Report() {
       key: 'b',
       render: (_, flow) => <span className="mono">{flow.b_ip}:{flow.b_port}</span>,
     },
-    { title: '服务', key: 'service', width: 90, render: (_, flow) => flow.service || '—' },
-    { title: '状态', key: 'state', width: 120, render: (_, flow) => flow.state || '—' },
-    { title: '包数', key: 'packets', width: 90, align: 'right', render: (_, flow) => <span className="mono">{formatCount(flow.packets)}</span> },
-    { title: '字节数', key: 'bytes', width: 110, align: 'right', render: (_, flow) => <span className="mono">{formatBytes(flow.bytes)}</span> },
+    { title: t('report.col.service'), key: 'service', width: 90, render: (_, flow) => flow.service || '—' },
+    { title: t('report.col.state'), key: 'state', width: 120, render: (_, flow) => flow.state || '—' },
+    { title: t('common.packets'), key: 'packets', width: 90, align: 'right', render: (_, flow) => <span className="mono">{formatCount(flow.packets)}</span> },
+    { title: t('common.bytes'), key: 'bytes', width: 110, align: 'right', render: (_, flow) => <span className="mono">{formatBytes(flow.bytes)}</span> },
   ];
 
   const caseColumns: TableProps<Case>['columns'] = [
     { title: 'ID', key: 'id', width: 70, render: (_, item) => <span className="mono">{item.id}</span> },
-    { title: '标题', key: 'title', render: (_, item) => item.title },
+    { title: t('report.col.title'), key: 'title', render: (_, item) => item.title },
     {
-      title: '关联告警数',
+      title: t('report.col.caseAlerts'),
       key: 'alerts',
       width: 110,
       align: 'right',
       render: (_, item) => <span className="mono">{item.alert_ids.length}</span>,
     },
-    { title: '备注', key: 'note', ellipsis: true, render: (_, item) => item.note || '—' },
+    { title: t('report.col.note'), key: 'note', ellipsis: true, render: (_, item) => item.note || '—' },
   ];
 
   const suppressionColumns: TableProps<Suppression>['columns'] = [
     { title: 'ID', key: 'id', width: 70, render: (_, item) => <span className="mono">{item.id}</span> },
-    { title: '规则', key: 'rule', render: (_, item) => ruleLabel(item.rule_id) },
-    { title: '实体值', key: 'value', render: (_, item) => item.value || '全部实体' },
-    { title: '备注', key: 'note', ellipsis: true, render: (_, item) => item.note || '—' },
+    { title: t('report.col.rule'), key: 'rule', render: (_, item) => ruleLabel(item.rule_id, lang) },
+    { title: t('report.col.entityValue'), key: 'value', render: (_, item) => item.value || t('report.allEntities') },
+    { title: t('report.col.note'), key: 'note', ellipsis: true, render: (_, item) => item.note || '—' },
   ];
 
   const summaryColumns: TableProps<SummaryRow>['columns'] = [
-    { title: '项目', dataIndex: 'label', key: 'label' },
-    { title: '数量', dataIndex: 'value', key: 'value', align: 'right', render: (value: string) => <span className="mono">{value}</span> },
+    { title: t('report.col.item'), dataIndex: 'label', key: 'label' },
+    { title: t('report.col.count'), dataIndex: 'value', key: 'value', align: 'right', render: (value: string) => <span className="mono">{value}</span> },
   ];
 
   const staleErrorAlert = query.isError && data && (
     <Alert
       type="error"
       showIcon
-      message="刷新报告失败"
+      message={t('report.refreshError')}
       description={errorMessage(query.error)}
       style={{ marginBottom: 12 }}
     />
@@ -194,25 +196,25 @@ export default function Report() {
       <Alert
         type="error"
         showIcon
-        message="加载分析报告失败"
+        message={t('report.loadError')}
         description={errorMessage(query.error)}
         action={
           <Button size="small" onClick={() => query.refetch()}>
-            重试
+            {t('report.retry')}
           </Button>
         }
       />
     );
   } else if (!data) {
-    body = <Alert type="warning" showIcon message="暂无报告数据" />;
+    body = <Alert type="warning" showIcon message={t('report.empty')} />;
   } else {
     const summaryRows: SummaryRow[] = [
-      { key: 'dns', label: 'DNS 事务', value: formatCount(data.dns.total) },
-      { key: 'http', label: 'HTTP 事务', value: formatCount(data.http.total) },
-      { key: 'tls', label: 'TLS 会话', value: formatCount(data.tls.total) },
-      { key: 'certs', label: '证书', value: formatCount(data.certificates.total) },
-      { key: 'credentials', label: '明文凭据', value: formatCount(data.credentials.total) },
-      { key: 'files', label: '提取文件', value: formatCount(data.files.total) },
+      { key: 'dns', label: t('report.summary.dns'), value: formatCount(data.dns.total) },
+      { key: 'http', label: t('report.summary.http'), value: formatCount(data.http.total) },
+      { key: 'tls', label: t('report.summary.tls'), value: formatCount(data.tls.total) },
+      { key: 'certs', label: t('report.summary.certs'), value: formatCount(data.certificates.total) },
+      { key: 'credentials', label: t('report.summary.credentials'), value: formatCount(data.credentials.total) },
+      { key: 'files', label: t('report.summary.files'), value: formatCount(data.files.total) },
     ];
     body = (
       <>
@@ -221,55 +223,55 @@ export default function Report() {
           <Alert
             type="info"
             showIcon
-            message="文件正在解析，报告数据可能不完整；解析完成后会自动刷新。"
+            message={t('report.parsingNote')}
             style={{ marginBottom: 12 }}
           />
         )}
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 16 }}>
-          {REPORT_FORMATS.map((item) => (
+          {reportFormats(lang).map((item) => (
             <Button key={item.format} href={reportExportURL(capture.id, item.format)} title={item.description}>
               {item.label}
             </Button>
           ))}
           <Button onClick={() => query.refetch()} loading={query.isFetching}>
-            刷新
+            {t('report.refresh')}
           </Button>
         </div>
         <div className="kpi-grid">
           <div className="kpi-card">
-            <div className="kpi-label">数据包</div>
+            <div className="kpi-label">{t('report.kpi.packets')}</div>
             <div className="kpi-value mono">{formatCount(data.capture.packet_count)}</div>
           </div>
           <div className="kpi-card">
-            <div className="kpi-label">字节数</div>
+            <div className="kpi-label">{t('report.kpi.bytes')}</div>
             <div className="kpi-value mono">{formatBytes(data.capture.total_bytes)}</div>
           </div>
           <div className="kpi-card">
-            <div className="kpi-label">时长</div>
+            <div className="kpi-label">{t('report.kpi.duration')}</div>
             <div className="kpi-value mono">{formatDuration(data.capture.duration_s)}</div>
           </div>
           <div className="kpi-card">
-            <div className="kpi-label">告警</div>
+            <div className="kpi-label">{t('report.kpi.alerts')}</div>
             <div className="kpi-value mono">{formatCount(data.security.summary.total)}</div>
           </div>
           <div className="kpi-card">
-            <div className="kpi-label">资产</div>
+            <div className="kpi-label">{t('report.kpi.assets')}</div>
             <div className="kpi-value mono">{formatCount(data.security.summary.assets)}</div>
           </div>
           <div className="kpi-card">
-            <div className="kpi-label">IoC</div>
+            <div className="kpi-label">{t('report.kpi.iocs')}</div>
             <div className="kpi-value mono">{formatCount(data.security.summary.iocs)}</div>
           </div>
           <div className="kpi-card">
-            <div className="kpi-label">明文凭据</div>
+            <div className="kpi-label">{t('report.kpi.credentials')}</div>
             <div className="kpi-value mono">{formatCount(data.credentials.total)}</div>
           </div>
           <div className="kpi-card">
-            <div className="kpi-label">提取文件</div>
+            <div className="kpi-label">{t('report.kpi.files')}</div>
             <div className="kpi-value mono">{formatCount(data.files.total)}</div>
           </div>
         </div>
-        <Card size="small" title="安全态势" style={{ marginBottom: 12 }}>
+        <Card size="small" title={t('report.card.security')} style={{ marginBottom: 12 }}>
           <Table<SecurityAlert>
             rowKey={(alert) => alert.id}
             size="small"
@@ -280,13 +282,13 @@ export default function Report() {
             pagination={{
               pageSize: 20,
               showSizeChanger: false,
-              showTotal: (total) => `共 ${formatCount(total)} 条`,
+              showTotal: (total) => t('common.total', { total: formatCount(total) }),
             }}
           />
         </Card>
-        <Card size="small" title="资产风险与 IoC" style={{ marginBottom: 12 }}>
+        <Card size="small" title={t('report.card.assetsIocs')} style={{ marginBottom: 12 }}>
           <div className="page-subtitle" style={{ marginBottom: 8 }}>
-            资产风险榜
+            {t('report.assetRanking')}
           </div>
           <Table<AssetRisk>
             rowKey={(item) => `${item.kind}:${item.asset}`}
@@ -298,11 +300,11 @@ export default function Report() {
             pagination={{
               pageSize: 10,
               showSizeChanger: false,
-              showTotal: (total) => `共 ${formatCount(total)} 条`,
+              showTotal: (total) => t('common.total', { total: formatCount(total) }),
             }}
           />
           <div className="page-subtitle" style={{ margin: '16px 0 8px' }}>
-            IoC 指标
+            {t('report.iocList')}
           </div>
           <Table<IoC>
             rowKey={(item) => `${item.kind}:${item.value}`}
@@ -314,13 +316,13 @@ export default function Report() {
             pagination={{
               pageSize: 10,
               showSizeChanger: false,
-              showTotal: (total) => `共 ${formatCount(total)} 条`,
+              showTotal: (total) => t('common.total', { total: formatCount(total) }),
             }}
           />
         </Card>
-        <Card size="small" title="流量概览" style={{ marginBottom: 12 }}>
+        <Card size="small" title={t('report.card.traffic')} style={{ marginBottom: 12 }}>
           <div className="page-subtitle" style={{ marginBottom: 8 }}>
-            协议分布
+            {t('report.protocols')}
           </div>
           <Table<ProtocolStat>
             rowKey={(item) => item.name}
@@ -332,7 +334,7 @@ export default function Report() {
             scroll={{ x: 600 }}
           />
           <div className="page-subtitle" style={{ margin: '16px 0 8px' }}>
-            主机清单
+            {t('report.hosts')}
           </div>
           <Table<HostStat>
             rowKey={(item) => item.ip}
@@ -344,7 +346,7 @@ export default function Report() {
             scroll={{ x: 800 }}
           />
           <div className="page-subtitle" style={{ margin: '16px 0 8px' }}>
-            流（按字节数降序）
+            {t('report.flows')}
           </div>
           <Table<Flow>
             rowKey={(item) => `${item.transport}:${item.a_ip}:${item.a_port}:${item.b_ip}:${item.b_port}`}
@@ -356,7 +358,7 @@ export default function Report() {
             scroll={{ x: 900 }}
           />
         </Card>
-        <Card size="small" title="应用层摘要" style={{ marginBottom: 12 }}>
+        <Card size="small" title={t('report.card.application')} style={{ marginBottom: 12 }}>
           <Table<SummaryRow>
             rowKey={(item) => item.key}
             size="small"
@@ -365,9 +367,9 @@ export default function Report() {
             pagination={false}
           />
         </Card>
-        <Card size="small" title="案件与抑制规则">
+        <Card size="small" title={t('report.card.workflow')}>
           <div className="page-subtitle" style={{ marginBottom: 8 }}>
-            案件
+            {t('report.cases')}
           </div>
           <Table<Case>
             rowKey={(item) => item.id}
@@ -379,7 +381,7 @@ export default function Report() {
             scroll={{ x: 600 }}
           />
           <div className="page-subtitle" style={{ margin: '16px 0 8px' }}>
-            抑制规则
+            {t('report.suppressions')}
           </div>
           <Table<Suppression>
             rowKey={(item) => item.id}
@@ -397,8 +399,8 @@ export default function Report() {
 
   return (
     <Card
-      title="分析报告"
-      extra={<span className="page-subtitle">汇总当前捕获的流量、应用层与安全研判结果；报告按需生成</span>}
+      title={t('report.title')}
+      extra={<span className="page-subtitle">{t('report.subtitle')}</span>}
     >
       {body}
     </Card>
