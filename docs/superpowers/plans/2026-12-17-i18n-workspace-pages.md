@@ -5481,3 +5481,34 @@ git commit -m "feat: localize charts and topology with analysis pages e2e"
 ```
 
 ---
+
+## 执行后修订（2026-12-17）
+
+按 Subagent-driven 方式在 worktree `app-i18n-pages` 执行 5 个任务并 fast-forward 合并到本地 `main`。实现提交为 `f9c7915`（Task 1 词典扩展与 `formatTableTotal` 语言参数）、`d5115de`（Task 2 总览页面与组件翻译）、`acaf877`（Task 3 数据包工作台/子组件/chips 翻译）、`0467744`（Task 4 协议分层/会话端点/流分析翻译）、`41f6095`（Task 5 图表/拓扑翻译与第 13 个 Playwright 验收），收尾修复 `5526255`（中文脚注空格对齐、实时语言切换 e2e、流副标题英文与 tab 键接线）。任务评审 Task 1–5 均 Spec Compliance PASS / Quality APPROVED；整分支终审结论 **READY TO MERGE — Yes**（无 Critical/Important，4 个 Minor 与 1 个空行 nit），随后进行一轮小幅修复并经定向复审：全部 ADDRESSED，无新增 Critical/Important。合并后 `main` 代码提交为 `5526255`。
+
+### 最终验证（合并后 main，`5526255`）
+
+- Go：`gofmt -l internal cmd` 无输出，`go vet ./...` 无输出，`go test -count=1 ./...` 全通过，顶层 `--- PASS` 333 行（与起点持平；本计划无 Go 改动；计划阶段一次运行曾命中既有偶发 `internal/ingest.TestWorkerParsesAQueuedCapture` 超时，重跑 333/0，分支与合并后验证均一次通过）；`go.mod`、`go.sum`、`web/pnpm-lock.yaml`、`web/package.json` 未变化；无新增数据库迁移。
+- 前端：`npx tsc --noEmit` 通过；`pnpm test` 24 个文件 92 个测试通过（起点 24 个文件 91 个测试；修复轮在 `messages.test.ts` 增加中文脚注断言）；`pnpm build` 成功；`pnpm e2e` 13 个 Playwright 验收通过（约 45.6 秒）。
+- 任务评审：Task 1–5 均 Approved；终审 READY TO MERGE；修复轮定向复审通过。
+
+### 裁决与修复记录
+
+1. **终审 Minor 全部修复（`5526255`）**：
+   - 恢复 `charts.footnote` 中文模板中 `包， 最大桶` 的单空格（与原 JSX 折行渲染结果一致），并在 `messages.test.ts` 增加中文插值断言。
+   - 第 13 个 Playwright 用例在 Charts 页新增实时语言切换断言：切到 `中文` 断言卡片标题 `协议吞吐`，再切回 `EN` 断言 `Protocol Throughput`，随后继续拓扑页英文断言，覆盖 `useMemo` 翻译依赖的响应式路径。
+   - `flows.subtitle` 英文改为 `uses metadata from a single parse`，保留“单次解析”语义。
+   - `Flows` 追踪流页签改用既有 `flows.tab.aToB`/`flows.tab.bToA` 词典键（中英文值不变），消除未使用键；确认第 13 个 e2e 前空行存在。
+   - 定向复审：全部 ADDRESSED，无新增 Critical/Important。
+2. **接受的非阻塞 Minor / Declined-to-judge**：
+   - 应用层（DNS/HTTP/TLS/凭据/文件）、安全态势、主机清单、分析报告、帮助页及共享安全/主机/报告/状态标签仍为中文，按 spec 范围留待 6b-2c；`Hosts`/`Security` 的 `formatTableTotal` 暂未传 `lang`，由 6b-2c 处理。
+   - 英文复数边界（`1 addresses`/`1 nodes`/`1 packets`）按 spec 不引入复数规则；协议名、时间轴格式、TCP 标志缩写、流状态枚举、服务名与协议树节点标签不翻译（后端/共享标签）；`Info` 列头与 `FILTER` 标签原本中英一致；`formatTableTotal` 与词典各自维护 `N total` 文案属小幅重复；不做日期/数字 locale 格式化；未跟踪的 `web/node_modules` 为环境符号链接。
+3. **产物与清理**：worktree 的 `web/node_modules` 符号链接与构建/e2e 产物未入库，合并前已清理；合并后清理 worktree、分支、SDD 工作区与 `/tmp/acapa-plan22`。
+
+### 明确阶段限制
+
+见 spec §17.16.3：仅上述工作区分析与流量页面完成英文化；应用层（DNS/HTTP/TLS/凭据/文件）、安全态势、主机清单、分析报告、帮助页与共享安全/主机/报告标签仍为中文，待 6b-2c；后端返回的错误文本与导出报告保持既有中文；ECharts 图表内坐标轴/图例仅系列名、类别与标题随语言切换，时间轴与协议名不翻译；语言/持久化机制与 6b-2a 相同（localStorage `acapa.lang`，无服务端/URL 同步）；无后端/迁移改动。
+
+### 下一阶段交接
+
+阶段 6b-2b 已交付工作区分析/流量相关 7 个视图与共享辅助的完整中英双语、13 个 Playwright 验收。下一步建议第 23 份计划实现阶段 6b-2c：应用层（DNS/HTTP/TLS/凭据/文件）、安全态势、主机清单、分析报告、帮助页及共享安全/主机/报告/状态标签翻译与 Hosts/Security 总数语言参数；最后第 24 份计划 6c：TLS 密钥导入与解密、HTTP/2 明文还原。
