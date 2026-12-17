@@ -321,6 +321,15 @@ func TestAppExtractionAPI(t *testing.T) {
 	if cd := rec.Header().Get("Content-Disposition"); cd != `attachment; filename="capture-`+id(c.ID)+`-file-`+secondSHA+`-evil__x_.bin"` {
 		t.Errorf("sanitized second Content-Disposition = %q", cd)
 	}
+	if ct := safeContentType("text/plain; x=\"\x01\""); ct != "application/octet-stream" {
+		t.Errorf("safeContentType(control 0x01) = %q, want application/octet-stream", ct)
+	}
+	if ct := safeContentType("text/plain; x=\"\x7f\""); ct != "application/octet-stream" {
+		t.Errorf("safeContentType(control 0x7f) = %q, want application/octet-stream", ct)
+	}
+	if ct := safeContentType("text/plain; charset=utf-8"); ct != "text/plain; charset=utf-8" {
+		t.Errorf("safeContentType(utf-8) = %q, want unchanged", ct)
+	}
 
 	for _, target := range []string{
 		base + "credentials?limit=0", base + "credentials?limit=1001", base + "credentials?offset=-1",
