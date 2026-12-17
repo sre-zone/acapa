@@ -87,9 +87,14 @@ export default function Workspace() {
     <div className="page">
       <div className="workspace-shell">
         <aside className="workspace-sidebar">
-          <Link to="/" className="workspace-back-link">
-            ← 返回列表
-          </Link>
+          <div className="workspace-sidebar-links">
+            <Link to="/" className="workspace-back-link">
+              ← 返回列表
+            </Link>
+            <Link to="/help" className="workspace-back-link">
+              帮助
+            </Link>
+          </div>
           <div className="workspace-sidebar-title" title={capture.name}>
             {capture.name}
           </div>

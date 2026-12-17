@@ -12,6 +12,7 @@ import AppTLS from './pages/workspace/AppTLS';
 import Charts from './pages/workspace/Charts';
 import Conversations from './pages/workspace/Conversations';
 import Flows from './pages/workspace/Flows';
+import HelpPage from './pages/HelpPage';
 import Hosts from './pages/workspace/Hosts';
 import Layers from './pages/workspace/Layers';
 import Overview from './pages/workspace/Overview';
@@ -53,6 +54,7 @@ export function App() {
           <BrowserRouter>
             <Routes>
               <Route path="/" element={<CapturesPage />} />
+              <Route path="/help" element={<HelpPage />} />
               <Route path="/captures/:id" element={<Workspace />}>
                 <Route index element={<Navigate to="overview" replace />} />
                 <Route path="overview" element={<Overview />} />

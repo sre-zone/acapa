@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Alert, Empty, Spin } from 'antd';
+import { Link } from 'react-router';
 import { listCaptures } from '../../api/captures';
 import { errorMessage } from '../../api/client';
 import { isActiveStatus } from '../../api/hooks';
@@ -19,7 +20,10 @@ export default function CapturesPage() {
     <div className="page">
       <div className="page-header">
         <h1>acapa</h1>
-        <span className="page-subtitle">pcap 分析平台</span>
+        <span style={{ display: 'inline-flex', alignItems: 'baseline', gap: 12 }}>
+          <span className="page-subtitle">pcap 分析平台</span>
+          <Link to="/help">使用帮助</Link>
+        </span>
       </div>
       <UploadArea />
       {query.isError && (
