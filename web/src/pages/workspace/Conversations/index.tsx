@@ -19,22 +19,25 @@ import { formatBytes, formatCount, formatDuration, formatThroughput } from '../.
 import { protocolColor } from '../../../lib/protocol';
 import { formatLocalDateTime } from '../../../lib/time';
 import { conversationFilter, endpointFilter, formatTableTotal, portFilter } from '../../../lib/traffic';
+import { useI18n } from '../../../i18n';
+import type { MessageKey } from '../../../i18n';
 
-const CONVERSATION_TABS: Array<{ key: string; label: string; kind: ConversationKind }> = [
-  { key: 'ipv4', label: 'IPv4 会话', kind: 'ipv4' },
-  { key: 'ipv6', label: 'IPv6 会话', kind: 'ipv6' },
-  { key: 'tcp', label: 'TCP 会话', kind: 'tcp' },
-  { key: 'udp', label: 'UDP 会话', kind: 'udp' },
-  { key: 'eth', label: '以太网会话', kind: 'eth' },
+const CONVERSATION_TABS: Array<{ key: string; labelKey: MessageKey; kind: ConversationKind }> = [
+  { key: 'ipv4', labelKey: 'conversations.tab.ipv4', kind: 'ipv4' },
+  { key: 'ipv6', labelKey: 'conversations.tab.ipv6', kind: 'ipv6' },
+  { key: 'tcp', labelKey: 'conversations.tab.tcp', kind: 'tcp' },
+  { key: 'udp', labelKey: 'conversations.tab.udp', kind: 'udp' },
+  { key: 'eth', labelKey: 'conversations.tab.eth', kind: 'eth' },
 ];
 
-const ENDPOINT_TABS: Array<{ key: string; label: string; family: EndpointFamily }> = [
-  { key: 'endpoints4', label: 'IPv4 端点', family: 'ipv4' },
-  { key: 'endpoints6', label: 'IPv6 端点', family: 'ipv6' },
+const ENDPOINT_TABS: Array<{ key: string; labelKey: MessageKey; family: EndpointFamily }> = [
+  { key: 'endpoints4', labelKey: 'conversations.tab.endpoints4', family: 'ipv4' },
+  { key: 'endpoints6', labelKey: 'conversations.tab.endpoints6', family: 'ipv6' },
 ];
 
 function PanelError({ error }: { error: unknown }) {
-  return <Alert type="error" showIcon message="加载失败" description={errorMessage(error)} />;
+  const { t } = useI18n();
+  return <Alert type="error" showIcon message={t('conversations.loadError')} description={errorMessage(error)} />;
 }
 
 function endpointLabel(item: TrafficConversation, side: 'a' | 'b'): string {
@@ -44,6 +47,7 @@ function endpointLabel(item: TrafficConversation, side: 'a' | 'b'): string {
 }
 
 function ConversationTable({ capture, kind }: { capture: Capture; kind: ConversationKind }) {
+  const { t, lang } = useI18n();
   const navigate = useNavigate();
   const [sort, setSort] = useState<TrafficSort>('bytes');
   const [order, setOrder] = useState<TrafficOrder>('desc');
@@ -55,7 +59,7 @@ function ConversationTable({ capture, kind }: { capture: Capture; kind: Conversa
   const sortOrderFor = (key: TrafficSort) => (sort === key ? (order === 'asc' ? 'ascend' : 'descend') : null);
   const columns: TableProps<TrafficConversation>['columns'] = [
     {
-      title: '端点 A',
+      title: t('common.endpointA'),
       key: 'a',
       ellipsis: true,
       render: (_, item) => (
@@ -65,7 +69,7 @@ function ConversationTable({ capture, kind }: { capture: Capture; kind: Conversa
       ),
     },
     {
-      title: '端点 B',
+      title: t('common.endpointB'),
       key: 'b',
       ellipsis: true,
       render: (_, item) => (
@@ -75,7 +79,7 @@ function ConversationTable({ capture, kind }: { capture: Capture; kind: Conversa
       ),
     },
     {
-      title: '传输层',
+      title: t('common.transport'),
       key: 'transport',
       width: 90,
       render: (_, item) =>
@@ -88,7 +92,7 @@ function ConversationTable({ capture, kind }: { capture: Capture; kind: Conversa
         ),
     },
     {
-      title: '包数',
+      title: t('common.packets'),
       key: 'packets',
       width: 90,
       align: 'right',
@@ -97,7 +101,7 @@ function ConversationTable({ capture, kind }: { capture: Capture; kind: Conversa
       render: (_, item) => <span className="mono">{formatCount(item.packets)}</span>,
     },
     {
-      title: '字节数',
+      title: t('common.bytes'),
       key: 'bytes',
       width: 100,
       align: 'right',
@@ -120,7 +124,7 @@ function ConversationTable({ capture, kind }: { capture: Capture; kind: Conversa
       render: (_, item) => <span className="mono">{formatBytes(item.bytes_ba)}</span>,
     },
     {
-      title: '持续',
+      title: t('common.duration'),
       key: 'duration',
       width: 100,
       align: 'right',
@@ -129,7 +133,7 @@ function ConversationTable({ capture, kind }: { capture: Capture; kind: Conversa
       render: (_, item) => <span className="mono">{item.duration_s > 0 ? formatDuration(item.duration_s) : '—'}</span>,
     },
     {
-      title: '速率',
+      title: t('common.rate'),
       key: 'rate',
       width: 100,
       align: 'right',
@@ -138,7 +142,7 @@ function ConversationTable({ capture, kind }: { capture: Capture; kind: Conversa
       ),
     },
     {
-      title: '开始时间',
+      title: t('common.startTime'),
       key: 'start',
       width: 170,
       sorter: true,
@@ -170,7 +174,7 @@ function ConversationTable({ capture, kind }: { capture: Capture; kind: Conversa
     );
   }
   const items = query.data?.items ?? [];
-  if (items.length === 0) return <Empty description="暂无会话数据" />;
+  if (items.length === 0) return <Empty description={t('conversations.empty')} />;
   return (
     <Table<TrafficConversation>
       rowKey={(item) => `${item.a}:${item.a_port}-${item.b}:${item.b_port}-${item.transport}`}
@@ -189,7 +193,7 @@ function ConversationTable({ capture, kind }: { capture: Capture; kind: Conversa
         pageSize: 50,
         showSizeChanger: true,
         pageSizeOptions: ['50', '100', '200'],
-        showTotal: () => formatTableTotal(items.length, query.data?.total ?? items.length),
+        showTotal: () => formatTableTotal(items.length, query.data?.total ?? items.length, lang),
       }}
       scroll={{ x: 1150 }}
     />
@@ -197,6 +201,7 @@ function ConversationTable({ capture, kind }: { capture: Capture; kind: Conversa
 }
 
 function EndpointTable({ capture, family }: { capture: Capture; family: EndpointFamily }) {
+  const { t, lang } = useI18n();
   const navigate = useNavigate();
   const [sort, setSort] = useState<'bytes' | 'packets'>('bytes');
   const [order, setOrder] = useState<TrafficOrder>('desc');
@@ -208,13 +213,13 @@ function EndpointTable({ capture, family }: { capture: Capture; family: Endpoint
   const sortOrderFor = (key: 'bytes' | 'packets') => (sort === key ? (order === 'asc' ? 'ascend' : 'descend') : null);
   const columns: TableProps<TrafficEndpoint>['columns'] = [
     {
-      title: 'IP 地址',
+      title: t('conversations.col.ip'),
       key: 'ip',
       ellipsis: true,
       render: (_, item) => <span className="mono">{item.ip}</span>,
     },
     {
-      title: '包数',
+      title: t('common.packets'),
       key: 'packets',
       width: 100,
       align: 'right',
@@ -223,7 +228,7 @@ function EndpointTable({ capture, family }: { capture: Capture; family: Endpoint
       render: (_, item) => <span className="mono">{formatCount(item.packets)}</span>,
     },
     {
-      title: '字节数',
+      title: t('common.bytes'),
       key: 'bytes',
       width: 110,
       align: 'right',
@@ -232,35 +237,35 @@ function EndpointTable({ capture, family }: { capture: Capture; family: Endpoint
       render: (_, item) => <span className="mono">{formatBytes(item.bytes)}</span>,
     },
     {
-      title: '发送包',
+      title: t('conversations.col.sentPackets'),
       key: 'packets_tx',
       width: 90,
       align: 'right',
       render: (_, item) => <span className="mono">{formatCount(item.packets_tx)}</span>,
     },
     {
-      title: '发送字节',
+      title: t('conversations.col.sentBytes'),
       key: 'bytes_tx',
       width: 110,
       align: 'right',
       render: (_, item) => <span className="mono">{formatBytes(item.bytes_tx)}</span>,
     },
     {
-      title: '接收包',
+      title: t('conversations.col.receivedPackets'),
       key: 'packets_rx',
       width: 90,
       align: 'right',
       render: (_, item) => <span className="mono">{formatCount(item.packets_rx)}</span>,
     },
     {
-      title: '接收字节',
+      title: t('conversations.col.receivedBytes'),
       key: 'bytes_rx',
       width: 110,
       align: 'right',
       render: (_, item) => <span className="mono">{formatBytes(item.bytes_rx)}</span>,
     },
     {
-      title: '首次时间',
+      title: t('conversations.col.firstSeen'),
       key: 'first',
       width: 170,
       render: (_, item) => (
@@ -268,7 +273,7 @@ function EndpointTable({ capture, family }: { capture: Capture; family: Endpoint
       ),
     },
     {
-      title: '末次时间',
+      title: t('conversations.col.lastSeen'),
       key: 'last',
       width: 170,
       render: (_, item) => (
@@ -298,7 +303,7 @@ function EndpointTable({ capture, family }: { capture: Capture; family: Endpoint
     );
   }
   const items = query.data?.items ?? [];
-  if (items.length === 0) return <Empty description="暂无端点数据" />;
+  if (items.length === 0) return <Empty description={t('conversations.endpointsEmpty')} />;
   return (
     <Table<TrafficEndpoint>
       rowKey="ip"
@@ -317,7 +322,7 @@ function EndpointTable({ capture, family }: { capture: Capture; family: Endpoint
         pageSize: 50,
         showSizeChanger: true,
         pageSizeOptions: ['50', '100', '200'],
-        showTotal: () => formatTableTotal(items.length, query.data?.total ?? items.length),
+        showTotal: () => formatTableTotal(items.length, query.data?.total ?? items.length, lang),
       }}
       scroll={{ x: 1150 }}
     />
@@ -325,6 +330,7 @@ function EndpointTable({ capture, family }: { capture: Capture; family: Endpoint
 }
 
 function ServiceTable({ capture }: { capture: Capture }) {
+  const { t } = useI18n();
   const navigate = useNavigate();
   const query = useQuery({
     queryKey: ['traffic', 'services', capture.id],
@@ -333,7 +339,7 @@ function ServiceTable({ capture }: { capture: Capture }) {
   });
   const columns: TableProps<ServiceStat>['columns'] = [
     {
-      title: '传输层',
+      title: t('common.transport'),
       key: 'transport',
       width: 100,
       render: (_, item) => (
@@ -343,26 +349,26 @@ function ServiceTable({ capture }: { capture: Capture }) {
       ),
     },
     {
-      title: '端口',
+      title: t('conversations.col.port'),
       key: 'port',
       width: 100,
       align: 'right',
       render: (_, item) => <span className="mono">{item.port}</span>,
     },
     {
-      title: '服务',
+      title: t('common.service'),
       key: 'service',
       render: (_, item) => <span className="mono">{item.service || '—'}</span>,
     },
     {
-      title: '包数',
+      title: t('common.packets'),
       key: 'packets',
       width: 110,
       align: 'right',
       render: (_, item) => <span className="mono">{formatCount(item.packets)}</span>,
     },
     {
-      title: '字节数',
+      title: t('common.bytes'),
       key: 'bytes',
       width: 120,
       align: 'right',
@@ -378,7 +384,7 @@ function ServiceTable({ capture }: { capture: Capture }) {
     );
   }
   const items = query.data?.items ?? [];
-  if (items.length === 0) return <Empty description="暂无服务端口数据" />;
+  if (items.length === 0) return <Empty description={t('conversations.servicesEmpty')} />;
   return (
     <Table<ServiceStat>
       rowKey={(item) => `${item.transport}-${item.port}`}
@@ -396,7 +402,7 @@ function ServiceTable({ capture }: { capture: Capture }) {
         pageSize: 50,
         showSizeChanger: true,
         pageSizeOptions: ['50', '100', '200'],
-        showTotal: (total) => `共 ${formatCount(total)} 条`,
+        showTotal: (total) => t('common.total', { total: formatCount(total) }),
       }}
     />
   );
@@ -404,6 +410,7 @@ function ServiceTable({ capture }: { capture: Capture }) {
 
 export default function Conversations() {
   const capture = useOutletContext<Capture>();
+  const { t } = useI18n();
   const [tab, setTab] = useState('ipv4');
   const conversationTab = CONVERSATION_TABS.find((item) => item.key === tab);
   const endpointTab = ENDPOINT_TABS.find((item) => item.key === tab);
@@ -416,14 +423,14 @@ export default function Conversations() {
     body = <ServiceTable capture={capture} />;
   }
   return (
-    <Card title="会话 / 端点">
+    <Card title={t('conversations.title')}>
       <Tabs
         activeKey={tab}
         onChange={setTab}
         items={[
-          ...CONVERSATION_TABS.map((item) => ({ key: item.key, label: item.label })),
-          ...ENDPOINT_TABS.map((item) => ({ key: item.key, label: item.label })),
-          { key: 'ports', label: '服务端口' },
+          ...CONVERSATION_TABS.map((item) => ({ key: item.key, label: t(item.labelKey) })),
+          ...ENDPOINT_TABS.map((item) => ({ key: item.key, label: t(item.labelKey) })),
+          { key: 'ports', label: t('conversations.tab.ports') },
         ]}
       />
       {body}

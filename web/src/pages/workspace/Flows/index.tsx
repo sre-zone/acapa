@@ -11,6 +11,7 @@ import { decodeFlowStreamText, flowFilter } from '../../../lib/flows';
 import { formatBytes, formatCount, formatDuration } from '../../../lib/format';
 import { protocolColor } from '../../../lib/protocol';
 import { formatLocalDateTime } from '../../../lib/time';
+import { useI18n } from '../../../i18n';
 
 const STATE_COLORS: Record<string, string> = {
   ESTABLISHED: 'success',
@@ -32,6 +33,7 @@ function stateTag(state: string) {
 }
 
 function StreamPane({ label, encoded, bytes }: { label?: string; encoded: string; bytes: number }) {
+  const { t } = useI18n();
   const text = decodeFlowStreamText(encoded);
   return (
     <div style={{ marginBottom: 12 }}>
@@ -48,7 +50,7 @@ function StreamPane({ label, encoded, bytes }: { label?: string; encoded: string
           minHeight: 48,
         }}
       >
-        {text || '（无载荷）'}
+        {text || t('flows.noPayload')}
       </div>
       <div className="page-subtitle" style={{ marginTop: 4 }}>{formatBytes(bytes)}</div>
     </div>
@@ -57,6 +59,7 @@ function StreamPane({ label, encoded, bytes }: { label?: string; encoded: string
 
 export default function Flows() {
   const capture = useOutletContext<Capture>();
+  const { t } = useI18n();
   const navigate = useNavigate();
   const [transport, setTransport] = useState<FlowTransport>('all');
   const [sort, setSort] = useState<FlowSort>('bytes');
@@ -102,7 +105,7 @@ export default function Flows() {
 
   const columns: TableProps<Flow>['columns'] = [
     {
-      title: '传输层',
+      title: t('common.transport'),
       key: 'transport',
       width: 90,
       render: (_, item) => (
@@ -111,12 +114,12 @@ export default function Flows() {
         </Tag>
       ),
     },
-    { title: '端点 A', key: 'a', width: 170, ellipsis: true, render: (_, item) => <span className="mono">{endpoint(item.a_ip, item.a_port)}</span> },
-    { title: '端点 B', key: 'b', width: 170, ellipsis: true, render: (_, item) => <span className="mono">{endpoint(item.b_ip, item.b_port)}</span> },
-    { title: '服务', key: 'service', width: 90, render: (_, item) => <span className="mono">{item.service || '—'}</span> },
-    { title: '状态', key: 'state', width: 130, render: (_, item) => stateTag(item.state) },
+    { title: t('common.endpointA'), key: 'a', width: 170, ellipsis: true, render: (_, item) => <span className="mono">{endpoint(item.a_ip, item.a_port)}</span> },
+    { title: t('common.endpointB'), key: 'b', width: 170, ellipsis: true, render: (_, item) => <span className="mono">{endpoint(item.b_ip, item.b_port)}</span> },
+    { title: t('common.service'), key: 'service', width: 90, render: (_, item) => <span className="mono">{item.service || '—'}</span> },
+    { title: t('common.state'), key: 'state', width: 130, render: (_, item) => stateTag(item.state) },
     {
-      title: '包数',
+      title: t('common.packets'),
       key: 'packets',
       width: 90,
       align: 'right',
@@ -125,7 +128,7 @@ export default function Flows() {
       render: (_, item) => <span className="mono">{formatCount(item.packets)}</span>,
     },
     {
-      title: '字节数',
+      title: t('common.bytes'),
       key: 'bytes',
       width: 100,
       align: 'right',
@@ -134,7 +137,7 @@ export default function Flows() {
       render: (_, item) => <span className="mono">{formatBytes(item.bytes)}</span>,
     },
     {
-      title: '重传',
+      title: t('common.retrans'),
       key: 'retrans',
       width: 80,
       align: 'right',
@@ -152,7 +155,7 @@ export default function Flows() {
       render: (_, item) => <span className="mono">{item.rtt_ms !== null ? `${item.rtt_ms.toFixed(1)} ms` : '—'}</span>,
     },
     {
-      title: '持续',
+      title: t('common.duration'),
       key: 'duration',
       width: 100,
       align: 'right',
@@ -161,7 +164,7 @@ export default function Flows() {
       render: (_, item) => <span className="mono">{item.duration_s > 0 ? formatDuration(item.duration_s) : '—'}</span>,
     },
     {
-      title: '开始时间',
+      title: t('common.startTime'),
       key: 'start',
       width: 165,
       sorter: true,
@@ -169,7 +172,7 @@ export default function Flows() {
       render: (_, item) => <span className="mono">{item.first_ts ? formatLocalDateTime(item.first_ts) : '—'}</span>,
     },
     {
-      title: '操作',
+      title: t('common.operation'),
       key: 'stream',
       width: 100,
       fixed: 'right',
@@ -182,7 +185,7 @@ export default function Flows() {
             setStreamFlow(item);
           }}
         >
-          追踪流
+          {t('flows.follow')}
         </Button>
       ),
     },
@@ -203,7 +206,7 @@ export default function Flows() {
   };
 
   const staleErrorAlert = query.isError && query.data && (
-    <Alert type="error" showIcon message="加载流分析失败" description={errorMessage(query.error)} style={{ marginBottom: 12 }} />
+    <Alert type="error" showIcon message={t('flows.loadError')} description={errorMessage(query.error)} style={{ marginBottom: 12 }} />
   );
 
   let body;
@@ -214,7 +217,7 @@ export default function Flows() {
       </div>
     );
   } else if (query.isError && !query.data) {
-    body = <Alert type="error" showIcon message="加载流分析失败" description={errorMessage(query.error)} />;
+    body = <Alert type="error" showIcon message={t('flows.loadError')} description={errorMessage(query.error)} />;
   } else {
     const hasFlows = !!query.data && query.data.total > 0;
     const summary = query.data?.summary;
@@ -223,12 +226,12 @@ export default function Flows() {
         {staleErrorAlert}
         {hasFlows && summary && (
           <div className="kpi-grid">
-            <div className="kpi-card"><div className="kpi-label">流总数</div><div className="kpi-value mono">{formatCount(summary.flows)}</div></div>
-            <div className="kpi-card"><div className="kpi-label">TCP 流</div><div className="kpi-value mono">{formatCount(summary.tcp)}</div></div>
-            <div className="kpi-card"><div className="kpi-label">UDP 流</div><div className="kpi-value mono">{formatCount(summary.udp)}</div></div>
-            <div className="kpi-card"><div className="kpi-label">已建立</div><div className="kpi-value mono">{formatCount(summary.established)}</div></div>
-            <div className="kpi-card"><div className="kpi-label">重传包</div><div className="kpi-value mono">{formatCount(summary.retrans)}</div></div>
-            <div className="kpi-card"><div className="kpi-label">平均 RTT</div><div className="kpi-value mono">{summary.avg_rtt_ms > 0 ? `${summary.avg_rtt_ms.toFixed(1)} ms` : '—'}</div></div>
+            <div className="kpi-card"><div className="kpi-label">{t('flows.kpi.total')}</div><div className="kpi-value mono">{formatCount(summary.flows)}</div></div>
+            <div className="kpi-card"><div className="kpi-label">{t('flows.kpi.tcp')}</div><div className="kpi-value mono">{formatCount(summary.tcp)}</div></div>
+            <div className="kpi-card"><div className="kpi-label">{t('flows.kpi.udp')}</div><div className="kpi-value mono">{formatCount(summary.udp)}</div></div>
+            <div className="kpi-card"><div className="kpi-label">{t('flows.kpi.established')}</div><div className="kpi-value mono">{formatCount(summary.established)}</div></div>
+            <div className="kpi-card"><div className="kpi-label">{t('flows.kpi.retrans')}</div><div className="kpi-value mono">{formatCount(summary.retrans)}</div></div>
+            <div className="kpi-card"><div className="kpi-label">{t('flows.kpi.avgRtt')}</div><div className="kpi-value mono">{summary.avg_rtt_ms > 0 ? `${summary.avg_rtt_ms.toFixed(1)} ms` : '—'}</div></div>
           </div>
         )}
         <Tabs
@@ -238,7 +241,7 @@ export default function Flows() {
             setPage(1);
           }}
           items={[
-            { key: 'all', label: '全部' },
+            { key: 'all', label: t('flows.tab.all') },
             { key: 'tcp', label: 'TCP' },
             { key: 'udp', label: 'UDP' },
           ]}
@@ -263,7 +266,7 @@ export default function Flows() {
               total: query.data.total,
               showSizeChanger: true,
               pageSizeOptions: ['50', '100', '200'],
-              showTotal: (total) => `共 ${formatCount(total)} 条`,
+              showTotal: (total) => t('common.total', { total: formatCount(total) }),
               onChange: (nextPage, nextSize) => {
                 if (nextSize !== pageSize) {
                   setPage(1);
@@ -276,7 +279,7 @@ export default function Flows() {
             scroll={{ x: 1450 }}
           />
         ) : (
-          <Empty description="暂无流数据" />
+          <Empty description={t('flows.empty')} />
         )}
       </>
     );
@@ -290,9 +293,9 @@ export default function Flows() {
       </div>
     );
   } else if (streamQuery.isError && !streamQuery.data) {
-    streamBody = <Alert type="error" showIcon message="加载追踪流失败" description={errorMessage(streamQuery.error)} />;
+    streamBody = <Alert type="error" showIcon message={t('flows.streamLoadError')} description={errorMessage(streamQuery.error)} />;
   } else if (!streamQuery.data) {
-    streamBody = <Empty description="暂无流载荷数据" />;
+    streamBody = <Empty description={t('flows.streamEmpty')} />;
   } else {
     const stream = streamQuery.data;
     const aToB = decodeFlowStreamText(stream.a_to_b);
@@ -300,10 +303,10 @@ export default function Flows() {
     streamBody = (
       <>
         {streamQuery.isError && (
-          <Alert type="error" showIcon message="加载追踪流失败" description={errorMessage(streamQuery.error)} style={{ marginBottom: 12 }} />
+          <Alert type="error" showIcon message={t('flows.streamLoadError')} description={errorMessage(streamQuery.error)} style={{ marginBottom: 12 }} />
         )}
         {stream.truncated && (
-          <Alert type="warning" showIcon message="流内容超过 2 MiB，已截断显示" style={{ marginBottom: 12 }} />
+          <Alert type="warning" showIcon message={t('flows.truncated')} style={{ marginBottom: 12 }} />
         )}
         <Tabs
           activeKey={streamTab}
@@ -311,7 +314,7 @@ export default function Flows() {
           items={[
             {
               key: 'both',
-              label: '双方',
+              label: t('flows.tab.both'),
               children: (
                 <>
                   <StreamPane
@@ -341,20 +344,20 @@ export default function Flows() {
         />
         <div className="page-subtitle" style={{ marginTop: 8 }}>
           A→B {formatBytes(stream.a_to_b_bytes)} · B→A {formatBytes(stream.b_to_a_bytes)}
-          {aToB || bToA ? '' : ' · 无文本载荷'}
+          {aToB || bToA ? '' : ` · ${t('flows.noTextPayload')}`}
         </div>
       </>
     );
   }
 
   return (
-    <Card title="TCP/UDP 流" extra={<span className="page-subtitle">流状态/RTT 基于单次解析的包元数据；点击行查看数据包，点击“追踪流”查看重组载荷</span>}>
+    <Card title={t('flows.title')} extra={<span className="page-subtitle">{t('flows.subtitle')}</span>}>
       {body}
       <Drawer
         open={streamFlow !== null}
         onClose={() => setStreamFlow(null)}
         width={720}
-        title={streamFlow ? `追踪流 ${endpoint(streamFlow.a_ip, streamFlow.a_port)} ↔ ${endpoint(streamFlow.b_ip, streamFlow.b_port)}` : '追踪流'}
+        title={streamFlow ? t('flows.followTitle', { a: endpoint(streamFlow.a_ip, streamFlow.a_port), b: endpoint(streamFlow.b_ip, streamFlow.b_port) }) : t('flows.follow')}
         destroyOnHidden
       >
         {streamBody}
