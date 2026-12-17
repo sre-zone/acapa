@@ -835,7 +835,7 @@ v1 的 6 份计划（后端基础、解析引擎两期、应用层协议、入�
 | 3. 应用层分析 | 3a（第 10 份计划）：DNS/HTTP 事务配对与报表 API、应用层过滤字段与 DNS/HTTP 页面；3b-1（第 11 份计划）：TLS SNI/版本/密码套件/ALPN、JA3/JA4、X.509 证书、TLS/证书页面；3b-2（待规划）：文件提取、明文凭据与令牌 | 3a **已完成**（第 10 份计划，2026-12-16 合并，提交 `c5dee65`）；3b-1 **已完成**（第 11 份计划，2026-12-16 合并，提交 `9b4be2f`）；3b-2 **已完成**（第 12 份计划，2026-12-17 合并，提交 `e6cd6ea`） |
 | 4. TCP/UDP 流与取证基础 | 4a（第 13 份计划）：TCP/UDP 流聚合（状态/RTT/重传/排序）、Follow Stream 重组与 API、前端流分析与追踪流抽屉；4b（第 14 份计划）：主机清单/取证页面（主机/ARP/DHCP 浏览、搜索与数据包下钻，凭据/文件页已在第 12 份计划交付） | 4a **已完成**（第 13 份计划，2026-12-17 合并，提交 `bfbaacb`）；4b **已完成**（第 14 份计划，2026-12-17 合并，提交 `4ecf8ba`） |
 | 5. 安全分析与研判 | 5a（第 15 份计划）：内置安全诊断规则引擎（9 条规则）、IoC/ATT&CK 映射、态势摘要、资产风险榜与前端安全态势页面；5b-1（第 16 份计划）：研判裁决/备注持久化、抑制规则 CRUD 与报告集成、前端研判抽屉与抑制规则页签；5b-2（第 17 份计划）：案件管理、证据导出（Markdown/JSON）与审计追踪、前端案件/审计页签；5b-3（第 18 份计划）：扩展检测规则（ICMP 扫描/弱 TLS 密码套件/大流量外传）与资产/IoC 置信度评分、前端置信度列 | 5a **已完成**（第 15 份计划，2026-12-17 合并，提交 `15b06d1`）；5b-1 **已完成**（第 16 份计划，2026-12-17 合并，提交 `e25b54f`）；5b-2 **已完成**（第 17 份计划，2026-12-17 合并，提交 `9d1adb4`）；5b-3 **已完成**（第 18 份计划，2026-12-17 合并，提交 `945c9dc`） |
-| 6. 报告与平台能力 | 6a（第 19 份计划）：综合报告导出（Markdown/HTML/JSON/CSV/pcap/IoC）与前端分析报告页；6b-1（第 20 份计划）：工作区换文件、顶部吞吐缩略时间轴、帮助页面；6b-2a（第 21 份计划）：i18n 基础设施、语言切换与首页/工作区壳层翻译；6b-2b（第 22 份计划）：数据包工作台与流量分析页面翻译（总览/数据包/协议分层/会话端点/流/图表/拓扑）；6b-2c-1（第 23 份计划）：共享标签/格式化辅助与主机清单/分析报告/帮助页面翻译；6b-2c-2（待规划）：应用层页面（DNS/HTTP/TLS/凭据/文件）翻译；6b-2c-3（待规划）：安全态势页翻译与全站语言验收；6c（待规划）：TLS 密钥导入与解密、HTTP/2 明文还原 | 6a **已完成**（第 19 份计划，2026-12-17 合并，提交 `59ead4a`）；6b-1 **已完成**（第 20 份计划，2026-12-17 合并，提交 `e9fdbf9`）；6b-2a **已完成**（第 21 份计划，2026-12-17 合并，提交 `919c9d0`）；6b-2b **已完成**（第 22 份计划，2026-12-17 合并，提交 `5526255`）；6b-2c-1 **已完成**（第 23 份计划，2026-12-17 合并，提交 `bfbf9fc`）；6b-2c-2、6b-2c-3、6c 待规划 |
+| 6. 报告与平台能力 | 6a（第 19 份计划）：综合报告导出（Markdown/HTML/JSON/CSV/pcap/IoC）与前端分析报告页；6b-1（第 20 份计划）：工作区换文件、顶部吞吐缩略时间轴、帮助页面；6b-2a（第 21 份计划）：i18n 基础设施、语言切换与首页/工作区壳层翻译；6b-2b（第 22 份计划）：数据包工作台与流量分析页面翻译（总览/数据包/协议分层/会话端点/流/图表/拓扑）；6b-2c-1（第 23 份计划）：共享标签/格式化辅助与主机清单/分析报告/帮助页面翻译；6b-2c-2（第 24 份计划）：应用层页面（DNS/HTTP/TLS/凭据/文件）翻译；6b-2c-3（待规划）：安全态势页翻译与全站语言验收；6c（待规划）：TLS 密钥导入与解密、HTTP/2 明文还原 | 6a **已完成**（第 19 份计划，2026-12-17 合并，提交 `59ead4a`）；6b-1 **已完成**（第 20 份计划，2026-12-17 合并，提交 `e9fdbf9`）；6b-2a **已完成**（第 21 份计划，2026-12-17 合并，提交 `919c9d0`）；6b-2b **已完成**（第 22 份计划，2026-12-17 合并，提交 `5526255`）；6b-2c-1 **已完成**（第 23 份计划，2026-12-17 合并，提交 `bfbf9fc`）；6b-2c-2 **计划已编写**（第 24 份计划，2026-12-17，待执行）；6b-2c-3、6c 待规划 |
 
 ### 17.1 阶段 1：解析事实与数据模型扩展
 
@@ -1627,3 +1627,27 @@ TCP 异常以方向流 `(src_ip, src_port, dst_ip, dst_port)` 为状态单位，
 - 帮助页 `HelpPage/index.tsx`：接入 `useI18n`（`t` 与 `lang`）与 `LanguageSwitch`；页头标题/返回链接/语言切换、快速开始 4 步、显示过滤器提示、快捷键、工作区视图 11 行（`help.viewName.*`/`help.viewDesc.*`）、安全检测规则（`securityRuleOptions(lang)`）、报告导出格式（`reportFormats(lang)`）、API 概览与 `helpApiEndpoints(lang)`、各表列头全部本地化；API 提示改为统一段落文本（保留 `help.apiHint` 中 `/api/v1` 与错误结构说明）。
 - 新增第十四个 Playwright 用例：切换 `EN` 后上传 `buildSecurityPcap()`（20 包）为 `l10n-pages.pcap` 并打开；进入 `Host Inventory` 断言卡片 `Host Inventory & Forensics`、KPI `Total hosts`、`ARP Bindings` 页签与 `Hostname` 列头，切到 `DHCP Events` 断言空态 `No DHCP event data`；进入 `Analysis Report` 断言卡片标题、`Export Markdown` 链接与 `Confidence` 文本；点击侧栏 `Help` 进入 `/help` 断言标题 `Help`、`Quick Start`/`Display Filters`、安全规则含 `Port Scan Suspicion`、导出格式含 `Export Markdown`、API 概览含 `/api/v1/captures/{id}/report`；在帮助页用语言切换切回 `中文` 断言标题 `使用帮助`，点击返回列表回首页；既有 13 个验收用例保留。
 - 本阶段限制：应用层五页（DNS/HTTP/TLS/凭据/文件）与安全态势页仍保持中文（6b-2c-2/6b-2c-3）；后端返回的错误文本、捕获/告警标题/描述与导出报告保持后端语言；安全页筛选选项/规则下拉仍使用原中文常量（待 6b-2c-3 切换本地化 options）；英文复数边界、日期/数字 locale 格式化与协议/服务/状态枚举值不翻译；无后端/迁移改动。
+
+### 17.18 阶段 6b-2c-2：应用层页面翻译（第 24 份计划）
+
+本阶段落地中/英文切换的第四个切片：扩展应用层词典并本地化 DNS 分析、HTTP 事务、TLS / 证书、明文凭据与提取的文件五个页面，新增凭据来源标签本地化辅助与第 15 个 Playwright 验收。**不改后端、无数据库迁移、不新增依赖**；安全态势页与全站语言验收留到 6b-2c-3；默认中文与既有 14 个 Playwright 用例不变。
+
+#### 17.18.1 词典扩展与凭据来源标签辅助（`web/src/i18n/messages.ts`、`lib/app.ts`）
+
+- `messages.ts` 新增 `app.status.matched/unanswered/incomplete/orphan`、`app.download`、`app.col.seq/client/server/result` 共享键，以及 `app.dns.*`（标题/副标题/错误/空态/KPI/列头）、`app.http.*`（同）、`app.tls.*`（TLS 与证书双卡片标题/副标题/错误/空态/KPI/列头/自签/证书总数 `{total} 张`）、`app.credentials.*`（标题/副标题/错误/空态/KPI/列头/6 类来源标签）、`app.files.*`（标题/副标题/错误/空态/KPI/列头）中英键；默认中文值与既有文案逐字一致。
+- `lib/app.ts`：新增 `credentialSourceLabel(source, lang='zh')`，以 `MessageKey` 映射 6 类凭据来源（HTTP Basic/Bearer/Cookie/Set-Cookie、HTTP 表单、FTP），空值返回 `—`，未知值与原型键通过 `Object.hasOwn` 回退原值；既有 `quoteFilterValue`/`dnsTransactionFilter`/`httpTransactionFilter`/`tlsSessionFilter`/`credentialFilter` 不变。
+- 测试：`messages.test.ts` 增加应用层标题、凭据来源、证书总数中英插值断言；`app.test.ts` 增加中英来源标签、空值、未知值与原型键回退断言（Vitest 24 文件 96 测试）。
+
+#### 17.18.2 应用层五页翻译（`AppDNS`、`AppHTTP`、`AppTLS`、`AppCredentials`、`AppFiles`）
+
+- DNS 分析 `AppDNS/index.tsx`：接入 `useI18n`（`t`）；卡片标题/副标题、错误/空态、8 个 KPI（NXDOMAIN/SERVFAIL 技术值保持原样）、9 列列头、状态标签（匹配/未响应/孤立响应）与分页 `common.total` 本地化；查询键、行点击 `dnsTransactionFilter` 与分页逻辑不变。
+- HTTP 事务 `AppHTTP/index.tsx`：卡片标题/副标题、错误/空态、8 个 KPI（4xx/5xx 保持原样）、11 列列头、状态标签（匹配/未完成/孤立响应）与分页 `common.total` 本地化；查询键与行点击 `httpTransactionFilter` 不变。
+- TLS / 证书 `AppTLS/index.tsx`：TLS 与证书两张卡片标题/副标题、错误/空态、9 个 KPI（ClientHello/ServerHello 保持原样）、会话 10 列与证书 12 列列头、状态标签、`自签` 标签、`下载` 链接与分页（会话 `common.total`、证书 `app.tls.certTotal`）本地化；证书下载 URL、查询键与行点击 `tlsSessionFilter` 不变。
+- 明文凭据 `AppCredentials/index.tsx`：卡片标题/副标题、错误/空态、3 个 KPI、8 列列头、来源标签改用 `credentialSourceLabel(tx.source, lang)` 与颜色映射、分页 `common.total` 本地化；Set-Cookie 方向解析、查询键与行点击 `credentialFilter` 不变。
+- 提取的文件 `AppFiles/index.tsx`：卡片标题/副标题、错误/空态、2 个 KPI、8 列列头、`下载` 链接与分页 `common.total` 本地化；文件下载 URL 与查询键不变。
+
+#### 17.18.3 第 15 个 Playwright 验收与阶段限制
+
+- 新增第十五个 Playwright 用例：切换 `EN` 后依次上传 `l10n-app-demo.pcap`（`buildDemoPcap()` 105 包）、`l10n-app-tls.pcap`（`buildTLSPcap()` 2 包）与 `l10n-app-creds.pcap`（`buildCredsPcap()` 4 包），每次返回列表后通过 `.upload-box input[type="file"]` 上传并以包数单元格确认解析完成；DNS 页断言卡片标题/副标题、`Queries`/`Average latency`、`Domain`/`Answers`/`Result` 列、`35 total`、`example.com`/`Unanswered` 与行点击进入数据包过滤；HTTP 页断言标题/KPI `Requests`/`Average duration`、`Method`/`Response Body` 列、`35 total`、`GET`/`Incomplete`；TLS 页断言 `TLS Analysis`/`Certificates` 卡片、`Matched handshakes`/`Total certificates`/`Self-signed certificates`、`Cipher Suite` 列、`Matched`、`Self-signed`、`Download` 链接与 `1 certificates`；凭据页断言 `Plaintext Credentials`、KPI、`Source`/`Username` 列、`HTTP Form`/`HTTP Bearer`/`FTP` 与 `6 total`；文件页断言 `Extracted Files`、KPI `Total files`/`Total size`、`Filename`/`Content Type`/`Magic Bytes` 列、`secret.txt`/`text/plain`、`Download` 链接与 `1 total`；既有 14 个验收用例保留。
+- 本阶段限制：安全态势页与共享安全标签的完整本地化仍待 6b-2c-3；后端返回的错误文本、捕获/告警标题/描述与导出报告保持后端语言；协议名、状态码、HTTP 方法、域名、IP、SHA-256、TLS 版本/密码套件与 JA3/JA4 等技术值不翻译；英文复数边界（如 `1 certificates`）与日期/数字 locale 格式化不处理；语言/持久化机制不变（localStorage `acapa.lang`）；无后端/迁移改动。
+
