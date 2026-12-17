@@ -4023,3 +4023,34 @@ git commit -m "feat: localize help page and add pages e2e"
 ```
 
 ---
+
+## 执行后修订（2026-12-17）
+
+按 Subagent-driven 方式在 worktree `app-i18n-shared` 执行 4 个任务并 fast-forward 合并到本地 `main`。实现提交为 `14b369b`（Task 1 词典扩展与共享安全/报告/主机/帮助辅助本地化）、`b7ebe5c`（Task 2 主机清单页面翻译）、`8af8999`（Task 3 分析报告页面翻译）、`3264c4b`（Task 4 帮助页翻译、页头语言切换与第 14 个 Playwright 验收），收尾修复 `bfbf9fc`（e2e 解析就绪断言限定到包数单元格、`localizeOptions` 原型安全守卫）。任务评审 Task 1–4 均 Spec Compliance PASS / Quality APPROVED；整分支终审结论 **READY TO MERGE — Yes**（无 Critical/Important，2 个 Minor），随后进行一轮小幅修复并经定向复审：两项均 ADDRESSED，无新增破坏。合并后 `main` 代码提交为 `bfbf9fc`。
+
+### 最终验证（合并后 main，`bfbf9fc`）
+
+- Go：`gofmt -l internal cmd` 无输出，`go vet ./...` 无输出，`go test -count=1 -v ./...` 全通过，顶层 `--- PASS` 333 行、`--- FAIL` 0 行（起点 333；本计划无 Go 改动）；`go.mod`、`go.sum`、`web/pnpm-lock.yaml`、`web/package.json` 未变化；无新增数据库迁移。
+- 前端：`npx tsc --noEmit` 通过；`pnpm test` 24 个文件 95 个测试通过（计划基线记 91，实际合并前 main 因第 22 份计划修复轮新增中文脚注断言已是 92，本计划新增 3 个英文断言测试到 95）；`pnpm build` 成功；`pnpm e2e` 14 个 Playwright 验收通过（约 50.7 秒，含既有 13 个与第 14 个 `show hosts, report and help pages in English`）。
+- 任务评审：Task 1–4 均 Approved；终审 READY TO MERGE；修复轮定向复审通过。
+
+### 裁决与修复记录
+
+1. **终审 Minor 修复（`bfbf9fc`）**：
+   - 第 14 个 Playwright 用例的解析就绪断言由 `expect(row).toContainText('20')` 改为 `expect(row.locator('td').nth(2)).toHaveText('20')`，避免行内上传时间戳（`2026-…`）提前满足 `'20'` 导致后续页面在解析未完成时竞态；第 3 列为包数单元格。
+   - `web/src/lib/security.ts` 的 `localizeOptions` 增加 `Object.hasOwn(keys, value)` 守卫，缺失/原型键回退原始 value，避免未来顺序与映射漂移时渲染空标签。
+   - 定向复审：两项均 ADDRESSED，无新增 Critical/Important。
+2. **接受的非阻塞 Minor / Declined-to-judge**：
+   - 任务 1 评审 Minor（`localizeOptions` 守卫）已随修复轮解决；任务 2 `EmptyState` 与页面各自调用 `useI18n()`、任务 4 帮助页头内联 flex 样式均按计划原文保留，无功能影响。
+   - 应用层五页（DNS/HTTP/TLS/凭据/文件）与安全态势页保持中文，按 spec 留待 6b-2c-2/6b-2c-3；安全页继续使用原中文常量数组，新增本地化 options 为 6b-2c-3 预留；后端错误、捕获/告警标题/描述与导出报告保持中文。
+   - 英文复数边界（`1 addresses` 等）与日期/数字 locale 格式化不引入；协议/服务/状态枚举值、`IP`/`TTL`/`MAC`/`ATT&CK`/`ID`/`A`/`B`、格式 ID 与 API 路径不翻译；帮助页 API 提示按 spec 改为统一段落文本。
+   - 计划验证记录中的 Vitest 起点 91 与实际 92 的差异仅为文档记账（第 22 份计划修复轮新增 1 个断言），测试总数 95 与预期一致。
+3. **产物与清理**：worktree 的 `web/node_modules` 符号链接与构建/e2e 产物未入库，合并前已清理（恢复受跟踪的 `internal/webui/dist/.gitkeep`）；合并后清理 worktree、分支、SDD 工作区与 `/tmp/acapa-plan23`。
+
+### 明确阶段限制
+
+见 spec §17.17.2 末条：仅共享安全/报告/主机/帮助辅助与主机清单、分析报告、帮助页完成英文化；应用层（DNS/HTTP/TLS/凭据/文件）与安全态势页仍为中文，待 6b-2c-2/6b-2c-3；后端返回的错误文本、捕获/告警标题/描述与导出报告保持既有语言；安全页筛选/规则下拉仍使用原中文常量；语言/持久化机制不变（localStorage `acapa.lang`）；无后端/迁移改动。
+
+### 下一阶段交接
+
+阶段 6b-2c-1 已交付共享辅助与 Hosts/Report/Help 三页完整中英双语、帮助页语言切换与第 14 个 Playwright 验收。下一步建议第 24 份计划实现阶段 6b-2c-2：应用层五页（DNS/HTTP/TLS/凭据/文件）翻译；随后第 25 份计划 6b-2c-3 安全态势页翻译与全站语言验收；最后第 26 份计划 6c：TLS 密钥导入与解密、HTTP/2 明文还原。
