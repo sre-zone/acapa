@@ -835,7 +835,7 @@ v1 的 6 份计划（后端基础、解析引擎两期、应用层协议、入�
 | 3. 应用层分析 | 3a（第 10 份计划）：DNS/HTTP 事务配对与报表 API、应用层过滤字段与 DNS/HTTP 页面；3b-1（第 11 份计划）：TLS SNI/版本/密码套件/ALPN、JA3/JA4、X.509 证书、TLS/证书页面；3b-2（待规划）：文件提取、明文凭据与令牌 | 3a **已完成**（第 10 份计划，2026-12-16 合并，提交 `c5dee65`）；3b-1 **已完成**（第 11 份计划，2026-12-16 合并，提交 `9b4be2f`）；3b-2 **已完成**（第 12 份计划，2026-12-17 合并，提交 `e6cd6ea`） |
 | 4. TCP/UDP 流与取证基础 | 4a（第 13 份计划）：TCP/UDP 流聚合（状态/RTT/重传/排序）、Follow Stream 重组与 API、前端流分析与追踪流抽屉；4b（第 14 份计划）：主机清单/取证页面（主机/ARP/DHCP 浏览、搜索与数据包下钻，凭据/文件页已在第 12 份计划交付） | 4a **已完成**（第 13 份计划，2026-12-17 合并，提交 `bfbaacb`）；4b **已完成**（第 14 份计划，2026-12-17 合并，提交 `4ecf8ba`） |
 | 5. 安全分析与研判 | 5a（第 15 份计划）：内置安全诊断规则引擎（9 条规则）、IoC/ATT&CK 映射、态势摘要、资产风险榜与前端安全态势页面；5b-1（第 16 份计划）：研判裁决/备注持久化、抑制规则 CRUD 与报告集成、前端研判抽屉与抑制规则页签；5b-2（第 17 份计划）：案件管理、证据导出（Markdown/JSON）与审计追踪、前端案件/审计页签；5b-3（第 18 份计划）：扩展检测规则（ICMP 扫描/弱 TLS 密码套件/大流量外传）与资产/IoC 置信度评分、前端置信度列 | 5a **已完成**（第 15 份计划，2026-12-17 合并，提交 `15b06d1`）；5b-1 **已完成**（第 16 份计划，2026-12-17 合并，提交 `e25b54f`）；5b-2 **已完成**（第 17 份计划，2026-12-17 合并，提交 `9d1adb4`）；5b-3 **已完成**（第 18 份计划，2026-12-17 合并，提交 `945c9dc`） |
-| 6. 报告与平台能力 | Markdown/HTML/JSON/CSV/pcap/IoC 报告导出、工作区换文件、顶部吞吐缩略时间轴、帮助、中/英文切换、TLS 密钥导入与解密、HTTP/2 明文还原 | 待规划 |
+| 6. 报告与平台能力 | 6a（第 19 份计划）：综合报告导出（Markdown/HTML/JSON/CSV/pcap/IoC）与前端分析报告页；6b（待规划）：工作区换文件、顶部吞吐缩略时间轴、帮助、中/英文切换；6c（待规划）：TLS 密钥导入与解密、HTTP/2 明文还原 | 6a **计划已编写**（第 19 份计划，2026-12-17，待执行）；6b、6c 待规划 |
 
 ### 17.1 阶段 1：解析事实与数据模型扩展
 
@@ -1499,3 +1499,38 @@ TCP 异常以方向流 `(src_ip, src_port, dst_ip, dst_port)` 为状态单位，
 - 安全态势页（`web/src/pages/workspace/Security/index.tsx`）：资产风险榜与 IoC 指标表在分值后增加“置信度”列，渲染 `<confidence>%`；表格横向滚动宽度相应增加。
 - Playwright 追加第九个独立用例：新增 `buildExtendedPcap()` 5 帧 ICMP echo 夹具（10.0.9.9 → 10.0.9.1..5），上传 `extended.pcap` 后进入态势研判页，断言 1 条 `ICMP 扫描嫌疑`/`T1018`/`中危` 告警；切到资产风险榜与 IoC 指标页签断言含 `10.0.9.9`、`置信度` 列与 `70%`（单告警 medium）；既有 8 个验收用例保留。
 - 本阶段限制：仍为确定性启发式规则（无外部情报库/ML 评分）；`large_transfer` 以整次抓包有向累计 `wire_len` 1 MiB 为阈值，未区分业务大文件；`weak_cipher` 仅识别 ServerHello 选中套件是否在固定弱集合；`icmp_sweep` 忽略请求/应答语义，仅按源 IP 与目的 IP 计数；置信度是规则级别与告警数量的启发式派生值，非概率校准结果；无数据库迁移，旧捕获无需重解析即可评估新规则（新规则读取既有 packets/capture_tls_messages 列）。
+
+### 17.13 阶段 6a：综合报告导出与报告页面（第 19 份计划）
+
+本阶段落地路线图第 6 阶段的第一个切片：在既有流量统计、应用层、主机/流与安全研判数据之上组装单次捕获的完整分析快照，提供 `GET /api/v1/captures/{id}/report` JSON 报告与 `GET /api/v1/captures/{id}/report/export?format=markdown|html|json|csv|ioc|pcap` 下载（Markdown/HTML 离线可读、完整 JSON、告警明细 CSV、IoC 清单文本、经典 pcap 原始包），并在前端新增“分析报告”页面展示预览与全部导出入口。**不新增数据库迁移**，不改入库解析与既有 API/表语义（仅新增两个 GET 端点）；工作区换文件、吞吐缩略时间轴、帮助、中/英文切换、TLS 密钥导入/解密与 HTTP/2 明文还原留到 6b/6c。
+
+#### 17.13.1 报告模型与格式化（`internal/model`、`internal/report`）
+
+- `internal/model/report.go`：`CaptureReport{GeneratedAt NanoTime, Capture Capture, Protocols []ProtocolStat, Layers []LayerStat, Conversations []ConversationStat, Endpoints EndpointStats, Hosts HostStats, Flows FlowReport, DNS DNSReport, HTTP HTTPReport, TLS TLSReport, Certificates CertificateReport, Credentials CredentialReport, Files FileReport, Security SecurityReport, Cases []Case, Suppressions []Suppression}`，JSON 字段使用既有 snake_case 命名。
+- `internal/report/report.go`：
+  - `JSON(model.CaptureReport) ([]byte, error)`：`json.MarshalIndent` 两空格缩进并追加换行。
+  - `Markdown(model.CaptureReport) string` 与 `HTML(model.CaptureReport) string`：共享同一组内容块（基本信息、安全态势、流量概览、应用层、案件与抑制规则）；Markdown 使用表格，空表输出 `_无记录_`；HTML 为自包含 `<!DOCTYPE html>` 文档（内联 CSS、`html.EscapeString` 转义所有值、空表输出 `<p class="empty">无记录</p>`）；所有单行化字段折叠换行/制表符，Markdown 单元格转义 `|` 为 `\|`，HTML 标题/单元格转义 HTML 元字符。
+  - 内容：元数据（ID/名称/文件名/格式/链路层/状态/起止时间/包数/字节数/时长/SHA-256/生成时间）；安全态势（告警摘要、告警表含级别/规则/标题/状态/分类/ATT&CK/证据包/实体/过滤器、资产风险表、IoC 表含置信度 `N%`）；流量概览（协议分布、协议分层、会话、端点、主机、流含 RTT/重传）；应用层（DNS/HTTP/TLS/证书/凭据/文件摘要行与明细表）；案件与抑制规则表。
+  - `FindingsCSV(model.CaptureReport) string`：表头固定 `severity,rule_id,title,status,category,technique,technique_name,tactic,kill_chain,evidence_seq,count,filter,entities,description,remediation,note`，每行一条 `Security.Items` 告警，`entities` 格式 `kind:value; kind:value`，使用 `encoding/csv` 处理引号/逗号/换行。
+  - `IoCs(model.CaptureReport) string`：文本清单，前两行为 `# IoC list for capture <id>: <name>` 与 `# kind\tvalue\tlevel\tscore\tconfidence\ttechniques`，随后每个 IoC 一行制表符分隔（技术标签逗号连接）。
+- 测试：`internal/report/report_test.go` 覆盖 JSON 往返、Markdown/HTML 全部分节与换行/管道/`<script>` 转义、空报告空表、CSV 表头/告警行/引号换行与空报告仅表头、IoC 文本行格式与空报告。
+
+#### 17.13.2 存储聚合与报告 API（`internal/store`、`internal/api`）
+
+- `Store.CaptureReport(ctx, captureID) (*model.CaptureReport, error)`（`internal/store/report.go`）：先 `GetCapture`（缺失返回包装 `ErrNotFound`），再复用既有查询方法组装报告；上限常量：会话 20、端点 20、主机 200、流 100（按字节降序）、DNS/HTTP/TLS/证书/凭据/文件各 100、安全告警 1000（`all/all`，含抑制/研判状态）；案件与抑制规则取全部；`GeneratedAt` 为当前 UTC 时间；任一子查询错误包装上下文返回。
+- `internal/api/report.go` 与 `internal/api/api.go` 新增路由（并加入 405 `Allow: GET` 表）：
+  - `GET /api/v1/captures/{id}/report`：返回 `model.CaptureReport` JSON（200；非法 ID 400，捕获不存在 404，其他方法 405）。
+  - `GET /api/v1/captures/{id}/report/export?format=`：`format` 缺省 `markdown`，允许 `markdown|html|json|csv|ioc|pcap`，大小写不敏感；非法值 400（消息列出全部可选格式）；捕获不存在 404 且在写响应头前校验；所有响应带 `X-Content-Type-Options: nosniff` 与 `Content-Disposition: attachment; filename="<name>"`。文件名与 Content-Type：`capture-<id>-report.md`（`text/markdown; charset=utf-8`）、`capture-<id>-report.html`（`text/html; charset=utf-8`）、`capture-<id>-report.json`（`application/json; charset=utf-8`）、`capture-<id>-findings.csv`（`text/csv; charset=utf-8`）、`capture-<id>-iocs.txt`（`text/plain; charset=utf-8`）、`capture-<id>-report.pcap`（`application/vnd.tcpdump.pcap`）；JSON 格式复用 `report.JSON`，pcap 使用 `pcapgo.NewWriterNanos` 流式导出整次捕获全部数据包，其余复用对应渲染函数。
+- 测试：`internal/store/report_test.go` 使用安全研判种子数据并写入研判/案件/抑制后断言报告各段（告警/研判状态/案件/抑制/凭据/文件/流/端点/会话，空应用层）、空捕获切片非 nil 与缺失捕获 `ErrNotFound`；`internal/api/report_test.go` 断言 `GET /report` 字段、全部 6 种导出格式的 Content-Type/文件名/nosniff/正文（Markdown 分节、HTML DOCTYPE、JSON 解析、CSV 表头+告警行、IoC 清单）、pcap 可被读出全部 11 个包、默认 markdown、非法格式 400、缺失捕获 404 与 POST 405 `Allow: GET`。
+
+#### 17.13.3 前端分析报告页与导出入口
+
+- `web/src/api/types.ts` 增加 `CaptureReport` 接口（与后端 JSON 对齐）；`web/src/api/report.ts` 新增 `ReportFormat`、`getCaptureReport(captureId)`、`reportExportURL(captureId, format)`；`web/src/lib/report.ts` 新增 `REPORT_FORMATS`（顺序 markdown/html/json/csv/pcap/ioc，标签 `导出 Markdown/HTML/JSON/CSV/PCAP/IoC` 与说明）与 `reportFormatLabel`。
+- 路由与导航：`web/src/App.tsx` 增加 `/captures/:id/report` → `Report`；`web/src/pages/workspace/index.tsx` 侧栏新增“报告 → 分析报告”（`report`），并在活动→终态失效查询时加入 `['report']`。
+- `web/src/pages/workspace/Report/index.tsx`：查询 `['report', capture.id]`（不自动轮询，按需生成；解析中显示提示并在解析完成后由工作区失效刷新）；加载/错误（带重试）/陈旧错误提示；顶部 6 个导出按钮（`href` 指向 `reportExportURL`）与刷新按钮；8 个 KPI 卡（数据包/字节数/时长/告警/资产/IoC/明文凭据/提取文件）；内嵌小卡“安全态势”告警表（级别/规则/标题/状态/ATT&CK/证据包/过滤器）、“资产风险与 IoC”（资产/IoC 表含类型/分值/等级/置信度 `%`/告警数/技术）、“流量概览”（协议分布/主机/流）、“应用层摘要”（DNS/HTTP/TLS/证书/凭据/文件数量）、“案件与抑制规则”（案件/抑制表）。
+- 测试：`web/src/lib/report.test.ts` 断言格式顺序/标签/说明、回退标签与导出 URL；`npx tsc --noEmit` 与 `pnpm test`、`pnpm build`。
+
+#### 17.13.4 Playwright 验收与阶段限制
+
+- 新增第十个 Playwright 用例：上传 `buildSecurityPcap()` 为 `report.pcap`（20 包、9 条告警），打开工作区进入“分析报告”页，断言标题、告警表含 `ARP 欺骗嫌疑`/`端口扫描嫌疑`、KPI 告警 9；依次通过导出链接下载并校验 `capture-<id>-report.md`（`# 流量分析报告：report.pcap`、告警标题、`明文凭据` 分节）、`-report.html`（`<!DOCTYPE html>`、`report.pcap`、告警标题）、`-report.json`（`capture.name`、`security.summary.total=9`、9 条告警、`files.total=1`、`credentials.total=1`）、`-findings.csv`（表头、`arp_spoof` 行、10 行）、`-iocs.txt`（`# IoC list for capture `、`report.pcap`、`10.0.0.1`、`payload.exe`）、`-report.pcap`（长度 > 24）；既有 9 个验收用例保留。
+- 本阶段限制：报告在请求时实时聚合既有事实表（无缓存/预计算），大捕获或活动捕获可能较慢；各段固定 Top-N 上限（会话/端点 20、主机 200、流 100、应用层各 100、告警 1000），案件/抑制全量；pcap 导出为整次捕获未过滤包（过滤导出仍用既有 `/packets/export`）；报告含凭据/文件元数据（不含文件原始字节），凭据文本沿用既有明文展示；无数据库迁移，旧捕获无需重解析即可生成报告；不包含工作区换文件、顶部吞吐缩略时间轴、帮助、中/英文切换、TLS 密钥导入/解密与 HTTP/2 明文还原（后续 6b/6c）。
