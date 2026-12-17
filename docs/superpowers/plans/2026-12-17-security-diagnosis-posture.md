@@ -5159,3 +5159,37 @@ git commit -m "feat: add security posture page and e2e"
 ```
 
 ---
+
+## 执行后修订（2026-12-17）
+
+按 Subagent-driven 方式在 worktree `app-security` 执行 5 个任务并 fast-forward 合并到本地 `main`。实现提交为 `6fedbe1`（Task 1 模型与规则引擎）、`d51aaab`（Task 2 存储查询）、`e94258d`（Task 3 API）、`2dbb13f`（Task 4 前端类型/API/辅助）、`4ab1006`（Task 5 页面/导航/验收）、收尾修复 `15b06d1`。整分支终审结论 **READY TO MERGE**（无 Critical/Important，5 个 Minor），随后进行一轮收尾修复并经定向复审 APPROVED。合并后 `main` 代码提交为 `15b06d1`。
+
+### 最终验证（合并后 main，`15b06d1`）
+
+- Go：`gofmt -l internal cmd` 无输出，`go vet ./...` 无输出，`go test -count=1 ./...` 全通过，顶层 `--- PASS` 306 行（起点 298）；`go.mod`、`go.sum`、`web/pnpm-lock.yaml` 未变化；无数据库迁移。
+- 前端：`npx tsc --noEmit` 通过；`pnpm test` 16 个文件 70 个测试通过；`pnpm build` 成功；`pnpm e2e` 6 个 Playwright 验收通过（约 25.1 秒）。
+- 任务评审：Task 1–5 均 Spec/Quality Approved，无任务内修复轮次；终审 READY TO MERGE；收尾修复后定向复审 APPROVED。
+
+### 裁决与修复记录
+
+1. **终审结论 READY TO MERGE 后的收尾修复（`15b06d1`）**：终审仅列 5 个非阻塞 Minor，但其中 4 项涉及规则边界/过滤正确性或页面状态，裁定执行一轮修复并补测试：
+   - 删除死代码：移除未使用常量 `suspiciousPortMax` 与 `arpSpoof` 状态中未读取的 `packets` 字段/累加。
+   - 全数字 DGA 修正：移除 `letters == 0` 提前拒绝，按 spec 条件让 ≥12 位纯数字二级标签触发 DGA；新增 12 位数字/11 位数字/12 辅音/`example.com` 边界测试。
+   - DNS 过滤转义修正：用仅转义 `\` 与 `"` 的 `quoteFilterValue` 取代 `strconv.Quote`，与 `internal/filter` 字符串词法解码一致，避免含 `\`/引号/控制字符的域名过滤漂移；新增引号+反斜杠域名过滤编译/参数断言与尾部多点 `..` 归一化测试。
+   - `aggregateDNSQueries` 使用 `TrimRight(..., ".")` 去除全部尾部点；新增 `ValidSeverityFilter`/`ValidCategoryFilter` 白名单测试。
+   - API 测试补充大小写不敏感过滤（`severity=CRITICAL&category=CREDENTIAL`）、边界接受（`limit=1000`、`offset=1073741824`）与非数字参数 400。
+   - 前端 `Security` 页面加入 `placeholderData: keepPreviousData`，过滤/翻页时保留旧表与过滤条；新增 `useEffect` 在数据落定后将越界 `page` 收敛到最大页；`security.test.ts` 补充 `constructor`/`toString` 原型键回退断言。
+2. **接受的非阻塞 Minor**：
+   - `quoteFilterValue` 与 `internal/filter` 词法转义规则的耦合可加一行注释说明（本次未加注释，遵循默认不写注释约束）。
+   - `aggregateDNSQueries` 对 `"a. ."` 这类带内部空格尾点的畸形输入仍保留尾点（真实 DNS 线格式不会出现，按计划源接受）。
+   - 其余建议性测试扩展（`getSecurityReport` 默认查询串、SSL 3.0/TLS 1.1 单独断言等）未全部补齐，现有测试已覆盖主路径与修复点。
+3. **任务评审 Minor**：Task 1 指出 DGA/TrimSuffix/死代码/过滤白名单测试缺口（已在收尾修复覆盖主要项）；Task 2 指出越界 dst_port 分支未显式测试与手动 Close 冗长（按计划源接受）；Task 3 指出大小写/边界/非数字参数测试缺口（已在收尾修复覆盖）；Task 4 指出 `getSecurityReport` 默认查询串测试缺口（非阻塞接受）；Task 5 指出加载闪烁与页码越界（已在收尾修复处理）。
+4. **产物与清理**：worktree 的 `web/node_modules` 符号链接未入库，合并前已删除；构建、TS 增量与 e2e 产物均未提交。合并后清理 worktree、分支、SDD 工作区与 `/tmp/acapa-plan15`。
+
+### 明确阶段限制
+
+见 spec §17.9.4：安全报告在查询时扫描既有事实表并实时评估（活动捕获 1 Hz 轮询会重复计算，后续可缓存/预聚合）；仅 9 条确定性启发式规则，不做外部情报库导入、离线加权信号评分库、GeoIP/ASN、信标统计检测或文件内容扫描；告警描述不回显密码/令牌；证书过期/尚未生效以抓包最后时间戳为基准；研判状态持久化、案件/证据导出与抑制/白名单规则留待 5b；旧捕获无需迁移即可评估。
+
+### 下一阶段交接
+
+阶段 5a 已交付安全模型与 9 条诊断规则引擎、只读存储查询、`/security` API、前端安全类型/辅助、安全态势页面（KPI、攻击链、告警队列/资产风险榜/IoC 指标、过滤与服务端分页、数据包下钻）及第六个 Playwright 验收。阶段 5b（第 16 份计划）继续研判工作流：告警裁决状态/备注持久化（含迁移）、抑制规则/白名单、案件与证据导出、扩展规则或离线指标评分；随后进入第 6 阶段报告与平台能力。
