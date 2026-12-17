@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { ruleLabel, SECURITY_RULES, TRIAGE_STATUS_OPTIONS, triageStatusColor, triageStatusLabel } from './security';
+import {
+  ruleLabel,
+  SECURITY_RULES,
+  securityRuleOptions,
+  TRIAGE_STATUS_OPTIONS,
+  triageStatusColor,
+  triageStatusLabel,
+  triageStatusOptions,
+} from './security';
 
 describe('security workflow helpers', () => {
   it('maps triage statuses with fallbacks', () => {
@@ -21,6 +29,14 @@ describe('security workflow helpers', () => {
     expect(triageStatusColor('confirmed')).toBe('success');
     expect(triageStatusColor('escalated')).toBe('warning');
     expect(triageStatusColor('constructor')).toBe('default');
+    expect(triageStatusLabel('pending', 'en')).toBe('Pending');
+    expect(triageStatusOptions('en').map((item) => item.label)).toEqual([
+      'Pending',
+      'Investigating',
+      'Confirmed',
+      'Dismissed',
+      'Escalated',
+    ]);
   });
 
   it('lists built-in rules and labels them', () => {
@@ -47,5 +63,8 @@ describe('security workflow helpers', () => {
     expect(ruleLabel('bogus')).toBe('bogus');
     expect(ruleLabel('')).toBe('—');
     expect(ruleLabel('toString')).toBe('toString');
+    expect(ruleLabel('port_scan', 'en')).toBe('Port Scan Suspicion');
+    expect(ruleLabel('large_transfer', 'en')).toBe('Large Data Transfer Suspicion');
+    expect(securityRuleOptions('en')[9].label).toBe('ICMP Sweep Suspicion');
   });
 });

@@ -83,5 +83,8 @@ describe('host helpers', () => {
     expect(dhcpKindLabel('Inform')).toBe('信息');
     expect(dhcpKindLabel('Custom')).toBe('Custom');
     expect(dhcpKindLabel('')).toBe('—');
+    expect(dhcpKindLabel('Discover', 'en')).toBe('Discover');
+    expect(dhcpKindLabel('Decline', 'en')).toBe('Decline');
+    expect(dhcpKindLabel('Custom', 'en')).toBe('Custom');
   });
 });

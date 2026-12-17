@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { reportExportURL } from '../api/report';
-import { REPORT_FORMATS, reportFormatLabel } from './report';
+import { REPORT_FORMATS, reportFormatLabel, reportFormats } from './report';
 
 describe('report helpers', () => {
   it('lists every export format in the expected order', () => {
@@ -29,6 +29,24 @@ describe('report helpers', () => {
     expect(reportFormatLabel('markdown')).toBe('导出 Markdown');
     expect(reportFormatLabel('ioc')).toBe('导出 IoC');
     expect(reportFormatLabel('pdf' as never)).toBe('pdf');
+  });
+
+  it('localizes report format labels and descriptions', () => {
+    const en = reportFormats('en');
+    expect(en.map((item) => item.label)).toEqual([
+      'Export Markdown',
+      'Export HTML',
+      'Export JSON',
+      'Export CSV',
+      'Export PCAP',
+      'Export IoC',
+    ]);
+    for (const item of en) {
+      expect(item.description.length).toBeGreaterThan(0);
+      expect(item.description).not.toBe(REPORT_FORMATS.find((zhItem) => zhItem.format === item.format)?.description);
+    }
+    expect(reportFormatLabel('markdown', 'en')).toBe('Export Markdown');
+    expect(reportFormatLabel('ioc', 'en')).toBe('Export IoC');
   });
 
   it('builds export URLs with the format query parameter', () => {

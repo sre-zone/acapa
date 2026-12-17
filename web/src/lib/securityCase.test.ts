@@ -14,5 +14,8 @@ describe('security case helpers', () => {
     expect(auditActionColor('triage')).toBe('blue');
     expect(auditActionColor('case.create')).toBe('green');
     expect(auditActionColor('constructor')).toBe('default');
+    expect(auditActionLabel('triage', 'en')).toBe('Triage Updated');
+    expect(auditActionLabel('suppression.create', 'en')).toBe('Suppression Added');
+    expect(auditActionLabel('case.delete', 'en')).toBe('Case Deleted');
   });
 });

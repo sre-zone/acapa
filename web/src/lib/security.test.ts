@@ -2,16 +2,21 @@ import { describe, expect, it } from 'vitest';
 import type { SecurityAlert, SecuritySummary } from '../api/types';
 import {
   attackTechnique,
+  auditActionLabel,
   categoryColor,
   categoryLabel,
   entityKindLabel,
   KILL_CHAIN_ORDER,
   killChainCounts,
   killChainLabel,
+  ruleLabel,
   SECURITY_CATEGORIES,
   SECURITY_SEVERITIES,
+  securityCategoryOptions,
+  securitySeverityOptions,
   severityColor,
   severityLabel,
+  triageStatusLabel,
 } from './security';
 
 const alert: SecurityAlert = {
@@ -86,6 +91,31 @@ describe('security helpers', () => {
       count: 1,
     });
     expect(killChainCounts(undefined).every((item) => item.count === 0)).toBe(true);
+  });
+
+  it('localizes labels in English while keeping Chinese defaults', () => {
+    expect(severityLabel('critical', 'en')).toBe('Critical');
+    expect(severityLabel('high', 'en')).toBe('High');
+    expect(categoryLabel('exfiltration', 'en')).toBe('Data Exfiltration');
+    expect(killChainLabel('credential-access', 'en')).toBe('Credential Access');
+    expect(killChainCounts(summary, 'en')[2]).toEqual({
+      stage: 'credential-access',
+      label: 'Credential Access',
+      count: 1,
+    });
+    expect(entityKindLabel('domain', 'en')).toBe('Domain');
+    expect(triageStatusLabel('confirmed', 'en')).toBe('Confirmed');
+    expect(ruleLabel('icmp_sweep', 'en')).toBe('ICMP Sweep Suspicion');
+    expect(auditActionLabel('case.create', 'en')).toBe('Case Created');
+    expect(securitySeverityOptions('en').map((item) => item.label)).toEqual([
+      'Critical',
+      'High',
+      'Medium',
+      'Low',
+      'Info',
+    ]);
+    expect(securitySeverityOptions().map((item) => item.label)).toEqual(['严重', '高危', '中危', '低危', '信息']);
+    expect(securityCategoryOptions('en')[4].label).toBe('File Transfer');
   });
 
   it('labels entity kinds and formats ATT&CK techniques', () => {

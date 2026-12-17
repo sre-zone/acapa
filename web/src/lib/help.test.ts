@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { HELP_API_ENDPOINTS, HELP_FILTER_EXAMPLES, HELP_SHORTCUTS } from './help';
+import {
+  HELP_API_ENDPOINTS,
+  HELP_FILTER_EXAMPLES,
+  HELP_SHORTCUTS,
+  helpApiEndpoints,
+  helpFilterExamples,
+  helpShortcuts,
+} from './help';
 
 describe('help content', () => {
   it('provides unique filter examples, shortcuts and API endpoints', () => {
@@ -13,5 +20,21 @@ describe('help content', () => {
     for (const item of [...HELP_FILTER_EXAMPLES, ...HELP_SHORTCUTS, ...HELP_API_ENDPOINTS]) {
       expect(item.description.length).toBeGreaterThan(0);
     }
+  });
+
+  it('localizes help descriptions in English', () => {
+    const filters = helpFilterExamples('en');
+    expect(filters).toHaveLength(7);
+    expect(filters[0].description).toBe('All TCP packets');
+    expect(filters[6].expression).toBe('(icmp || icmpv6) && ip.addr==10.0.0.1');
+    const shortcuts = helpShortcuts('en');
+    expect(shortcuts).toHaveLength(3);
+    expect(shortcuts.map((item) => item.keys)).toEqual(['↑ / ↓', 'Enter', 'Esc']);
+    for (const item of shortcuts) expect(item.description.length).toBeGreaterThan(0);
+    const endpoints = helpApiEndpoints('en');
+    expect(endpoints).toHaveLength(7);
+    expect(endpoints[6].path).toBe('/api/v1/captures/{id}/report/export?format=markdown');
+    for (const item of endpoints) expect(item.description.length).toBeGreaterThan(0);
+    expect(helpFilterExamples()).toEqual(HELP_FILTER_EXAMPLES);
   });
 });

@@ -36,6 +36,11 @@ describe('i18n messages', () => {
     );
     expect(translate('en', 'topology.kind.internal')).toBe('Internal');
     expect(translate('zh', 'packets.chip.httpRequest')).toBe('HTTP 请求');
+    expect(translate('en', 'security.rule.icmp_sweep')).toBe('ICMP Sweep Suspicion');
+    expect(translate('en', 'report.format.markdown.label')).toBe('Export Markdown');
+    expect(translate('en', 'hosts.dhcp.discover')).toBe('Discover');
+    expect(translate('en', 'help.filter.tcp')).toBe('All TCP packets');
+    expect(translate('zh', 'help.title')).toBe('使用帮助');
   });
 
   it('normalizes and loads a stored language with safe fallbacks', () => {

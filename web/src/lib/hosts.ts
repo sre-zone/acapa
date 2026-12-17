@@ -1,4 +1,6 @@
 import type { ARPPair, DHCPEvent, HostStat } from '../api/types';
+import { translate } from '../i18n/messages';
+import type { Lang, MessageKey } from '../i18n/messages';
 
 export function hostFilter(host: HostStat): string {
   return `ip.addr==${host.ip}`;
@@ -28,18 +30,18 @@ export function filterHosts(hosts: HostStat[], query: string): HostStat[] {
   });
 }
 
-const DHCP_KIND_LABELS: Record<string, string> = {
-  Discover: '发现',
-  Offer: '提供',
-  Request: '请求',
-  Ack: '确认',
-  Nak: '拒绝',
-  Release: '释放',
-  Decline: '拒绝分配',
-  Inform: '信息',
+const DHCP_KIND_KEYS: Record<string, MessageKey> = {
+  Discover: 'hosts.dhcp.discover',
+  Offer: 'hosts.dhcp.offer',
+  Request: 'hosts.dhcp.request',
+  Ack: 'hosts.dhcp.ack',
+  Nak: 'hosts.dhcp.nak',
+  Release: 'hosts.dhcp.release',
+  Decline: 'hosts.dhcp.decline',
+  Inform: 'hosts.dhcp.inform',
 };
 
-export function dhcpKindLabel(kind: string): string {
+export function dhcpKindLabel(kind: string, lang: Lang = 'zh'): string {
   if (!kind) return '—';
-  return DHCP_KIND_LABELS[kind] ?? kind;
+  return Object.hasOwn(DHCP_KIND_KEYS, kind) ? translate(lang, DHCP_KIND_KEYS[kind]) : kind;
 }
