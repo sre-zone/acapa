@@ -45,6 +45,12 @@ describe('i18n messages', () => {
     expect(translate('en', 'app.credentials.source.http_form')).toBe('HTTP Form');
     expect(translate('zh', 'app.tls.certTotal', { total: '3' })).toBe('共 3 张');
     expect(translate('en', 'app.tls.certTotal', { total: '3' })).toBe('3 certificates');
+    expect(translate('en', 'security.title')).toBe('Security Analysis & Posture');
+    expect(translate('zh', 'security.tab.alerts')).toBe('告警队列');
+    expect(translate('en', 'security.triage.titleAlert', { title: 'DGA' })).toBe('Triage Alert: DGA');
+    expect(translate('en', 'security.caseAlertLabel', { severity: 'High', title: 'X', rule: 'port_scan' })).toBe(
+      'High X (port_scan)',
+    );
   });
 
   it('normalizes and loads a stored language with safe fallbacks', () => {
