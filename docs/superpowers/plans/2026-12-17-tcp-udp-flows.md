@@ -4638,3 +4638,30 @@ git commit -m "feat: add flow analysis page and follow stream drawer"
 
 ---
 
+
+## 执行后修订（2026-12-17）
+
+按 Subagent-driven 方式在 worktree `app-flows` 执行 5 个任务并 fast-forward 合并到本地 `main`。实现提交为 `ca2facb`（Task 1）、`ed5f217`（Task 2）、`0a86a65`（Task 3）、`fcf69e4`（Task 4）、`2b404ab`（Task 5）、收尾修复 `da59872` + `ed1c370` + `bfbaacb`。整分支终审结论 **Ready to merge with fixes**（无 Critical，2 个 Important + 若干 Minor），首轮收尾修复后又经定向复审补修 `SegmentOf` 的过宽拒绝，最终复审 Approved / Ready to merge。合并后 `main` 代码提交为 `bfbaacb`。
+
+### 最终验证（合并后 main，`bfbaacb`）
+
+- Go：`gofmt -l internal cmd` 无输出，`go vet ./...` 无输出，`go test -count=1 ./...` 全通过，顶层 `--- PASS` 297 行（起点 284）；`go.mod`、`go.sum`、`web/pnpm-lock.yaml` 未变化；无数据库迁移。
+- 前端：`npx tsc --noEmit` 通过；`pnpm test` 14 个文件 64 个测试通过；`pnpm build` 成功；`pnpm e2e` 4 个 Playwright 验收通过（约 20.0 秒）。
+- 任务评审：Task 1–5 均 Spec/Quality Approved（无任务内修复轮次）；最终整分支终审、收尾补丁与二次定向复审均通过。
+
+### 裁决与修复记录
+
+1. **终审 Important — 空筛选时传输层 Tabs 消失（已修复 `da59872`）**：`Flows` 页面原先仅在 `total > 0` 分支渲染 Tabs/表格，TCP-only 捕获切到 `UDP` 后显示 `Empty` 且无法切回。裁定把传输层 Tabs 无条件渲染在空状态上方；Playwright 第三用例（TCP-only 凭据夹具）追加“进入流分析 → 切 UDP 显示暂无流数据 → 全部 Tabs 仍可见 → 切回全部恢复行”的断言。
+2. **终审 Important — FlowStream 重组前无界累积内存（已修复 `da59872`）**：原先扫描全部匹配包并保存每段载荷，仅在重组时按 2 MiB 截断，超大流会占用约 2 倍流量内存。裁定增加每方向输入预算 `maxStreamInputBytes = MaxStreamBytes + 64 KiB`，查询带 `p.payload_len` 与 `p.malformed = 0`，未选中方向在 `SegmentOf` 前跳过，预算耗尽后不再解码并把截断传播到选中方向的 `truncated`；测试覆盖 37×60KB 流返回 `2 MiB + truncated=true`、garbage/empty raw 的容错、SYN 载荷序列。
+3. **Minor — `SegmentOf` 误拒应用层解码失败（先 `da59872` 引入，后 `bfbaacb` 修复）**：初版修复用 `pkt.ErrorLayer() != nil` 整体拒绝，会误丢 UDP/53 非 DNS、443 非 TLS 等合法传输层载荷。定向复审发现后改为按 `pkt.Layers()` 顺序：遇到 TCP/UDP 即返回其载荷（忽略之后的 DecodeFailure），仅当传输层之前出现 `DecodeFailure` 或传输层头零值/截断时返回 false；同时保留截断 TCP 头的 false 测试并新增 UDP/53 非 DNS 载荷仍返回原载荷的测试。
+4. **SYN 载荷序列号修正（已修复 `ed1c370`）**：收尾修复的初始测试说明存在 off-by-one，实现者曾移除 SYN 载荷 `Seq+1` 以迎合测试；发现后按 spec §17.7.2 恢复 `seqStart++`，测试改为 SYN seq 100 载荷 `X`（实际起点 101）+ 数据 seq 102 `Y` → 重组 `XY`。裁定以 spec 为准，计划补充说明测试数据；后续补丁仅影响测试数据，不影响 API。
+5. **其他 Minor 处理与接受**：
+   - 测试缺口已补：`/flows?offset=1073741824` 成功与 `1073741825` 400、POST 405 `Allow: GET` 断言、`FlowStream` 截断/垃圾 raw/SYN 载荷测试、UDP/53 回归测试。
+   - 缺失捕获的 `/flows/stream` 404 消息统一为 `flow not found in capture N`（状态码/错误码正确，与其他路由消息略不同）：接受，不额外增加查询。
+   - 输入预算在 SQL 行读取并解码后才检查单段载荷（预算内仍会解码单个超大记录，IPv4 单帧上限 ~64 KiB）：接受为当前阶段资源边界，后续可进一步在扫描前限制。
+   - worktree 的 `web/node_modules` 符号链接未入库，合并前已删除；`.superpowers`、构建与 e2e 产物均未提交。
+6. **明确阶段限制（spec §17.7.4）**：流列表仅包含 IPv4/IPv6 且源/目的端口已知的 TCP/UDP 包；TCP 状态为简化启发式、RTT 仅计算 SYN→SYN-ACK；TCP 重组按 32 位序列差值窗口排序、缺口补零、单方向输出 2 MiB（输入预算约 2.06 MiB），不做应用层解密/跨抓包重组；UDP 按抓包顺序拼接；`malformed=1` 的包不进入 Follow Stream；流列表为查询时全量扫描聚合，活动捕获 1 Hz 轮询会重复聚合；无数据库迁移，旧捕获可直接计算流。
+
+### 下一阶段交接
+
+阶段 4a 已交付流模型/聚合/重组引擎、`FlowReport`/`FlowStream` 存储查询、`/flows` 与 `/flows/stream` API、前端“流分析”页面与追踪流抽屉或第四个 Playwright 验收。阶段 4b（第 14 份计划）继续主机清单/取证页面：复用既有 `/api/v1/captures/{id}/hosts`、`/hosts/arp`、`/hosts/dhcp` 与 `HostStat`（MAC 厂商、OS TTL 猜测、端口、DHCP 主机名、ARP 绑定），补齐主机/ARP/DHCP 前端页面与导航，并视需要把流与主机联动；随后进入第 5 阶段安全分析与研判、第 6 阶段报告与平台能力。清理：worktree、分支、SDD 工作区与 `/tmp/acapa-plan13` 已删除；本计划与 spec 同步提交到仓库。
