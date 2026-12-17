@@ -433,3 +433,57 @@ export interface FileReport {
   total_bytes: number;
   items: FileInfo[];
 }
+
+export interface Flow {
+  transport: string;
+  a_ip: string;
+  a_port: number;
+  b_ip: string;
+  b_port: number;
+  service: string;
+  state: string;
+  packets: number;
+  bytes: number;
+  packets_ab: number;
+  bytes_ab: number;
+  packets_ba: number;
+  bytes_ba: number;
+  first_ts: string | null;
+  last_ts: string | null;
+  duration_s: number;
+  rate_bps: number;
+  rtt_ms: number | null;
+  retrans: number;
+  dup_ack: number;
+  zero_window: number;
+  gap: number;
+}
+
+export interface FlowSummary {
+  flows: number;
+  tcp: number;
+  udp: number;
+  established: number;
+  retrans: number;
+  avg_rtt_ms: number;
+}
+
+export interface FlowReport {
+  total: number;
+  items: Flow[];
+  summary: FlowSummary;
+}
+
+export interface FlowStream {
+  transport: string;
+  a_ip: string;
+  a_port: number;
+  b_ip: string;
+  b_port: number;
+  direction: string;
+  a_to_b: string;
+  b_to_a: string;
+  a_to_b_bytes: number;
+  b_to_a_bytes: number;
+  truncated: boolean;
+}

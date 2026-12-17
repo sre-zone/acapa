@@ -1,5 +1,7 @@
 import { apiGet } from './client';
 import type {
+  FlowReport,
+  FlowStream,
   LengthHistogram,
   ProtocolTimeline,
   ServiceStat,
@@ -73,4 +75,50 @@ export function getTCPEvents(captureId: number, buckets = 120): Promise<TCPEvent
 
 export function getTCPFlagStats(captureId: number): Promise<{ items: TCPFlagStat[] }> {
   return apiGet<{ items: TCPFlagStat[] }>(`/api/v1/captures/${captureId}/stats/tcp-flags`);
+}
+
+export type FlowTransport = 'all' | 'tcp' | 'udp';
+export type FlowSort = 'bytes' | 'packets' | 'start' | 'duration' | 'retrans' | 'rtt';
+export type FlowDirection = 'both' | 'a_to_b' | 'b_to_a';
+
+export function getFlows(
+  captureId: number,
+  options: {
+    transport?: FlowTransport;
+    sort?: FlowSort;
+    order?: TrafficOrder;
+    limit?: number;
+    offset?: number;
+  } = {},
+): Promise<FlowReport> {
+  const qs = queryString({
+    transport: options.transport ?? 'all',
+    sort: options.sort ?? 'bytes',
+    order: options.order ?? 'desc',
+    limit: options.limit ?? 50,
+    offset: options.offset ?? 0,
+  });
+  return apiGet<FlowReport>(`/api/v1/captures/${captureId}/flows?${qs}`);
+}
+
+export function getFlowStream(
+  captureId: number,
+  options: {
+    transport: 'tcp' | 'udp';
+    a_ip: string;
+    a_port: number;
+    b_ip: string;
+    b_port: number;
+    direction?: FlowDirection;
+  },
+): Promise<FlowStream> {
+  const qs = queryString({
+    transport: options.transport,
+    a_ip: options.a_ip,
+    a_port: options.a_port,
+    b_ip: options.b_ip,
+    b_port: options.b_port,
+    direction: options.direction ?? 'both',
+  });
+  return apiGet<FlowStream>(`/api/v1/captures/${captureId}/flows/stream?${qs}`);
 }
