@@ -550,13 +550,28 @@ export function buildSecurityPcap(): Buffer {
   return Buffer.concat(records);
 }
 
-function icmpEchoFrame(id: number, dstOctet: number): Buffer {
+function icmpChecksum(buffer: Buffer): number {
+  let sum = 0;
+  for (let i = 0; i < buffer.length; i += 2) {
+    sum += buffer[i] << 8;
+    if (i + 1 < buffer.length) {
+      sum += buffer[i + 1];
+    }
+  }
+  while (sum > 0xffff) {
+    sum = (sum & 0xffff) + (sum >>> 16);
+  }
+  return ~sum & 0xffff;
+}
+
+function icmpEchoFrame(id: number, seq: number, dstOctet: number): Buffer {
   const icmp = Buffer.alloc(12);
   icmp[0] = 8;
   icmp[1] = 0;
   icmp.writeUInt16BE(id & 0xffff, 4);
-  icmp.writeUInt16BE(1, 6);
+  icmp.writeUInt16BE(seq & 0xffff, 6);
   icmp.write('ping', 8, 'ascii');
+  icmp.writeUInt16BE(icmpChecksum(icmp), 2);
   const src = ipv4(10, 0, 9, 9);
   const dst = ipv4(10, 0, 9, dstOctet);
   const ip = ipv4Header(1, src, dst, 20 + icmp.length, id);
@@ -573,7 +588,7 @@ export function buildExtendedPcap(): Buffer {
   globalHeader.writeUInt32LE(65535, 16);
   globalHeader.writeUInt32LE(1, 20);
 
-  const frames = [1, 2, 3, 4, 5].map((dstOctet, index) => icmpEchoFrame(index + 1, dstOctet));
+  const frames = [1, 2, 3, 4, 5].map((dstOctet, index) => icmpEchoFrame(index + 1, index + 1, dstOctet));
   const records: Buffer[] = [globalHeader];
   frames.forEach((frame, index) => {
     const header = Buffer.alloc(16);

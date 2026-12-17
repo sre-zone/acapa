@@ -76,7 +76,7 @@ func ValidSeverityFilter(s string) bool {
 	return s == "" || s == "all" || severities[s]
 }
 
-// ValidCategoryFilter accepts "", "all" or one of recon/credential/c2/tls/file.
+// ValidCategoryFilter accepts "", "all" or one of recon/credential/c2/tls/file/exfiltration.
 func ValidCategoryFilter(s string) bool {
 	s = strings.ToLower(strings.TrimSpace(s))
 	return s == "" || s == "all" || categories[s]

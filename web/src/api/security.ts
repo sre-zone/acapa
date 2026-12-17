@@ -2,7 +2,7 @@ import { apiDelete, apiGet, apiPatch, apiPost } from './client';
 import type { AlertTriage, AuditReport, Case, SecurityReport, Suppression } from './types';
 
 export type SecuritySeverity = 'all' | 'critical' | 'high' | 'medium' | 'low' | 'info';
-export type SecurityCategory = 'all' | 'recon' | 'credential' | 'c2' | 'tls' | 'file';
+export type SecurityCategory = 'all' | 'recon' | 'credential' | 'c2' | 'tls' | 'file' | 'exfiltration';
 
 export function getSecurityReport(
   captureId: number,

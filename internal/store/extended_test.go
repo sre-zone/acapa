@@ -111,6 +111,19 @@ func TestSecurityExtendedRules(t *testing.T) {
 	if a := asset["10.0.9.2"]; a.Confidence != 85 {
 		t.Errorf("asset 10.0.9.2 = %+v", a)
 	}
+	ioc := map[string]model.IoC{}
+	for _, i := range report.IoCs {
+		if i.Confidence <= 0 {
+			t.Errorf("ioc %s:%s confidence = %d, want > 0", i.Kind, i.Value, i.Confidence)
+		}
+		ioc[i.Kind+":"+i.Value] = i
+	}
+	if i := ioc[model.EntityIP+":10.0.9.9"]; i.Confidence != 90 || i.Score != 85 {
+		t.Errorf("ioc 10.0.9.9 = %+v, want score 85 confidence 90", i)
+	}
+	if i := ioc[model.EntityIP+":8.8.8.8"]; i.Confidence != 85 || i.Score != 80 {
+		t.Errorf("ioc 8.8.8.8 = %+v, want score 80 confidence 85", i)
+	}
 	exfil, err := s.SecurityReport(ctx, c.ID, "all", "exfiltration", 100, 0)
 	if err != nil || exfil.Total != 1 || len(exfil.Items) != 1 || exfil.Items[0].RuleID != "large_transfer" ||
 		exfil.Summary.Total != 3 {

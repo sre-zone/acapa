@@ -741,7 +741,6 @@ test('export case evidence and audit actions', async ({ page }) => {
   await expect(panel.locator('.packet-table')).toContainText('研判更新');
 });
 
-
 test('flag ICMP sweep and show confidence', async ({ page }) => {
   await page.goto('/');
   await page.locator('input[type="file"]').setInputFiles({
@@ -774,6 +773,7 @@ test('flag ICMP sweep and show confidence', async ({ page }) => {
 
   await card.getByRole('tab', { name: 'IoC 指标' }).click();
   panel = card.getByRole('tabpanel');
+  await expect(panel.locator('.packet-table')).toContainText('置信度');
   await expect(panel.locator('.packet-table')).toContainText('10.0.9.9');
   await expect(panel.locator('.packet-table')).toContainText('70%');
 });

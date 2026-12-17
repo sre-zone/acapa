@@ -92,13 +92,28 @@ func TestSecurityExtendedRulesEndpoint(t *testing.T) {
 	if _, ok := rules["large_transfer"]; !ok {
 		t.Errorf("missing large_transfer in %+v", report.Items)
 	}
-	if len(report.Assets) == 0 || report.Assets[0].Confidence == 0 {
-		t.Errorf("assets missing confidence: %+v", report.Assets)
+	if len(report.Assets) == 0 || len(report.IoCs) == 0 {
+		t.Fatalf("assets/iocs missing: assets=%+v iocs=%+v", report.Assets, report.IoCs)
 	}
-	for _, i := range report.IoCs {
-		if i.Confidence == 0 {
-			t.Errorf("ioc missing confidence: %+v", i)
+	assets := map[string]model.AssetRisk{}
+	for _, a := range report.Assets {
+		if a.Confidence <= 0 {
+			t.Errorf("asset %s confidence = %d, want > 0", a.Asset, a.Confidence)
 		}
+		assets[a.Asset] = a
+	}
+	iocs := map[string]model.IoC{}
+	for _, i := range report.IoCs {
+		if i.Confidence <= 0 {
+			t.Errorf("ioc %s:%s confidence = %d, want > 0", i.Kind, i.Value, i.Confidence)
+		}
+		iocs[i.Kind+":"+i.Value] = i
+	}
+	if a := assets["10.0.9.9"]; a.Confidence != 90 {
+		t.Errorf("asset 10.0.9.9 = %+v, want confidence 90", a)
+	}
+	if i := iocs[model.EntityIP+":8.8.8.8"]; i.Confidence != 85 {
+		t.Errorf("ioc 8.8.8.8 = %+v, want confidence 85", i)
 	}
 	var exfil model.SecurityReport
 	res = call(t, api.Routes(), http.MethodGet, base+"?category=exfiltration")

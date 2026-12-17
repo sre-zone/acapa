@@ -177,7 +177,24 @@ func TestExtendedRuleBoundaries(t *testing.T) {
 		t.Errorf("exact threshold transfer = %+v", r.Items)
 	}
 	if r := Report(Facts{Packets: []PacketFact{{Seq: 1, SrcIP: "10.0.9.9", DstIP: "8.8.8.8", WireLen: 2000000}}}, Options{Limit: 10}); r.Total != 1 {
-		t.Errorf("self-pair skipped? got %+v", r.Items)
+		t.Errorf("single-packet large transfer not triggered: %+v", r.Items)
+	}
+	emptyIPs := Facts{Packets: []PacketFact{
+		{Seq: 1, TSNs: ns(1), SrcIP: "10.0.9.9", DstIP: "", Protocol: "ICMP"},
+		{Seq: 2, TSNs: ns(2), SrcIP: "", DstIP: "10.0.9.1", Protocol: "ICMP"},
+		{Seq: 3, TSNs: ns(3), SrcIP: "10.0.9.9", DstIP: "", Protocol: "ICMP"},
+		{Seq: 4, TSNs: ns(4), SrcIP: "10.0.9.9", DstIP: "", Protocol: "ICMP"},
+		{Seq: 5, TSNs: ns(5), SrcIP: "10.0.9.9", DstIP: "", Protocol: "ICMP"},
+	}}
+	if r := Report(emptyIPs, Options{Limit: 10}); r.Total != 0 {
+		t.Errorf("ICMP with empty IPs triggered: %+v", r.Items)
+	}
+	zeroLen := Facts{Packets: []PacketFact{
+		{Seq: 1, TSNs: ns(1), SrcIP: "10.0.9.9", DstIP: "8.8.8.8", WireLen: 0},
+		{Seq: 2, TSNs: ns(2), SrcIP: "10.0.9.9", DstIP: "8.8.8.8", WireLen: 0},
+	}}
+	if r := Report(zeroLen, Options{Limit: 10}); r.Total != 0 {
+		t.Errorf("zero-length transfer triggered: %+v", r.Items)
 	}
 	same := Facts{Packets: []PacketFact{{Seq: 1, SrcIP: "10.0.9.9", DstIP: "10.0.9.9", WireLen: 2000000}}}
 	if r := Report(same, Options{Limit: 10}); r.Total != 0 {
@@ -190,5 +207,30 @@ func TestExtendedRuleBoundaries(t *testing.T) {
 	weak := Facts{TLS: []TLSFact{{Seq: 1, SrcIP: "10.0.9.1", DstIP: "10.0.9.2", SelectedCipher: " 0x000A "}}}
 	if r := Report(weak, Options{Limit: 10}); r.Total != 1 || r.Items[0].RuleID != "weak_cipher" {
 		t.Errorf("weak cipher = %+v", r.Items)
+	}
+}
+
+func TestWeakCipherAggregatesReversedEndpoints(t *testing.T) {
+	base := time.Date(2026, 7, 29, 11, 58, 42, 0, time.UTC)
+	ns := func(sec int64) int64 { return base.Add(time.Duration(sec) * time.Second).UnixNano() }
+	facts := Facts{TLS: []TLSFact{
+		{Seq: 10, TSNs: ns(10), SrcIP: "10.0.9.2", DstIP: "10.0.9.1", SNI: "example.com", SelectedCipher: "0x0004"},
+		{Seq: 12, TSNs: ns(12), SrcIP: "10.0.9.1", DstIP: "10.0.9.2", SNI: "example.com", SelectedCipher: "0x0004"},
+	}}
+	report := Report(facts, Options{Limit: 10})
+	if report.Total != 1 || len(report.Items) != 1 {
+		t.Fatalf("weak cipher aggregation = total %d items %+v", report.Total, report.Items)
+	}
+	alert := report.Items[0]
+	if alert.RuleID != "weak_cipher" || alert.Count != 2 || alert.EvidenceSeq != 10 ||
+		alert.Filter != "tls && ip.addr==10.0.9.1 && ip.addr==10.0.9.2" {
+		t.Errorf("weak cipher aggregate = %+v", alert)
+	}
+	if alert.FirstTS == nil || alert.LastTS == nil ||
+		alert.FirstTS.Time.UnixNano() != ns(10) || alert.LastTS.Time.UnixNano() != ns(12) {
+		t.Errorf("weak cipher range = first %v last %v", alert.FirstTS, alert.LastTS)
+	}
+	if !containsEntity(alert.Entities, model.EntityDomain, "example.com") {
+		t.Errorf("weak cipher entities = %+v", alert.Entities)
 	}
 }

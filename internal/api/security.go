@@ -58,7 +58,7 @@ func (a *API) securityReport(w http.ResponseWriter, r *http.Request) {
 	}
 	category := strings.ToLower(queryText(r, "category"))
 	if !security.ValidCategoryFilter(category) {
-		writeError(w, r, badRequest("invalid category %q: want recon, credential, c2, tls, file or all", queryText(r, "category")))
+		writeError(w, r, badRequest("invalid category %q: want recon, credential, c2, tls, file, exfiltration or all", queryText(r, "category")))
 		return
 	}
 	report, err := a.store.SecurityReport(r.Context(), captureID, severity, category, limit, offset)
