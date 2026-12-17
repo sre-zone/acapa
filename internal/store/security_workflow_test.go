@@ -130,7 +130,10 @@ func TestSecurityWorkflowPersistence(t *testing.T) {
 	if _, err := s.SetAlertTriage(ctx, c.ID, scanID, model.TriageInvestigating, "second pass"); err != nil {
 		t.Fatal(err)
 	}
-	report, _ = s.SecurityReport(ctx, c.ID, "all", "all", 100, 0)
+	report, err = s.SecurityReport(ctx, c.ID, "all", "all", 100, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, a := range report.Items {
 		if a.ID == scanID && (a.Status != model.TriageInvestigating || a.Note != "second pass") {
 			t.Errorf("updated triage = %+v", a)
@@ -176,7 +179,7 @@ func TestSecurityWorkflowPersistence(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if dup.ID != sup.ID || dup.Note != "updated noise" {
+	if dup.ID != sup.ID || dup.Note != "updated noise" || !dup.CreatedAt.Time.Equal(sup.CreatedAt.Time) {
 		t.Errorf("duplicate suppression = %+v, want id %d with updated note", dup, sup.ID)
 	}
 	if _, err := s.CreateSuppression(ctx, c.ID, "cleartext_credentials", "10.0.0.1", "value match"); err != nil {

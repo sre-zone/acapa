@@ -93,11 +93,12 @@ export default function Security() {
 
   const saveTriage = async () => {
     if (!selectedAlert) return;
+    const alertID = selectedAlert.id;
     setSavingTriage(true);
     try {
-      await updateAlertTriage(capture.id, selectedAlert.id, { status: triageStatus, note: triageNote });
+      await updateAlertTriage(capture.id, alertID, { status: triageStatus, note: triageNote });
       message.success('研判状态已保存');
-      setSelectedAlert(null);
+      setSelectedAlert((current) => (current?.id === alertID ? null : current));
       await queryClient.invalidateQueries({ queryKey: ['security'] });
     } catch (err) {
       message.error(`保存研判失败：${errorMessage(err)}`);
@@ -107,10 +108,19 @@ export default function Security() {
   };
 
   const addSuppression = async () => {
+    const value = suppressionValue.trim();
+    const note = suppressionNote.trim();
+    const existing = suppressionsQuery.data?.items.find(
+      (item) => item.rule_id === suppressionRule && item.value === value,
+    );
     setSavingSuppression(true);
     try {
-      await createSuppression(capture.id, { rule_id: suppressionRule, value: suppressionValue, note: suppressionNote });
-      message.success('抑制规则已添加');
+      await createSuppression(capture.id, {
+        rule_id: suppressionRule,
+        value: suppressionValue,
+        note: note === '' && existing ? existing.note : suppressionNote,
+      });
+      message.success(existing ? '抑制规则已更新' : '抑制规则已添加');
       setSuppressionValue('');
       setSuppressionNote('');
       await queryClient.invalidateQueries({ queryKey: ['security'] });
@@ -542,7 +552,9 @@ export default function Security() {
       {body}
       <Drawer
         open={selectedAlert !== null}
-        onClose={() => setSelectedAlert(null)}
+        onClose={() => {
+          if (!savingTriage) setSelectedAlert(null);
+        }}
         width={520}
         title={selectedAlert ? `研判告警：${selectedAlert.title}` : '研判告警'}
         destroyOnHidden
@@ -574,7 +586,7 @@ export default function Security() {
             </div>
           )}
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-            <Button onClick={() => setSelectedAlert(null)}>取消</Button>
+            <Button disabled={savingTriage} onClick={() => setSelectedAlert(null)}>取消</Button>
             <Button type="primary" loading={savingTriage} onClick={saveTriage}>
               保存研判
             </Button>

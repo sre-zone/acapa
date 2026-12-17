@@ -639,6 +639,7 @@ test('triage alerts and manage suppression rules', async ({ page }) => {
   await expect(rows).toHaveCount(8);
   await expect(panel.locator('.packet-table')).not.toContainText('dga_domain');
   await expect(card.locator('.kpi-grid')).toContainText('已抑制');
+  await expect(card.locator('.kpi-card', { hasText: '已抑制' })).toContainText('1');
 
   await card.getByRole('tab', { name: '抑制规则' }).click();
   panel = card.getByRole('tabpanel');
@@ -651,5 +652,6 @@ test('triage alerts and manage suppression rules', async ({ page }) => {
   panel = card.getByRole('tabpanel');
   rows = panel.locator('.packet-table tbody tr.ant-table-row');
   await expect(rows).toHaveCount(9);
+  await expect(card.locator('.kpi-card', { hasText: '已抑制' })).toContainText('0');
   await expect(rows.filter({ hasText: 'dga_domain' })).toContainText('已确认');
 });

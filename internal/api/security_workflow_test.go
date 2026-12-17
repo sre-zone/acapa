@@ -148,6 +148,7 @@ func TestSecurityWorkflowEndpoints(t *testing.T) {
 		`{"status":"","note":""}`,
 		`{"status":"confirmed","note":"` + strings.Repeat("x", 2001) + `"}`,
 		`{`,
+		`{"status":"confirmed","note":""}{"x":1}`,
 	} {
 		wantError(t, callBody(t, h, http.MethodPatch, base+"/alerts/"+scanID, body), http.StatusBadRequest, "bad_request")
 	}
@@ -212,6 +213,7 @@ func TestSecurityWorkflowEndpoints(t *testing.T) {
 		wantError(t, callBody(t, h, http.MethodPost, base+"/suppressions", body), http.StatusBadRequest, "bad_request")
 	}
 	wantError(t, callBody(t, h, http.MethodPost, "/api/v1/captures/999/security/suppressions", `{"rule_id":"port_scan"}`), http.StatusNotFound, "not_found")
+	wantError(t, call(t, h, http.MethodGet, "/api/v1/captures/999/security/suppressions"), http.StatusNotFound, "not_found")
 	res = call(t, h, http.MethodDelete, base+"/suppressions")
 	wantError(t, res, http.StatusMethodNotAllowed, "method_not_allowed")
 	if allow := res.header.Get("Allow"); allow != "GET, POST" {
