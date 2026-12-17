@@ -1031,7 +1031,7 @@ test('show hosts, report and help pages in English', async ({ page }) => {
   });
   const row = page.locator('tr', { hasText: 'l10n-pages.pcap' }).first();
   await expect(row).toBeVisible();
-  await expect(row).toContainText('20', { timeout: 15_000 });
+  await expect(row.locator('td').nth(2)).toHaveText('20', { timeout: 15_000 });
   await row.getByRole('button', { name: 'Open' }).click();
   await expect(page).toHaveURL(/\/captures\/\d+\/overview$/);
 

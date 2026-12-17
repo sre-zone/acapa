@@ -134,7 +134,10 @@ export const KILL_CHAIN_ORDER = [
 ];
 
 function localizeOptions(order: string[], keys: Record<string, MessageKey>, lang: Lang): SecurityOption[] {
-  return order.map((value) => ({ value, label: translate(lang, keys[value]) }));
+  return order.map((value) => ({
+    value,
+    label: Object.hasOwn(keys, value) ? translate(lang, keys[value]) : value,
+  }));
 }
 
 export const SECURITY_SEVERITIES: SecurityOption[] = localizeOptions(SEVERITY_ORDER, SEVERITY_KEYS, 'zh');
