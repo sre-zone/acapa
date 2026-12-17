@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { App, Button, Input, Select } from 'antd';
 import { activeChipKey, PACKET_CHIPS } from '../../../lib/packetChips';
 import type { PacketQuery } from '../../../lib/filters';
+import { useI18n } from '../../../i18n';
 
 interface Filters {
   protocols: string[];
@@ -11,7 +12,6 @@ interface Filters {
   filter: string;
 }
 
-const FILTER_PLACEHOLDER = '显示过滤器，例如 tcp.port==443 && ip.addr==192.168.1.0/24';
 
 export function FilterBar({
   query,
@@ -25,6 +25,7 @@ export function FilterBar({
   onReset: () => void;
 }) {
   const { message } = App.useApp();
+  const { t } = useI18n();
   const [protocols, setProtocols] = useState<string[]>(query.protocols);
   const [ip, setIp] = useState(query.ip);
   const [port, setPort] = useState(query.port);
@@ -44,7 +45,7 @@ export function FilterBar({
     const portText = port.trim();
     if (portText !== '') {
       if (!/^\d+$/.test(portText) || Number(portText) > 65535) {
-        message.error('端口必须是 0 到 65535 的整数');
+        message.error(t('packets.portError'));
         return null;
       }
     }
@@ -70,7 +71,7 @@ export function FilterBar({
       <div className="filter-expression-row">
         <span className="filter-label">FILTER</span>
         <Input
-          placeholder={FILTER_PLACEHOLDER}
+          placeholder={t('packets.filterPlaceholder')}
           value={filter}
           allowClear
           onChange={(e) => setFilter(e.target.value)}
@@ -81,7 +82,7 @@ export function FilterBar({
         <Select
           mode="multiple"
           allowClear
-          placeholder="协议（可多选）"
+          placeholder={t('packets.filter.protocols')}
           value={protocols}
           options={protocolOptions.map((name) => ({ label: name, value: name }))}
           onChange={(value: string[]) => setProtocols(value)}
@@ -89,7 +90,7 @@ export function FilterBar({
           maxTagCount="responsive"
         />
         <Input
-          placeholder="地址（精确匹配）"
+          placeholder={t('packets.filter.address')}
           value={ip}
           allowClear
           onChange={(e) => setIp(e.target.value)}
@@ -97,7 +98,7 @@ export function FilterBar({
           style={{ width: 180 }}
         />
         <Input
-          placeholder="端口（0-65535）"
+          placeholder={t('packets.filter.port')}
           value={port}
           allowClear
           onChange={(e) => setPort(e.target.value)}
@@ -105,7 +106,7 @@ export function FilterBar({
           style={{ width: 150 }}
         />
         <Input
-          placeholder="关键字"
+          placeholder={t('packets.filter.keyword')}
           value={q}
           allowClear
           onChange={(e) => setQ(e.target.value)}
@@ -113,7 +114,7 @@ export function FilterBar({
           style={{ width: 180 }}
         />
         <Button type="primary" onClick={apply}>
-          应用
+          {t('common.apply')}
         </Button>
         <Button
           onClick={() => {
@@ -125,7 +126,7 @@ export function FilterBar({
             onReset();
           }}
         >
-          重置
+          {t('common.reset')}
         </Button>
       </div>
       <div className="filter-chips">
@@ -136,7 +137,7 @@ export function FilterBar({
             type={chipKey === chip.key ? 'primary' : 'default'}
             onClick={() => applyChip(chip.expression)}
           >
-            {chip.label}
+            {t(chip.labelKey)}
           </Button>
         ))}
       </div>

@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
+import { translate } from '../i18n/messages';
 import { activeChipKey, PACKET_CHIPS } from './packetChips';
 
 describe('PACKET_CHIPS', () => {
-  it('starts with 全部 and covers the PacketLens quick chips', () => {
-    expect(PACKET_CHIPS[0]).toEqual({ key: 'all', label: '全部', expression: '' });
-    const labels = PACKET_CHIPS.map((chip) => chip.label);
+  it('starts with the all chip and covers the PacketLens quick chips in both languages', () => {
+    expect(PACKET_CHIPS[0]).toEqual({ key: 'all', labelKey: 'packets.chip.all', expression: '' });
+    const labels = PACKET_CHIPS.map((chip) => translate('zh', chip.labelKey));
     for (const label of [
+      '全部',
       'TCP',
       'UDP',
       'HTTP 请求',
@@ -27,6 +29,12 @@ describe('PACKET_CHIPS', () => {
     ]) {
       expect(labels).toContain(label);
     }
+    const english = PACKET_CHIPS.map((chip) => translate('en', chip.labelKey));
+    expect(english).toContain('All');
+    expect(english).toContain('HTTP Request');
+    expect(english).toContain('Retransmission');
+    expect(english).toContain('Plaintext ports');
+    expect(new Set(PACKET_CHIPS.map((chip) => chip.labelKey)).size).toBe(PACKET_CHIPS.length);
     const expressions = PACKET_CHIPS.filter((chip) => chip.key !== 'all').map((chip) => chip.expression);
     expect(new Set(expressions).size).toBe(expressions.length);
     expect(expressions.every((expression) => expression.trim().length > 0)).toBe(true);

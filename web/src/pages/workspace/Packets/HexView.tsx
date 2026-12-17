@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { Empty } from 'antd';
 import { BYTES_PER_ROW, byteAscii, byteHex, hexRows } from '../../../lib/hex';
 import type { ByteRange } from '../../../lib/tree';
+import { useI18n } from '../../../i18n';
 
 export function HexView({
   bytes,
@@ -14,6 +15,7 @@ export function HexView({
   scrollRange: ByteRange | null;
   onSelectByte: (index: number) => void;
 }) {
+  const { t } = useI18n();
   const rows = useMemo(() => hexRows(bytes), [bytes]);
   const bodyRef = useRef<HTMLDivElement>(null);
 
@@ -30,12 +32,12 @@ export function HexView({
   return (
     <>
       <div className="panel-header">
-        <span>十六进制</span>
-        <span>{bytes.length} 字节</span>
+        <span>{t('packets.hex.title')}</span>
+        <span>{t('packets.hex.bytes', { count: bytes.length })}</span>
       </div>
       {bytes.length === 0 ? (
         <div style={{ padding: 24 }}>
-          <Empty description="没有原始字节" />
+          <Empty description={t('packets.hex.empty')} />
         </div>
       ) : (
         <div className="hex-body" ref={bodyRef}>

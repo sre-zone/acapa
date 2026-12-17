@@ -9,6 +9,7 @@ import {
   defaultExpandedKeys,
   nodeLabel,
 } from '../../../lib/tree';
+import { useI18n } from '../../../i18n';
 
 export function ProtocolTree({
   root,
@@ -21,6 +22,7 @@ export function ProtocolTree({
   onHover: (node: TreeNode | null) => void;
   onSelect: (key: string, node: TreeNode) => void;
 }) {
+  const { t } = useI18n();
   const [expanded, setExpanded] = useState<Set<string>>(() => defaultExpandedKeys(root));
   const rowRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const pendingScroll = useRef<string | null>(null);
@@ -108,13 +110,13 @@ export function ProtocolTree({
   return (
     <>
       <div className="panel-header">
-        <span>协议树</span>
+        <span>{t('packets.tree.title')}</span>
         <span style={{ display: 'inline-flex', gap: 6 }}>
           <Button size="small" onClick={() => setExpanded(allExpandableKeys(root))}>
-            全部展开
+            {t('packets.tree.expandAll')}
           </Button>
           <Button size="small" onClick={() => setExpanded(collapseAllKeys(root))}>
-            全部折叠
+            {t('packets.tree.collapseAll')}
           </Button>
         </span>
       </div>

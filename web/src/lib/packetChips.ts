@@ -1,29 +1,31 @@
+import type { MessageKey } from '../i18n/messages';
+
 export interface PacketChip {
   key: string;
-  label: string;
+  labelKey: MessageKey;
   expression: string;
 }
 
 export const PACKET_CHIPS: PacketChip[] = [
-  { key: 'all', label: '全部', expression: '' },
-  { key: 'tcp', label: 'TCP', expression: 'tcp' },
-  { key: 'udp', label: 'UDP', expression: 'udp' },
-  { key: 'http_request', label: 'HTTP 请求', expression: 'http.request' },
-  { key: 'dns', label: 'DNS', expression: 'dns' },
-  { key: 'tls_handshake', label: 'TLS 握手', expression: 'tls.handshake' },
-  { key: 'syn_no_ack', label: 'SYN 无 ACK', expression: 'tcp.flags.syn && !tcp.flags.ack' },
-  { key: 'retrans', label: '重传', expression: 'tcp.analysis.retransmission' },
-  { key: 'rst', label: 'RST', expression: 'tcp.flags.rst' },
-  { key: 'zero_window', label: '零窗口', expression: 'tcp.analysis.zero_window' },
-  { key: 'arp', label: 'ARP', expression: 'arp' },
-  { key: 'icmp', label: 'ICMP', expression: 'icmp || icmpv6' },
-  { key: 'broadcast', label: '广播', expression: 'broadcast' },
-  { key: 'malformed', label: '畸形', expression: 'malformed' },
-  { key: 'checksum_bad', label: '校验错', expression: 'checksum_bad' },
-  { key: 'payload', label: '载荷 > 0', expression: 'payload_len > 0' },
-  { key: 'ipv6', label: 'IPv6', expression: 'ipv6' },
-  { key: 'dhcp', label: 'DHCP', expression: 'dhcp' },
-  { key: 'plaintext', label: '明文端口', expression: 'plaintext' },
+  { key: 'all', labelKey: 'packets.chip.all', expression: '' },
+  { key: 'tcp', labelKey: 'packets.chip.tcp', expression: 'tcp' },
+  { key: 'udp', labelKey: 'packets.chip.udp', expression: 'udp' },
+  { key: 'http_request', labelKey: 'packets.chip.httpRequest', expression: 'http.request' },
+  { key: 'dns', labelKey: 'packets.chip.dns', expression: 'dns' },
+  { key: 'tls_handshake', labelKey: 'packets.chip.tlsHandshake', expression: 'tls.handshake' },
+  { key: 'syn_no_ack', labelKey: 'packets.chip.synNoAck', expression: 'tcp.flags.syn && !tcp.flags.ack' },
+  { key: 'retrans', labelKey: 'packets.chip.retrans', expression: 'tcp.analysis.retransmission' },
+  { key: 'rst', labelKey: 'packets.chip.rst', expression: 'tcp.flags.rst' },
+  { key: 'zero_window', labelKey: 'packets.chip.zeroWindow', expression: 'tcp.analysis.zero_window' },
+  { key: 'arp', labelKey: 'packets.chip.arp', expression: 'arp' },
+  { key: 'icmp', labelKey: 'packets.chip.icmp', expression: 'icmp || icmpv6' },
+  { key: 'broadcast', labelKey: 'packets.chip.broadcast', expression: 'broadcast' },
+  { key: 'malformed', labelKey: 'packets.chip.malformed', expression: 'malformed' },
+  { key: 'checksum_bad', labelKey: 'packets.chip.checksumBad', expression: 'checksum_bad' },
+  { key: 'payload', labelKey: 'packets.chip.payloadPositive', expression: 'payload_len > 0' },
+  { key: 'ipv6', labelKey: 'packets.chip.ipv6', expression: 'ipv6' },
+  { key: 'dhcp', labelKey: 'packets.chip.dhcp', expression: 'dhcp' },
+  { key: 'plaintext', labelKey: 'packets.chip.plaintext', expression: 'plaintext' },
 ];
 
 export function activeChipKey(filter: string): string | null {

@@ -20,6 +20,7 @@ import {
 } from '../../../lib/filters';
 import { protocolColor } from '../../../lib/protocol';
 import { formatAbsoluteNs, formatRelativeNs, rfc3339ToNs } from '../../../lib/time';
+import { useI18n } from '../../../i18n';
 import { FilterBar } from './FilterBar';
 import { PacketDetail } from './PacketDetail';
 import { TimeRangeBrush } from './TimeRangeBrush';
@@ -37,6 +38,7 @@ function triggerDownload(url: string) {
 
 export default function Packets() {
   const capture = useOutletContext<Capture>();
+  const { t } = useI18n();
   const [searchParams, setSearchParams] = useSearchParams();
   const query = useMemo(() => parsePacketQuery(searchParams.toString()), [searchParams]);
   const apiParams = useMemo(() => toApiParams(query).toString(), [query]);
@@ -129,18 +131,18 @@ export default function Packets() {
   };
 
   const columns: TableProps<Packet>['columns'] = [
-    { title: '序号', key: 'seq', dataIndex: 'seq', width: 80, align: 'right', sorter: true, sortOrder: sortOrderFor('seq') },
+    { title: t('packets.col.seq'), key: 'seq', dataIndex: 'seq', width: 80, align: 'right', sorter: true, sortOrder: sortOrderFor('seq') },
     {
-      title: '时间',
+      title: t('packets.col.time'),
       key: 'time',
       width: 190,
       sorter: true,
       sortOrder: sortOrderFor('time'),
       render: (_, packet) => <span className="mono">{formatPacketTime(packet)}</span>,
     },
-    { title: '源', key: 'src', dataIndex: 'src', ellipsis: true, sorter: true, sortOrder: sortOrderFor('src') },
+    { title: t('packets.col.src'), key: 'src', dataIndex: 'src', ellipsis: true, sorter: true, sortOrder: sortOrderFor('src') },
     {
-      title: '源端口',
+      title: t('packets.col.srcPort'),
       key: 'src_port',
       dataIndex: 'src_port',
       width: 90,
@@ -149,9 +151,9 @@ export default function Packets() {
       sortOrder: sortOrderFor('src_port'),
       render: (value: number | null) => <span className="mono">{value ?? '—'}</span>,
     },
-    { title: '目的', key: 'dst', dataIndex: 'dst', ellipsis: true, sorter: true, sortOrder: sortOrderFor('dst') },
+    { title: t('packets.col.dst'), key: 'dst', dataIndex: 'dst', ellipsis: true, sorter: true, sortOrder: sortOrderFor('dst') },
     {
-      title: '目的端口',
+      title: t('packets.col.dstPort'),
       key: 'dst_port',
       dataIndex: 'dst_port',
       width: 90,
@@ -161,7 +163,7 @@ export default function Packets() {
       render: (value: number | null) => <span className="mono">{value ?? '—'}</span>,
     },
     {
-      title: '协议',
+      title: t('packets.col.protocol'),
       key: 'protocol',
       dataIndex: 'protocol',
       width: 100,
@@ -172,7 +174,7 @@ export default function Packets() {
       ),
     },
     {
-      title: '长度',
+      title: t('packets.col.length'),
       key: 'length',
       dataIndex: 'wire_len',
       width: 90,
@@ -225,34 +227,34 @@ export default function Packets() {
         onReset={() => updateQuery({ ...defaultPacketQuery(), pageSize: query.pageSize })}
       />
       {packetsQuery.isError && (
-        <Alert type="error" showIcon message="加载数据包失败" description={errorMessage(packetsQuery.error)} />
+        <Alert type="error" showIcon message={t('packets.loadError')} description={errorMessage(packetsQuery.error)} />
       )}
       <div className="table-toolbar">
         <div className="table-toolbar-left">
-          <span style={{ color: '#8b949e', fontSize: 13 }}>时间显示：</span>
+          <span style={{ color: '#8b949e', fontSize: 13 }}>{t('packets.timeDisplay')}</span>
           <Segmented
             size="small"
             value={timeMode}
             options={[
-              { label: '相对时间', value: 'relative' },
-              { label: '绝对时间', value: 'absolute' },
+              { label: t('packets.relative'), value: 'relative' },
+              { label: t('packets.absolute'), value: 'absolute' },
             ]}
             onChange={(value) => setTimeMode(value as TimeMode)}
           />
         </div>
         <div className="table-toolbar-right">
-          <span className="page-subtitle">↑ ↓ 键在当前页移动选中行</span>
+          <span className="page-subtitle">{t('packets.kbdHint')}</span>
           <Dropdown
             disabled={packetsQuery.isError}
             menu={{
               items: [
-                { key: 'csv', label: '导出 CSV' },
-                { key: 'pcap', label: '导出 PCAP' },
+                { key: 'csv', label: t('packets.exportCsv') },
+                { key: 'pcap', label: t('packets.exportPcap') },
               ],
               onClick: ({ key }) => triggerDownload(packetExportUrl(capture.id, query, key as 'csv' | 'pcap')),
             }}
           >
-            <Button size="small">导出结果</Button>
+            <Button size="small">{t('packets.export')}</Button>
           </Dropdown>
         </div>
       </div>
@@ -275,7 +277,7 @@ export default function Packets() {
           total: packetsQuery.data?.total ?? 0,
           showSizeChanger: true,
           pageSizeOptions: PAGE_SIZES.map(String),
-          showTotal: (total) => `共 ${formatCount(total)} 个包`,
+          showTotal: (total) => t('packets.total', { total: formatCount(total) }),
           onChange: (page, pageSize) => {
             if (pageSize !== query.pageSize) {
               updateQuery({ ...query, page: 1, pageSize, packetId: null });
@@ -287,13 +289,13 @@ export default function Packets() {
         scroll={{ x: 1250 }}
       />
       {selectedId === null ? (
-        <div className="detail-placeholder">选择数据包查看协议树与十六进制内容</div>
+        <div className="detail-placeholder">{t('packets.placeholder')}</div>
       ) : detailQuery.isPending ? (
         <div style={{ textAlign: 'center', padding: 32 }}>
           <Spin />
         </div>
       ) : detailQuery.isError ? (
-        <Alert type="error" showIcon message="加载数据包详情失败" description={errorMessage(detailQuery.error)} />
+        <Alert type="error" showIcon message={t('packets.detailError')} description={errorMessage(detailQuery.error)} />
       ) : detailQuery.data ? (
         <PacketDetail detail={detailQuery.data} />
       ) : null}

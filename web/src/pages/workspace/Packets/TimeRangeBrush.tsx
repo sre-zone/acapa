@@ -3,6 +3,7 @@ import { Button, Spin } from 'antd';
 import type { TimelineBucket } from '../../../api/types';
 import { formatLocalDateTime } from '../../../lib/time';
 import { bandRange, isWithinRange } from '../../../lib/traffic';
+import { useI18n } from '../../../i18n';
 
 function indexAt(clientX: number, element: HTMLDivElement, count: number): number {
   const rect = element.getBoundingClientRect();
@@ -28,6 +29,7 @@ export function TimeRangeBrush({
   onChange: (from: string, to: string) => void;
   onClear: () => void;
 }) {
+  const { t } = useI18n();
   const [dragStart, setDragStart] = useState<number | null>(null);
   const [dragEnd, setDragEnd] = useState<number | null>(null);
   const maxPackets = items.reduce((max, item) => Math.max(max, item.packets), 0);
@@ -84,22 +86,22 @@ export function TimeRangeBrush({
   return (
     <div className="time-range-panel">
       <div className="time-range-head">
-        <span className="filter-label">时间范围</span>
+        <span className="filter-label">{t('packets.timeRange.title')}</span>
         <span className="page-subtitle">
           {active
-            ? `${from ? formatLocalDateTime(from) : '最早'} — ${to ? formatLocalDateTime(to) : '最晚'}`
-            : '图表上拖动选择时间范围 · 双击清除'}
+            ? `${from ? formatLocalDateTime(from) : t('packets.timeRange.earliest')} — ${to ? formatLocalDateTime(to) : t('packets.timeRange.latest')}`
+            : t('packets.timeRange.hint')}
         </span>
         {active && (
           <Button size="small" onClick={onClear}>
-            清除范围
+            {t('packets.timeRange.clear')}
           </Button>
         )}
       </div>
       {loading && items.length === 0 ? (
         <Spin size="small" />
       ) : items.length === 0 ? (
-        <span className="page-subtitle">暂无时间轴数据</span>
+        <span className="page-subtitle">{t('packets.timeRange.empty')}</span>
       ) : (
         <div
           className="time-range-brush"
@@ -109,7 +111,7 @@ export function TimeRangeBrush({
           onPointerUp={handlePointerUp}
           onPointerCancel={handlePointerCancel}
           onDoubleClick={handleDoubleClick}
-          title="拖动选择时间范围，双击清除"
+          title={t('packets.timeRange.tooltip')}
         >
           {items.map((item, index) => {
             const selected = active && isWithinRange(item.ts, from, to);
@@ -121,7 +123,7 @@ export function TimeRangeBrush({
                 data-bucket-index={index}
                 className={`time-range-bar${selected ? ' selected' : ''}${preview ? ' preview' : ''}`}
                 style={{ height: `${height}%` }}
-                title={`${item.packets} 包 / ${item.bytes} 字节`}
+                title={t('packets.timeRange.bucket', { packets: item.packets, bytes: item.bytes })}
               />
             );
           })}
