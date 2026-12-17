@@ -69,7 +69,7 @@ func (s *Store) SecurityReport(ctx context.Context, captureID int64, severity, c
 func loadSecurityFacts(ctx context.Context, tx *sql.Tx, captureID int64) (security.Facts, error) {
 	var facts security.Facts
 
-	packetRows, err := tx.QueryContext(ctx, `SELECT seq, ts_ns, src_ip, dst_ip, dst_port, transport, network
+	packetRows, err := tx.QueryContext(ctx, `SELECT seq, ts_ns, src_ip, dst_ip, dst_port, transport, network, protocol, wire_len
 		FROM packets WHERE capture_id = ? ORDER BY seq`, captureID)
 	if err != nil {
 		return facts, fmt.Errorf("query packets for security report of capture %d: %w", captureID, err)
@@ -79,7 +79,7 @@ func loadSecurityFacts(ctx context.Context, tx *sql.Tx, captureID int64) (securi
 			p       security.PacketFact
 			dstPort sql.NullInt64
 		)
-		if err := packetRows.Scan(&p.Seq, &p.TSNs, &p.SrcIP, &p.DstIP, &dstPort, &p.Transport, &p.Network); err != nil {
+		if err := packetRows.Scan(&p.Seq, &p.TSNs, &p.SrcIP, &p.DstIP, &dstPort, &p.Transport, &p.Network, &p.Protocol, &p.WireLen); err != nil {
 			packetRows.Close()
 			return facts, fmt.Errorf("scan packet for security report of capture %d: %w", captureID, err)
 		}
@@ -137,14 +137,14 @@ func loadSecurityFacts(ctx context.Context, tx *sql.Tx, captureID int64) (securi
 	}
 	dnsRows.Close()
 
-	tlsRows, err := tx.QueryContext(ctx, `SELECT seq, ts_ns, src_ip, dst_ip, sni, version
+	tlsRows, err := tx.QueryContext(ctx, `SELECT seq, ts_ns, src_ip, dst_ip, sni, version, selected_cipher
 		FROM capture_tls_messages WHERE capture_id = ? ORDER BY seq`, captureID)
 	if err != nil {
 		return facts, fmt.Errorf("query TLS for security report of capture %d: %w", captureID, err)
 	}
 	for tlsRows.Next() {
 		var t security.TLSFact
-		if err := tlsRows.Scan(&t.Seq, &t.TSNs, &t.SrcIP, &t.DstIP, &t.SNI, &t.Version); err != nil {
+		if err := tlsRows.Scan(&t.Seq, &t.TSNs, &t.SrcIP, &t.DstIP, &t.SNI, &t.Version, &t.SelectedCipher); err != nil {
 			tlsRows.Close()
 			return facts, fmt.Errorf("scan TLS for security report of capture %d: %w", captureID, err)
 		}
