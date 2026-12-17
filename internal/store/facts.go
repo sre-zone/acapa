@@ -453,6 +453,7 @@ func (s *Store) ARPPairs(ctx context.Context, captureID int64) ([]model.ARPPair,
 		if err := rows.Scan(&p.IP, &p.MAC, &p.Packets, &firstTS, &lastTS); err != nil {
 			return nil, fmt.Errorf("scan ARP pair of capture %d: %w", captureID, err)
 		}
+		p.Vendor = model.VendorForMAC(p.MAC)
 		if firstTS > 0 {
 			ts := model.NewNanoTime(time.Unix(0, firstTS).UTC())
 			p.FirstTS = &ts

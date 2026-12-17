@@ -22,7 +22,12 @@ THE SOFTWARE.
 
 package model
 
-import "testing"
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+	"time"
+)
 
 func TestVendorForMAC(t *testing.T) {
 	cases := []struct{ mac, want string }{
@@ -87,5 +92,18 @@ func TestTCPFlagAndAnomalyBits(t *testing.T) {
 func TestAppFlagBits(t *testing.T) {
 	if AppFlagHTTPRequest != 1 || AppFlagHTTPResponse != 2 || AppFlagTLSHandshake != 4 {
 		t.Errorf("app flags = %d, %d, %d; want 1, 2, 4", AppFlagHTTPRequest, AppFlagHTTPResponse, AppFlagTLSHandshake)
+	}
+}
+
+func TestARPPairJSON(t *testing.T) {
+	ts := NewNanoTime(time.Date(2026, 7, 29, 11, 58, 42, 0, time.UTC))
+	got, err := json.Marshal(ARPPair{IP: "10.0.0.1", MAC: "b8:27:eb:11:22:33", Vendor: "Raspberry Pi Foundation", Packets: 2, FirstTS: &ts, LastTS: &ts})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, fragment := range []string{`"ip":"10.0.0.1"`, `"mac":"b8:27:eb:11:22:33"`, `"vendor":"Raspberry Pi Foundation"`, `"packets":2`} {
+		if !strings.Contains(string(got), fragment) {
+			t.Errorf("ARP pair JSON %s is missing %s", got, fragment)
+		}
 	}
 }

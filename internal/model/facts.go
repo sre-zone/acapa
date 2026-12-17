@@ -73,6 +73,7 @@ type HostStats struct {
 type ARPPair struct {
 	IP      string    `json:"ip"`
 	MAC     string    `json:"mac"`
+	Vendor  string    `json:"vendor"`
 	Packets int64     `json:"packets"`
 	FirstTS *NanoTime `json:"first_ts"`
 	LastTS  *NanoTime `json:"last_ts"`

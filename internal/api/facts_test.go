@@ -90,7 +90,8 @@ func TestFactEndpoints(t *testing.T) {
 	}
 	res = call(t, h, http.MethodGet, base+"/hosts/arp")
 	decode(t, res, &arp)
-	if res.status != http.StatusOK || len(arp.Items) != 1 || arp.Items[0].IP != "10.0.0.1" || arp.Items[0].Packets != 1 {
+	if res.status != http.StatusOK || len(arp.Items) != 1 || arp.Items[0].IP != "10.0.0.1" || arp.Items[0].Packets != 1 ||
+		arp.Items[0].Vendor != "Raspberry Pi Foundation" {
 		t.Errorf("arp = %d %+v", res.status, arp)
 	}
 

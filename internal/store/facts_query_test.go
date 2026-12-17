@@ -116,7 +116,8 @@ func TestFactQueries(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(arp) != 1 || arp[0].IP != "10.0.0.1" || arp[0].Packets != 3 || arp[0].FirstTS == nil || arp[0].FirstTS.Time != ts1.Add(-time.Second) || arp[0].LastTS == nil || arp[0].LastTS.Time != ts2 {
+	if len(arp) != 1 || arp[0].IP != "10.0.0.1" || arp[0].MAC != "b8:27:eb:11:22:33" || arp[0].Vendor != "Raspberry Pi Foundation" ||
+		arp[0].Packets != 3 || arp[0].FirstTS == nil || arp[0].FirstTS.Time != ts1.Add(-time.Second) || arp[0].LastTS == nil || arp[0].LastTS.Time != ts2 {
 		t.Errorf("ARPPairs = %+v", arp)
 	}
 
