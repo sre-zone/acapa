@@ -1,4 +1,21 @@
 import type { CredentialInfo, DNSTransaction, HTTPTransaction, TLSSession } from '../api/types';
+import { translate } from '../i18n/messages';
+import type { Lang, MessageKey } from '../i18n/messages';
+
+const CREDENTIAL_SOURCE_KEYS: Record<string, MessageKey> = {
+  http_basic: 'app.credentials.source.http_basic',
+  http_bearer: 'app.credentials.source.http_bearer',
+  http_cookie: 'app.credentials.source.http_cookie',
+  http_set_cookie: 'app.credentials.source.http_set_cookie',
+  http_form: 'app.credentials.source.http_form',
+  ftp: 'app.credentials.source.ftp',
+};
+
+export function credentialSourceLabel(source: string, lang: Lang = 'zh'): string {
+  if (!source) return '—';
+  if (!Object.hasOwn(CREDENTIAL_SOURCE_KEYS, source)) return source;
+  return translate(lang, CREDENTIAL_SOURCE_KEYS[source]);
+}
 
 export function quoteFilterValue(value: string): string {
   return `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;

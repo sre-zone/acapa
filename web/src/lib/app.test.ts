@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CredentialInfo, DNSTransaction, HTTPTransaction, TLSSession } from '../api/types';
-import { credentialFilter, dnsTransactionFilter, httpTransactionFilter, quoteFilterValue, tlsSessionFilter } from './app';
+import { credentialFilter, credentialSourceLabel, dnsTransactionFilter, httpTransactionFilter, quoteFilterValue, tlsSessionFilter } from './app';
 
 const dns: DNSTransaction = {
   id: 0x1234,
@@ -129,5 +129,17 @@ describe('credential packet filter expressions', () => {
     );
     expect(credentialFilter({ ...cred, src_ip: '', dst_ip: '', src_port: null, dst_port: null, source: 'ftp' })).toBe('ftp');
     expect(credentialFilter({ ...cred, src_ip: '', dst_ip: '', src_port: null, dst_port: null })).toBe('http');
+  });
+});
+
+describe('credential source labels', () => {
+  it('localizes known sources and falls back safely', () => {
+    expect(credentialSourceLabel('http_form')).toBe('HTTP 表单');
+    expect(credentialSourceLabel('http_form', 'en')).toBe('HTTP Form');
+    expect(credentialSourceLabel('http_bearer', 'en')).toBe('HTTP Bearer');
+    expect(credentialSourceLabel('ftp', 'zh')).toBe('FTP');
+    expect(credentialSourceLabel('')).toBe('—');
+    expect(credentialSourceLabel('custom', 'en')).toBe('custom');
+    expect(credentialSourceLabel('toString', 'en')).toBe('toString');
   });
 });

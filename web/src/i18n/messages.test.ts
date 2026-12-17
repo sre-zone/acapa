@@ -41,6 +41,10 @@ describe('i18n messages', () => {
     expect(translate('en', 'hosts.dhcp.discover')).toBe('Discover');
     expect(translate('en', 'help.filter.tcp')).toBe('All TCP packets');
     expect(translate('zh', 'help.title')).toBe('使用帮助');
+    expect(translate('en', 'app.dns.title')).toBe('DNS Analysis');
+    expect(translate('en', 'app.credentials.source.http_form')).toBe('HTTP Form');
+    expect(translate('zh', 'app.tls.certTotal', { total: '3' })).toBe('共 3 张');
+    expect(translate('en', 'app.tls.certTotal', { total: '3' })).toBe('3 certificates');
   });
 
   it('normalizes and loads a stored language with safe fallbacks', () => {
