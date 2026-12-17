@@ -1,7 +1,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { App as AntdApp, ConfigProvider, theme } from 'antd';
+import enUS from 'antd/locale/en_US';
 import zhCN from 'antd/locale/zh_CN';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
+import { I18nProvider, useI18n } from './i18n';
 import CapturesPage from './pages/CapturesPage';
 import Workspace from './pages/workspace';
 import AppCredentials from './pages/workspace/AppCredentials';
@@ -30,10 +32,11 @@ const queryClient = new QueryClient({
   },
 });
 
-export function App() {
+function AppShell() {
+  const { lang } = useI18n();
   return (
     <ConfigProvider
-      locale={zhCN}
+      locale={lang === 'en' ? enUS : zhCN}
       button={{ autoInsertSpace: false }}
       theme={{
         algorithm: theme.darkAlgorithm,
@@ -79,5 +82,13 @@ export function App() {
         </QueryClientProvider>
       </AntdApp>
     </ConfigProvider>
+  );
+}
+
+export function App() {
+  return (
+    <I18nProvider>
+      <AppShell />
+    </I18nProvider>
   );
 }

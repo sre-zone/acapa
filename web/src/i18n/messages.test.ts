@@ -1,0 +1,59 @@
+import { describe, expect, it } from 'vitest';
+import { LANG_STORAGE_KEY, loadLang, messages, normalizeLang, persistLang, translate } from './messages';
+
+describe('i18n messages', () => {
+  it('keeps Chinese and English dictionaries in parity', () => {
+    const zhKeys = Object.keys(messages.zh).sort();
+    const enKeys = Object.keys(messages.en).sort();
+    expect(zhKeys).toEqual(enKeys);
+    for (const lang of ['zh', 'en'] as const) {
+      for (const key of zhKeys as Array<keyof typeof messages.zh>) {
+        expect(messages[lang][key].trim().length).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it('translates keys and interpolates variables', () => {
+    expect(translate('zh', 'app.subtitle')).toBe('pcap 分析平台');
+    expect(translate('en', 'app.subtitle')).toBe('pcap analysis platform');
+    expect(translate('en', 'workspace.processing', { percent: 50, count: 12 })).toBe(
+      'Parsing · 50% · 12 packets stored',
+    );
+    expect(translate('zh', 'upload.failed', { name: 'a.pcap', error: 'boom' })).toBe('上传 a.pcap 失败：boom');
+    expect(translate('en', 'workspace.processing', { percent: 10 })).toBe('Parsing · 10% · {count} packets stored');
+    expect(translate('en', 'missing.key' as never)).toBe('missing.key');
+  });
+
+  it('normalizes and loads a stored language with safe fallbacks', () => {
+    expect(normalizeLang('en')).toBe('en');
+    expect(normalizeLang('EN')).toBe('en');
+    expect(normalizeLang('zh')).toBe('zh');
+    expect(normalizeLang(null)).toBe('zh');
+    expect(normalizeLang('fr')).toBe('zh');
+    expect(loadLang({ getItem: () => 'en' })).toBe('en');
+    expect(loadLang({ getItem: () => 'zh' })).toBe('zh');
+    expect(loadLang({ getItem: () => null })).toBe('zh');
+    expect(loadLang(null)).toBe('zh');
+    expect(
+      loadLang({
+        getItem: () => {
+          throw new Error('disabled');
+        },
+      }),
+    ).toBe('zh');
+  });
+
+  it('persists the language and ignores unavailable storage', () => {
+    const stored = new Map<string, string>();
+    persistLang('en', { setItem: (key, value) => stored.set(key, value) });
+    expect(stored.get(LANG_STORAGE_KEY)).toBe('en');
+    expect(() =>
+      persistLang('zh', {
+        setItem: () => {
+          throw new Error('quota');
+        },
+      }),
+    ).not.toThrow();
+    expect(() => persistLang('zh', null)).not.toThrow();
+  });
+});
