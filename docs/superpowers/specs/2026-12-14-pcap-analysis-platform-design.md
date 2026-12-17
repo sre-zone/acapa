@@ -834,7 +834,7 @@ v1 的 6 份计划（后端基础、解析引擎两期、应用层协议、入�
 | 2. 数据包工作台增强与流量总览 | 2a（第 8 份计划）：显示过滤器表达式与快捷 chips、端口列与服务端排序、导出 CSV/pcap；2b（第 9 份计划）：时间范围框选、协议分层页、完整会话/端点页、扩展图表、拓扑；跟踪流入口推迟到阶段 4 流重组 | **已完成**：2a（第 8 份计划，2026-12-16 合并，提交 `9a70da1`）；2b（第 9 份计划，2026-12-16 合并，提交 `802e09b`） |
 | 3. 应用层分析 | 3a（第 10 份计划）：DNS/HTTP 事务配对与报表 API、应用层过滤字段与 DNS/HTTP 页面；3b-1（第 11 份计划）：TLS SNI/版本/密码套件/ALPN、JA3/JA4、X.509 证书、TLS/证书页面；3b-2（待规划）：文件提取、明文凭据与令牌 | 3a **已完成**（第 10 份计划，2026-12-16 合并，提交 `c5dee65`）；3b-1 **已完成**（第 11 份计划，2026-12-16 合并，提交 `9b4be2f`）；3b-2 **已完成**（第 12 份计划，2026-12-17 合并，提交 `e6cd6ea`） |
 | 4. TCP/UDP 流与取证基础 | 4a（第 13 份计划）：TCP/UDP 流聚合（状态/RTT/重传/排序）、Follow Stream 重组与 API、前端流分析与追踪流抽屉；4b（第 14 份计划）：主机清单/取证页面（主机/ARP/DHCP 浏览、搜索与数据包下钻，凭据/文件页已在第 12 份计划交付） | 4a **已完成**（第 13 份计划，2026-12-17 合并，提交 `bfbaacb`）；4b **已完成**（第 14 份计划，2026-12-17 合并，提交 `4ecf8ba`） |
-| 5. 安全分析与研判 | 5a（第 15 份计划）：内置安全诊断规则引擎（9 条规则）、IoC/ATT&CK 映射、态势摘要、资产风险榜与前端安全态势页面；5b（待规划）：研判裁决持久化、案件/证据导出、抑制规则/白名单与扩展规则 | 5a **已完成**（第 15 份计划，2026-12-17 合并，提交 `15b06d1`）；5b 待规划 |
+| 5. 安全分析与研判 | 5a（第 15 份计划）：内置安全诊断规则引擎（9 条规则）、IoC/ATT&CK 映射、态势摘要、资产风险榜与前端安全态势页面；5b-1（第 16 份计划）：研判裁决/备注持久化、抑制规则 CRUD 与报告集成、前端研判抽屉与抑制规则页签；5b-2（待规划）：案件/证据导出与审计追踪、扩展规则 | 5a **已完成**（第 15 份计划，2026-12-17 合并，提交 `15b06d1`）；5b-1 **计划已编写**（第 16 份计划，2026-12-17，待执行）；5b-2 待规划 |
 | 6. 报告与平台能力 | Markdown/HTML/JSON/CSV/pcap/IoC 报告导出、工作区换文件、顶部吞吐缩略时间轴、帮助、中/英文切换、TLS 密钥导入与解密、HTTP/2 明文还原 | 待规划 |
 
 ### 17.1 阶段 1：解析事实与数据模型扩展
@@ -1358,3 +1358,55 @@ TCP 异常以方向流 `(src_ip, src_port, dst_ip, dst_port)` 为状态单位，
   - 查询键以 `['security', ...]` 开头，活动捕获 1 秒轮询；加载/错误/空/陈旧数据提示保留旧表；过滤/分页状态在请求间保持。
 - Playwright 验收追加第六个独立用例：上传 20 帧 `buildSecurityPcap()` 夹具（2 帧同 IP 不同 MAC 的 ARP、10 个 SYN 端口扫描帧、4444 端口 TCP、HTTP Basic 请求、`payload.exe` HTTP 响应、超长 DNS 查询、DGA 域名查询、TLS 1.0 ClientHello 与自签名证书 ServerHello），断言“态势研判”导航、KPI/攻击链条、告警队列 9 行及关键告警/T1046/严重/高危、严重级别过滤 1 行、低危过滤空态仍保留过滤条、恢复全部后点击 ARP 行跳转数据包页显示 2 个包、资产风险榜含 `10.0.0.1`/`100`/`MAC`/`ARP 欺骗嫌疑`、IoC 指标含 `payload.exe`/`文件`/`T1105`；既有 5 个验收用例保留。
 - 本阶段明确限制：安全报告在查询时扫描既有事实表并实时评估（活动捕获 1 Hz 轮询会重复计算，后续可缓存/预聚合）；仅 9 条确定性启发式规则，不做外部情报库导入、离线加权信号评分库、GeoIP/ASN、信标统计检测或文件内容扫描；告警描述不回显密码/令牌；证书过期/尚未生效以抓包最后时间戳为基准；研判状态持久化、案件/证据导出与抑制/白名单规则留待 5b；旧捕获无需迁移即可评估。
+
+
+### 17.10 阶段 5b-1：研判裁决与抑制规则（第 16 份计划）
+
+本阶段落地路线图第 5 阶段研判工作流的第一个切片：为安全态势告警增加服务端持久化的分析师研判状态/备注，增加按捕获生效的抑制规则（整条规则或按实体值匹配），把两者集成进 `/security` 报告计算（抑制命中从队列、摘要、资产榜与 IoC 中排除并计入 `suppressed`），并在前端安全态势页提供研判抽屉与抑制规则页签。**新增数据库迁移 007**；不改既有诊断规则语义、不改入库解析逻辑（除在重解析时清空工作流表）、不改既有 API 契约。案件管理、证据导出、审计追踪与扩展规则留到阶段 5b-2（第 17 份计划）。
+
+#### 17.10.1 工作流模型与引擎（`internal/model`、`internal/security`）
+
+- `internal/model/security.go`：
+  - `Alert` 增加 `status`（默认 `pending`）与 `note`（默认空串）JSON 字段；`SecuritySummary` 增加 `suppressed` 计数。
+  - 研判状态常量 `TriagePending="pending"`、`TriageInvestigating="investigating"`、`TriageConfirmed="confirmed"`、`TriageDismissed="dismissed"`、`TriageEscalated="escalated"`（前端显示待研判/调查中/已确认/已排除/已升级）与 `ValidTriageStatus(s)`。
+  - `AlertTriage {alert_id, status, note, updated_at}`（`updated_at` 为 `NanoTime`）；`Suppression {id, rule_id, value, note, created_at}`（`created_at` 为 `NanoTime`；`value` 空表示匹配整条规则）。
+- `internal/security/security.go`：
+  - 新增 `ValidRuleID(id)`（白名单 9 条内置规则 ID）与 `Evaluate(facts)`（返回全部已排序告警，状态默认 `pending`、备注空）。
+  - `Options` 增加 `Triage map[string]model.AlertTriage` 与 `Suppressions []model.Suppression`。
+  - `Report`：先评估全部告警并应用 triage（匹配告警 ID 时覆盖 status/note，否则保持默认）；再应用抑制：告警的 `rule_id` 与抑制规则相同且抑制 `value` 为空、或 `value` 与任一告警实体值大小写不敏感相等时命中；命中告警从活动集合移除并累加 `summary.suppressed`；`summary`/`assets`/`iocs` 只基于活动告警计算，`items` 在活动告警上按 severity/category 过滤分页；`summary.total` 为活动告警数。未传 triage/suppressions 时行为与 17.9 一致（状态默认 `pending`，`suppressed=0`）。
+
+#### 17.10.2 迁移与存储（`internal/store`）
+
+- `internal/store/migrations/007_workflow.sql`：
+  - `capture_alert_triage(capture_id, alert_id, status, note, updated_at_ns)`，主键 `(capture_id, alert_id)`，`WITHOUT ROWID`，捕获删除级联。
+  - `capture_suppressions(id AUTOINCREMENT, capture_id, rule_id, value, note, created_at_ns)`；唯一索引 `(capture_id, rule_id, value)` 与 `(capture_id, id)` 索引；捕获删除级联。
+- `Store.StartCapture` 清理事实表时同时删除 `capture_alert_triage` 与 `capture_suppressions`（重解析清空研判/抑制状态）。
+- `Store.SecurityReport` 将既有事实装载抽取为 `loadSecurityFacts(ctx, tx, captureID)`，并在只读事务内额外加载 triage（`alert_id` -> `AlertTriage`）与按 id 排序的 suppressions 传给 `security.Report`。
+- 新增方法：
+  - `SetAlertTriage(ctx, captureID, alertID, status, note) (*model.AlertTriage, error)`：校验状态合法（否则返回普通错误）；事务内校验捕获存在（缺失 `ErrNotFound`），用 `security.Evaluate` 校验告警 ID 属于当前捕获（缺失返回包装 `ErrAlertNotFound`）；按 `(capture_id, alert_id)` upsert，`updated_at_ns` 取当前 UTC 纳秒，提交后返回 `AlertTriage`。
+  - `Suppressions(ctx, captureID) ([]model.Suppression, error)`：只读事务校验捕获，返回非 nil 列表按 id 升序。
+  - `CreateSuppression(ctx, captureID, ruleID, value, note) (*model.Suppression, error)`：校验 `security.ValidRuleID(ruleID)`；事务内校验捕获；按 `(capture_id, rule_id, value)` 唯一键插入或仅更新 note（保留原 id 与 created_at_ns），返回保存后的记录。
+  - `DeleteSuppression(ctx, captureID, suppressionID) error`：事务内校验捕获，按 `capture_id` 与 `id` 删除，未命中返回包装 `ErrNotFound`。
+  - 导出 `ErrAlertNotFound` 哨兵错误。
+- schema 测试同步：预期表清单加入 `capture_alert_triage`/`capture_suppressions`，迁移数量 6→7。
+
+#### 17.10.3 工作流 API
+
+- `PATCH /api/v1/captures/{id}/security/alerts/{alert_id}`：JSON 体 `{status, note}`；`alert_id` 去空格后非空且 ≤128 字节；`status` 大小写不敏感并 trim，须为 `pending`/`investigating`/`confirmed`/`dismissed`/`escalated`；`note` trim 后 ≤2000 字节；请求体最大 64 KiB、必须是单个完整 JSON 对象；非法 400 `bad_request`；缺失告警 404 `not_found`（消息 `alert <alert_id> not found in capture <id>`）；缺失捕获 404；成功 200 返回 `AlertTriage`。加入 405 方法表（`Allow: PATCH`）。
+- `GET /api/v1/captures/{id}/security/suppressions`：200 `{items:[]Suppression}`，缺失捕获 404。
+- `POST /api/v1/captures/{id}/security/suppressions`：JSON 体 `{rule_id, value?, note?}`；`rule_id` 必须为内置 9 条规则之一；`value` trim 后 ≤512 字节；`note` trim 后 ≤1000 字节；重复 `(rule_id, value)` 更新 note 并返回同一记录；成功 201 返回 `Suppression`；非法 400；缺失捕获 404。集合路径 405 `Allow: GET, POST`。
+- `DELETE /api/v1/captures/{id}/security/suppressions/{sid}`：`sid` 为正整数；成功 204 无正文；缺失捕获/抑制规则 404 `not_found`；非法 sid 400；加入 405 方法表（`Allow: DELETE`）。
+
+#### 17.10.4 前端研判与抑制规则
+
+- `web/src/api/client.ts`：新增 `apiPost<T>(path, body)` 与 `apiPatch<T>(path, body)`（JSON 发送、统一错误解析）。
+- `web/src/api/types.ts`：`SecurityAlert` 增加 `status`/`note`；`SecuritySummary` 增加 `suppressed`；新增 `AlertTriage`、`Suppression`。
+- `web/src/api/security.ts`：`TriageStatus`；`updateAlertTriage(captureId, alertId, {status, note})`（对 alertId `encodeURIComponent`）、`getSuppressions(captureId)`、`createSuppression(captureId, {rule_id, value?, note?})`、`deleteSuppression(captureId, suppressionId)`。
+- `web/src/lib/security.ts`：`TRIAGE_STATUS_OPTIONS`、`SECURITY_RULES`（9 条规则 ID 与中文标签）、`triageStatusLabel`（空为待研判，未知原样，原型键安全）、`triageStatusColor`（pending/dismissed=default、investigating=processing、confirmed=success、escalated=warning）、`ruleLabel`（空为 `—`、未知/原型键原样回退）；更新既有测试夹具字段并新增 `securityWorkflow.test.ts`。
+- 安全态势页（`web/src/pages/workspace/Security/index.tsx`）：
+  - KPI 增加“已抑制”（`summary.suppressed`）。
+  - 告警表新增“研判状态”标签列（title 显示备注/状态）与“操作”列“研判”按钮（阻止行点击）；点击打开 `Drawer`（标题 `研判告警：<title>`，展示规则/证据包提示、研判状态下拉、备注 `TextArea` 最多 2000 字与计数）；“保存研判”调用 PATCH，成功提示后关闭并 `invalidateQueries(['security'])`；失败提示错误；关闭/取消清空选中告警。
+  - 新增第四个 Tab“抑制规则”：独立查询 `['security','suppressions',capture.id]`（活动捕获 1 秒轮询）；表单含内置规则下拉、匹配实体值输入（留空=整条规则）、备注输入与“添加抑制”按钮；表格列规则（中文标签 + rule_id）、匹配值（空显示“全部实体”）、备注、创建时间、操作“删除”（Popconfirm 确认）；成功/失败 `message` 反馈并失效 `['security']`；加载/错误/空/陈旧数据状态。
+  - 告警页签在抑制命中后总数减少、`page` 收敛逻辑继续生效；查询键保持 `['security', ...]` 前缀以复用终态失效。
+- Playwright 验收追加第七个独立用例：上传同一 20 帧 `buildSecurityPcap()` 夹具（文件名 `workflow.pcap`），断言告警队列 9 行；点击 `dga_domain` 行“研判”打开抽屉，选择“已确认”、填写备注并保存，关闭后行显示“已确认”；刷新页面后仍显示 9 行且该行仍为“已确认”；切到“抑制规则”页签显示“暂无抑制规则”，表单选择“疑似 DGA 域名”并填写备注新增抑制，列表出现 1 行；切回告警队列显示 8 行且不再含 `dga_domain`、KPI 含“已抑制”；删除该抑制规则后列表恢复空态；切回告警队列恢复 9 行且 `dga_domain` 行仍为“已确认”；既有 6 个验收用例保留。
+- 本阶段明确限制：研判状态/备注按告警 ID 持久化，告警 ID 由规则与关键实体哈希生成，重解析会清空；无操作者身份/审计日志（无鉴权前提）、无并发冲突提示；抑制规则仅支持 `rule_id` + 精确实体值（大小写不敏感）匹配，不支持正则/时间窗/全局跨捕获；`summary.total`/资产/IoC 不含已抑制告警；案件、证据导出、审计追踪与扩展规则留待 5b-2。
