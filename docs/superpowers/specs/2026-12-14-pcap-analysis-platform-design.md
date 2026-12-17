@@ -835,7 +835,7 @@ v1 的 6 份计划（后端基础、解析引擎两期、应用层协议、入�
 | 3. 应用层分析 | 3a（第 10 份计划）：DNS/HTTP 事务配对与报表 API、应用层过滤字段与 DNS/HTTP 页面；3b-1（第 11 份计划）：TLS SNI/版本/密码套件/ALPN、JA3/JA4、X.509 证书、TLS/证书页面；3b-2（待规划）：文件提取、明文凭据与令牌 | 3a **已完成**（第 10 份计划，2026-12-16 合并，提交 `c5dee65`）；3b-1 **已完成**（第 11 份计划，2026-12-16 合并，提交 `9b4be2f`）；3b-2 **已完成**（第 12 份计划，2026-12-17 合并，提交 `e6cd6ea`） |
 | 4. TCP/UDP 流与取证基础 | 4a（第 13 份计划）：TCP/UDP 流聚合（状态/RTT/重传/排序）、Follow Stream 重组与 API、前端流分析与追踪流抽屉；4b（第 14 份计划）：主机清单/取证页面（主机/ARP/DHCP 浏览、搜索与数据包下钻，凭据/文件页已在第 12 份计划交付） | 4a **已完成**（第 13 份计划，2026-12-17 合并，提交 `bfbaacb`）；4b **已完成**（第 14 份计划，2026-12-17 合并，提交 `4ecf8ba`） |
 | 5. 安全分析与研判 | 5a（第 15 份计划）：内置安全诊断规则引擎（9 条规则）、IoC/ATT&CK 映射、态势摘要、资产风险榜与前端安全态势页面；5b-1（第 16 份计划）：研判裁决/备注持久化、抑制规则 CRUD 与报告集成、前端研判抽屉与抑制规则页签；5b-2（第 17 份计划）：案件管理、证据导出（Markdown/JSON）与审计追踪、前端案件/审计页签；5b-3（第 18 份计划）：扩展检测规则（ICMP 扫描/弱 TLS 密码套件/大流量外传）与资产/IoC 置信度评分、前端置信度列 | 5a **已完成**（第 15 份计划，2026-12-17 合并，提交 `15b06d1`）；5b-1 **已完成**（第 16 份计划，2026-12-17 合并，提交 `e25b54f`）；5b-2 **已完成**（第 17 份计划，2026-12-17 合并，提交 `9d1adb4`）；5b-3 **已完成**（第 18 份计划，2026-12-17 合并，提交 `945c9dc`） |
-| 6. 报告与平台能力 | 6a（第 19 份计划）：综合报告导出（Markdown/HTML/JSON/CSV/pcap/IoC）与前端分析报告页；6b-1（第 20 份计划）：工作区换文件、顶部吞吐缩略时间轴、帮助页面；6b-2a（第 21 份计划）：i18n 基础设施、语言切换与首页/工作区壳层翻译；6b-2b（待规划）：数据包工作台与流量分析页面翻译；6b-2c（待规划）：应用层/安全/取证/报告/帮助页面与共享标签翻译；6c（待规划）：TLS 密钥导入与解密、HTTP/2 明文还原 | 6a **已完成**（第 19 份计划，2026-12-17 合并，提交 `59ead4a`）；6b-1 **已完成**（第 20 份计划，2026-12-17 合并，提交 `e9fdbf9`）；6b-2a **已完成**（第 21 份计划，2026-12-17 合并，提交 `919c9d0`）；6b-2b、6b-2c、6c 待规划 |
+| 6. 报告与平台能力 | 6a（第 19 份计划）：综合报告导出（Markdown/HTML/JSON/CSV/pcap/IoC）与前端分析报告页；6b-1（第 20 份计划）：工作区换文件、顶部吞吐缩略时间轴、帮助页面；6b-2a（第 21 份计划）：i18n 基础设施、语言切换与首页/工作区壳层翻译；6b-2b（第 22 份计划）：数据包工作台与流量分析页面翻译（总览/数据包/协议分层/会话端点/流/图表/拓扑）；6b-2c（待规划）：应用层/安全/取证/报告/帮助页面与共享标签翻译；6c（待规划）：TLS 密钥导入与解密、HTTP/2 明文还原 | 6a **已完成**（第 19 份计划，2026-12-17 合并，提交 `59ead4a`）；6b-1 **已完成**（第 20 份计划，2026-12-17 合并，提交 `e9fdbf9`）；6b-2a **已完成**（第 21 份计划，2026-12-17 合并，提交 `919c9d0`）；6b-2b **计划已编写**（第 22 份计划，2026-12-17，待执行）；6b-2c、6c 待规划 |
 
 ### 17.1 阶段 1：解析事实与数据模型扩展
 
@@ -1580,3 +1580,29 @@ TCP 异常以方向流 `(src_ip, src_port, dst_ip, dst_port)` 为状态单位，
 - 工作区壳层：`workspace/index.tsx` 将 `NAV_SECTIONS` 改为 `titleKey`/`labelKey`（`MessageKey`）并通过 `t` 渲染全部分组与导航项；翻译返回列表/帮助、加载失败/文件不存在、返回列表按钮、峰值吞吐/sparkline title、切换文件 aria-label、上传新文件、上传成功/失败消息、列表加载失败提示、元信息四个标签、排队中/等待解析/解析中（带 `{percent}`/`{count}`）/解析失败/未知错误、解析中提示；在标题行操作区加入 `LanguageSwitch`；所有既有换文件/上传/缩略图/失效逻辑不变。
 - 新增第十二个 Playwright 用例：首页默认中文（副标题 `pcap 分析平台`），点击 `.language-switch` 的 `EN` 后断言 `pcap analysis platform`、英文上传提示与 `Help` 链接；上传 `buildExtendedPcap()` 为 `lang.pcap`，断言表头 `Name` 与行 `5` 包并点击 `Open`；进入工作区断言侧栏 `← Back to list`/`Help`、导航 `Packets`/`Security Posture`/`Analysis Report`、元信息 `Packets:`、`Peak throughput`、`Switch file` combobox 与 `Upload new file` 按钮；`reload()` 后仍为英文（localStorage 持久化）；切回 `中文` 断言 `← 返回列表`/`数据包`/`切换文件`/`峰值吞吐`；点击侧栏返回列表回到首页并恢复中文；既有 11 个验收用例保留。
 - 本阶段限制：仅首页与工作区壳层完成英文化，其余分析页面（总览/数据包/协议分层/会话/流/图表/拓扑/应用层/安全/取证/分析报告/帮助）及共享标签在后端派生文本暂保持中文，待 6b-2b/6b-2c 补齐；后端错误消息与导出的 Markdown/HTML/CSV/IoC 报告保持既有中文；语言仅保存在当前浏览器 localStorage（不随账户/服务端同步，不写 URL 参数）；不引入复数规则、日期/数字 locale 格式化或富文本插值；antd 组件内置文案随 `ConfigProvider` 切换 `zhCN`/`enUS`。
+
+### 17.16 阶段 6b-2b：数据包工作台与流量分析页面翻译（第 22 份计划）
+
+本阶段落地中/英文切换的第二个切片：扩展词典并本地化工作区的数据包工作台与流量分析页面——总览（KPI/协议构成/时间轴/TOP 会话与端点）、数据包（过滤器/快捷 chips/时间范围/协议树/十六进制/详情占位/导出/分页）、协议分层、会话/端点、流分析（含追踪流抽屉）、图表与拓扑；同时本地化共享辅助（快捷 chips 标签、拓扑节点类别与图表类别、表格总数文案）。**不改后端、无数据库迁移、不新增依赖**；应用层/安全/取证/分析报告/帮助页与共享安全/主机/报告标签留到 6b-2c；默认中文与既有 12 个 Playwright 用例不变。
+
+#### 17.16.1 词典扩展与共享辅助本地化（`web/src/i18n/messages.ts`、`web/src/lib/packetChips.ts`、`web/src/lib/topology.ts`、`web/src/lib/traffic.ts`）
+
+- `messages.ts` 新增 `common.*`、`overview.*`、`packets.*`、`layers.*`、`conversations.*`、`flows.*`、`charts.*`、`topology.*` 中英键（成对、默认中文值与既有文案逐字一致）；`messages.test.ts` 新增工作区流量页/辅助标签翻译测试（`packets.total`、`overview.endpoints.total`、`flows.followTitle`、`charts.footnote`、`topology.kind.internal`、`packets.chip.httpRequest`）。
+- `packetChips.ts`：`PacketChip` 由 `label: string` 改为 `labelKey: MessageKey`，19 个 chip 使用 `packets.chip.*` 键（`FilterBar` 以 `t(chip.labelKey)` 渲染）；`packetChips.test.ts` 断言首项 `labelKey='packets.chip.all'`、中文标签集合不变、英文标签含 `All`/`HTTP Request`/`Retransmission`/`Plaintext ports`、键唯一。
+- `topology.ts`：导出 `TOPOLOGY_KIND_LABEL_KEYS`（四类 `topology.kind.*`）与 `topologyKindLabel(kind, lang='zh')`；`buildTopologyOption(topology, lang='zh')` 的 ECharts categories 使用本地化名称；`topology.test.ts` 断言中英标签与 categories（默认中文、`en` 为 `Internal/External/Multicast/Loopback`）。
+- `traffic.ts`：`formatTableTotal(shown, total, lang='zh')` 增加语言参数，英文截断为 `Showing first X of Y`、总数为 `Y total`，中文保持原样；`traffic.test.ts` 断言英文分支（默认语言调用方行为不变，Security/Hosts 页留待 6b-2c 传参）。
+
+#### 17.16.2 分析页面翻译（`Overview`、`Packets`、`Layers`、`Conversations`、`Flows`、`Charts`、`Topology`）
+
+- 总览：`Overview/index.tsx`（查询错误/等待解析）、`KpiCards.tsx`（6 个 KPI 标签）、`ProtocolDonut.tsx`（标题/空态/按字节与按包数）、`TrafficTimeline.tsx`（标题/空态/模式切换/系列名）、`TopConversations.tsx` 与 `TopEndpoints.tsx`（标题、空态、表头、`Top Endpoints (N addresses)` 总数后缀、收发标题）均改用 `useI18n().t`。
+- 数据包：`Packets/index.tsx`（9 列列头、时间模式、键盘提示、导出菜单/按钮、分页总数 `{total} packets`、错误/详情占位/详情错误）、`FilterBar.tsx`（过滤表达式占位符、协议/地址/端口/关键字占位、端口校验错误、应用/重置、chip 用 `labelKey`）、`TimeRangeBrush.tsx`（标题/提示/最早最晚/清除/空态/tooltip/桶标题）、`ProtocolTree.tsx`（协议树/全部展开/全部折叠）、`HexView.tsx`（十六进制/`N bytes`/无原始字节）。
+- 协议分层：`Layers/index.tsx` 标题、节点数、6 列列头、错误与空态。
+- 会话/端点：`Conversations/index.tsx` 8 个页签（数组改为 `labelKey` 经 `t` 渲染）、卡片标题、3 张表列头、空态/错误、`formatTableTotal(..., lang)` 与服务端口分页总数。
+- 流分析：`Flows/index.tsx` 卡片标题/副标题、KPI 6 标签、Tabs 全部、12 列列头、`Follow stream` 按钮与抽屉标题/页签/`(no payload)`/截断提示/无文本载荷/空态/错误/分页总数；`StreamPane` 使用 `t('flows.noPayload')`。
+- 图表：`Charts/index.tsx` 5 个卡片标题/空态、加载错误、指标切换/对数坐标、系列名与 TCP 事件图例（重传/重复 ACK/零窗口/缺口）、脚注（`charts.footnote` 含 packets/maxBytes 插值）；`useMemo` 依赖包含 `t` 以随语言切换更新图表。
+- 拓扑：`Topology/index.tsx` 卡片标题、节点数 Segmented（`{count} nodes`）、图例（`TOPOLOGY_KIND_LABEL_KEYS` + `t`）、说明文案、显示统计与按流量截断提示；`buildTopologyOption(..., lang)` 随语言切换类别标签。
+
+#### 17.16.3 第 13 个 Playwright 验收与阶段限制
+
+- 新增第十三个 Playwright 用例：切换 `EN` 后上传 `buildDemoPcap()`（105 包）为 `lang-demo.pcap` 并打开；断言总览卡片 `Protocol Composition`/`Traffic Timeline`/`Top Conversations`/`Top Endpoints` 与 KPI `IP endpoints`；进入 `Packets` 断言英文过滤器占位符、`HTTP Request` chip、`Source` 列头与 `105 packets`；`Protocol Layers` 断言卡片标题与 `Protocol Layer` 列头；`Conversations / Endpoints` 断言 `IPv4 Conversations`/`Service Ports` 页签；`Flow Analysis` 断言 `TCP/UDP Flows`、`Follow stream` 按钮与 `Established` KPI；`Charts` 断言 `Protocol Throughput`/`Packet Length Distribution`/`Log scale`；`Topology` 断言 `Topology Graph`/`Internal`/`20 nodes`；既有 12 个验收用例保持通过。
+- 本阶段限制：仅上述工作区分析与流量页面完成英文化；应用层（DNS/HTTP/TLS/凭据/文件）、安全态势、主机清单、分析报告、帮助页与共享安全/主机/报告标签仍为中文，待 6b-2c；后端返回的错误文本与导出报告保持既有中文；ECharts 图表内坐标轴/图例仅系列名、类别与标题随语言切换，时间轴与协议名不翻译；语言/持久化机制与 6b-2a 相同（localStorage `acapa.lang`，无服务端/URL 同步）；无后端/迁移改动。
