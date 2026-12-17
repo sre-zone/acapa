@@ -834,7 +834,7 @@ v1 的 6 份计划（后端基础、解析引擎两期、应用层协议、入�
 | 2. 数据包工作台增强与流量总览 | 2a（第 8 份计划）：显示过滤器表达式与快捷 chips、端口列与服务端排序、导出 CSV/pcap；2b（第 9 份计划）：时间范围框选、协议分层页、完整会话/端点页、扩展图表、拓扑；跟踪流入口推迟到阶段 4 流重组 | **已完成**：2a（第 8 份计划，2026-12-16 合并，提交 `9a70da1`）；2b（第 9 份计划，2026-12-16 合并，提交 `802e09b`） |
 | 3. 应用层分析 | 3a（第 10 份计划）：DNS/HTTP 事务配对与报表 API、应用层过滤字段与 DNS/HTTP 页面；3b-1（第 11 份计划）：TLS SNI/版本/密码套件/ALPN、JA3/JA4、X.509 证书、TLS/证书页面；3b-2（待规划）：文件提取、明文凭据与令牌 | 3a **已完成**（第 10 份计划，2026-12-16 合并，提交 `c5dee65`）；3b-1 **已完成**（第 11 份计划，2026-12-16 合并，提交 `9b4be2f`）；3b-2 **已完成**（第 12 份计划，2026-12-17 合并，提交 `e6cd6ea`） |
 | 4. TCP/UDP 流与取证基础 | 4a（第 13 份计划）：TCP/UDP 流聚合（状态/RTT/重传/排序）、Follow Stream 重组与 API、前端流分析与追踪流抽屉；4b（第 14 份计划）：主机清单/取证页面（主机/ARP/DHCP 浏览、搜索与数据包下钻，凭据/文件页已在第 12 份计划交付） | 4a **已完成**（第 13 份计划，2026-12-17 合并，提交 `bfbaacb`）；4b **已完成**（第 14 份计划，2026-12-17 合并，提交 `4ecf8ba`） |
-| 5. 安全分析与研判 | 5a（第 15 份计划）：内置安全诊断规则引擎（9 条规则）、IoC/ATT&CK 映射、态势摘要、资产风险榜与前端安全态势页面；5b-1（第 16 份计划）：研判裁决/备注持久化、抑制规则 CRUD 与报告集成、前端研判抽屉与抑制规则页签；5b-2（第 17 份计划）：案件管理、证据导出（Markdown/JSON）与审计追踪、前端案件/审计页签；5b-3（待规划）：扩展检测规则集与情报评分增强 | 5a **已完成**（第 15 份计划，2026-12-17 合并，提交 `15b06d1`）；5b-1 **已完成**（第 16 份计划，2026-12-17 合并，提交 `e25b54f`）；5b-2 **已完成**（第 17 份计划，2026-12-17 合并，提交 `9d1adb4`）；5b-3 待规划 |
+| 5. 安全分析与研判 | 5a（第 15 份计划）：内置安全诊断规则引擎（9 条规则）、IoC/ATT&CK 映射、态势摘要、资产风险榜与前端安全态势页面；5b-1（第 16 份计划）：研判裁决/备注持久化、抑制规则 CRUD 与报告集成、前端研判抽屉与抑制规则页签；5b-2（第 17 份计划）：案件管理、证据导出（Markdown/JSON）与审计追踪、前端案件/审计页签；5b-3（第 18 份计划）：扩展检测规则（ICMP 扫描/弱 TLS 密码套件/大流量外传）与资产/IoC 置信度评分、前端置信度列 | 5a **已完成**（第 15 份计划，2026-12-17 合并，提交 `15b06d1`）；5b-1 **已完成**（第 16 份计划，2026-12-17 合并，提交 `e25b54f`）；5b-2 **已完成**（第 17 份计划，2026-12-17 合并，提交 `9d1adb4`）；5b-3 **计划已编写**（第 18 份计划，2026-12-17，待执行） |
 | 6. 报告与平台能力 | Markdown/HTML/JSON/CSV/pcap/IoC 报告导出、工作区换文件、顶部吞吐缩略时间轴、帮助、中/英文切换、TLS 密钥导入与解密、HTTP/2 明文还原 | 待规划 |
 
 ### 17.1 阶段 1：解析事实与数据模型扩展
@@ -1466,3 +1466,36 @@ TCP 异常以方向流 `(src_ip, src_port, dst_ip, dst_port)` 为状态单位，
   - 案件创建/删除及既有研判/抑制操作均通过 `invalidateQueries(['security'])` 刷新审计与案件状态。
 - Playwright 验收追加第八个独立用例：上传同一 20 帧 `buildSecurityPcap()`（`issue.pcap`），断言告警队列 9 行；对 `ARP 欺骗嫌疑` 行设置研判“已确认”与备注 `case evidence`；切到“案件”页签（初始“暂无案件”），填写标题 `Incident-1`、备注 `investigate arp`，多选 `ARP 欺骗嫌疑` 与 `端口扫描嫌疑` 创建案件；断言案件表 1 行；下载 Markdown 断言文件名 `capture-<id>-case-<id>.md` 与正文含 `# Case: Incident-1`、两条告警标题、`Status: confirmed`、`Triage note: case evidence`；下载 JSON 断言文件名 `.json`、`case.title`、2 条告警及 ARP 告警 `status=confirmed`/`note=case evidence`；Popconfirm 删除案件后恢复“暂无案件”；切到“审计日志”页签断言含“创建案件”“删除案件”“研判更新”；既有 7 个验收用例保留。
 - 本阶段明确限制：案件仅关联当前捕获的告警 ID，不存证据快照，导出为实时评估结果（重解析清空案件与审计）；无操作者身份（固定 `analyst`，无鉴权前提）、无案件编辑/合并/状态流转、无 HTML/CSV 导出；审计不分页游标，仅 offset 分页并保留全部历史；导出不含原始包字节（仅证据包序号与显示过滤器）；扩展检测规则与外部情报评分留待 5b-3。
+
+
+### 17.12 阶段 5b-3：扩展检测规则与威胁评分增强（第 18 份计划）
+
+本阶段补齐路线图第 5 阶段的扩展检测规则与评分增强：在既有 9 条规则基础上新增 `icmp_sweep`（ICMP/ICMPv6 主机发现扫描）、`weak_cipher`（弱 TLS 密码套件）、`large_transfer`（大流量外传）三条确定性规则与 `exfiltration` 分类；为资产风险榜与 IoC 增加 0–100 置信度评分字段并在前端展示；新增第 9 个 Playwright 夹具与验收。**不新增数据库迁移**，不改入库解析逻辑与既有 API 契约（仅增量返回 `confidence` 字段并接受 `category=exfiltration`）。
+
+#### 17.12.1 扩展规则与置信度评分（`internal/model`、`internal/security`）
+
+- `internal/model/security.go`：`AssetRisk` 与 `IoC` 增加 `Confidence int json:"confidence"`（0–100）。
+- `internal/security/security.go`：
+  - 新分类常量 `CategoryExfiltration="exfiltration"` 并加入 `categories`（`ValidCategoryFilter` 接受）；`ruleIDs` 白名单加入三条新规则 ID。
+  - 事实字段：`PacketFact` 增加 `Protocol string`、`WireLen int64`；`TLSFact` 增加 `SelectedCipher string`（既有测试未赋值时保持零值，不影响原 9 条规则）。
+  - 新规则（级别/分类/ATT&CK/杀伤链/触发/聚合/实体/过滤）：
+    | 规则 | 级别 | 分类 | ATT&CK（技术/战术） | 杀伤链 | 触发与聚合 | 实体与过滤 |
+    |---|---|---|---|---|---|---|
+    | `icmp_sweep` | medium | recon | T1018 Remote System Discovery / Discovery | reconnaissance | 同一源 IP 的协议为 ICMP/ICMPv6 的包访问 ≥5 个不同目的 IP；`count` 为不同目的 IP 数；忽略非 ICMP 协议与空 IP | 源 IP；`(icmp || icmpv6) && ip.addr==<src>` |
+    | `weak_cipher` | high | tls | T1573 Encrypted Channel / Command and Control | command-and-control | TLS 消息 `SelectedCipher`（trim+小写）属于弱套件集合 `{0x0000..0x000a, 0x0016}`；按规范化 IP 对与套件聚合，`count` 为消息数 | 两端 IP 与 SNI 域名；`tls && ip.addr==<a> && ip.addr==<b>` |
+    | `large_transfer` | high | exfiltration | T1041 Exfiltration Over C2 Channel / Exfiltration | exfiltration | 按有向 `(src,dst)` 聚合所有非空源/目的 IP、`WireLen>0` 且 `src!=dst` 的包，累计 `wire_len` ≥ 1 MiB（1,048,576 字节）；`count` 为包数 | 源/目的 IP；`ip.addr==<src> && ip.addr==<dst>` |
+  - 置信度：`severityConfidence(level)` 权重为 critical=95、high=85、medium=70、low=50、info=30；实体置信度 `min(100, severityConfidence(levelForScore(entryScore(e))) + 5*(alerts-1))`，写入每个 `AssetRisk`/`IoC` 的 `confidence`；分值/等级/排序/过滤/抑制/triage 逻辑不变。
+- 测试：`internal/model/security_extended_test.go` 校验 `confidence` JSON；`internal/security/extended_test.go` 覆盖三条新规则、混合 ICMP/ICMPv6、阈值边界（4/5 个目的 IP、1,048,575/1,048,576 字节、同 IP 不聚合、弱/强套件、套件 trim 大小写）、`exfiltration` 分类过滤、`ValidRuleID`/`ValidCategoryFilter`、告警过滤器、实体置信度（单告警 medium=70、high=85；两告警 high=90）与摘要/资产/IoC。
+
+#### 17.12.2 存储事实投影与扩展 API 测试（`internal/store`、`internal/api`）
+
+- `Store.SecurityReport` 的事实装载：`packets` 查询增加 `protocol, wire_len` 并扫描到 `PacketFact.Protocol/WireLen`；`capture_tls_messages` 查询增加 `selected_cipher` 扫描到 `TLSFact.SelectedCipher`；其余查询/事务/错误语义不变。
+- 测试：`internal/store/extended_test.go` 写入 5 个 ICMP 包、2 个大包与 1 条弱套件 TLS 消息，断言报告含 `icmp_sweep`/`large_transfer`/`weak_cipher` 及各字段、资产置信度与 `category=exfiltration`/`recon` 过滤；`internal/api/security_extended_test.go` 通过真实 InsertBatch + `GET /security` 断言三条新规则、`confidence` 字段与 `category=exfiltration`/`recon` 过滤返回 200 及正确数量（API 处理器无需改动，沿用 `ValidCategoryFilter`）。
+
+#### 17.12.3 前端类型、标签与页面置信度展示
+
+- `web/src/api/types.ts`：`AssetRisk` 与 `IoC` 增加 `confidence: number`。
+- `web/src/lib/security.ts`：`SECURITY_CATEGORIES` 增加 `{value:'exfiltration',label:'数据渗出'}`；`CATEGORY_LABELS/COLORS` 增加 `exfiltration: '数据渗出'/'volcano'`；`SECURITY_RULES` 与 `RULE_LABELS` 增加 `icmp_sweep→ICMP 扫描嫌疑`、`weak_cipher→弱 TLS 密码套件`、`large_transfer→大流量外传嫌疑`；同步更新 `security.test.ts`（分类列表/标签颜色）与 `securityWorkflow.test.ts`（12 条规则列表与标签）。
+- 安全态势页（`web/src/pages/workspace/Security/index.tsx`）：资产风险榜与 IoC 指标表在分值后增加“置信度”列，渲染 `<confidence>%`；表格横向滚动宽度相应增加。
+- Playwright 追加第九个独立用例：新增 `buildExtendedPcap()` 5 帧 ICMP echo 夹具（10.0.9.9 → 10.0.9.1..5），上传 `extended.pcap` 后进入态势研判页，断言 1 条 `ICMP 扫描嫌疑`/`T1018`/`中危` 告警；切到资产风险榜与 IoC 指标页签断言含 `10.0.9.9`、`置信度` 列与 `70%`（单告警 medium）；既有 8 个验收用例保留。
+- 本阶段限制：仍为确定性启发式规则（无外部情报库/ML 评分）；`large_transfer` 以整次抓包有向累计 `wire_len` 1 MiB 为阈值，未区分业务大文件；`weak_cipher` 仅识别 ServerHello 选中套件是否在固定弱集合；`icmp_sweep` 忽略请求/应答语义，仅按源 IP 与目的 IP 计数；置信度是规则级别与告警数量的启发式派生值，非概率校准结果；无数据库迁移，旧捕获无需重解析即可评估新规则（新规则读取既有 packets/capture_tls_messages 列）。
