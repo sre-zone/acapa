@@ -835,7 +835,7 @@ v1 的 6 份计划（后端基础、解析引擎两期、应用层协议、入�
 | 3. 应用层分析 | 3a（第 10 份计划）：DNS/HTTP 事务配对与报表 API、应用层过滤字段与 DNS/HTTP 页面；3b-1（第 11 份计划）：TLS SNI/版本/密码套件/ALPN、JA3/JA4、X.509 证书、TLS/证书页面；3b-2（待规划）：文件提取、明文凭据与令牌 | 3a **已完成**（第 10 份计划，2026-12-16 合并，提交 `c5dee65`）；3b-1 **已完成**（第 11 份计划，2026-12-16 合并，提交 `9b4be2f`）；3b-2 **已完成**（第 12 份计划，2026-12-17 合并，提交 `e6cd6ea`） |
 | 4. TCP/UDP 流与取证基础 | 4a（第 13 份计划）：TCP/UDP 流聚合（状态/RTT/重传/排序）、Follow Stream 重组与 API、前端流分析与追踪流抽屉；4b（第 14 份计划）：主机清单/取证页面（主机/ARP/DHCP 浏览、搜索与数据包下钻，凭据/文件页已在第 12 份计划交付） | 4a **已完成**（第 13 份计划，2026-12-17 合并，提交 `bfbaacb`）；4b **已完成**（第 14 份计划，2026-12-17 合并，提交 `4ecf8ba`） |
 | 5. 安全分析与研判 | 5a（第 15 份计划）：内置安全诊断规则引擎（9 条规则）、IoC/ATT&CK 映射、态势摘要、资产风险榜与前端安全态势页面；5b-1（第 16 份计划）：研判裁决/备注持久化、抑制规则 CRUD 与报告集成、前端研判抽屉与抑制规则页签；5b-2（第 17 份计划）：案件管理、证据导出（Markdown/JSON）与审计追踪、前端案件/审计页签；5b-3（第 18 份计划）：扩展检测规则（ICMP 扫描/弱 TLS 密码套件/大流量外传）与资产/IoC 置信度评分、前端置信度列 | 5a **已完成**（第 15 份计划，2026-12-17 合并，提交 `15b06d1`）；5b-1 **已完成**（第 16 份计划，2026-12-17 合并，提交 `e25b54f`）；5b-2 **已完成**（第 17 份计划，2026-12-17 合并，提交 `9d1adb4`）；5b-3 **已完成**（第 18 份计划，2026-12-17 合并，提交 `945c9dc`） |
-| 6. 报告与平台能力 | 6a（第 19 份计划）：综合报告导出（Markdown/HTML/JSON/CSV/pcap/IoC）与前端分析报告页；6b（待规划）：工作区换文件、顶部吞吐缩略时间轴、帮助、中/英文切换；6c（待规划）：TLS 密钥导入与解密、HTTP/2 明文还原 | 6a **已完成**（第 19 份计划，2026-12-17 合并，提交 `59ead4a`）；6b、6c 待规划 |
+| 6. 报告与平台能力 | 6a（第 19 份计划）：综合报告导出（Markdown/HTML/JSON/CSV/pcap/IoC）与前端分析报告页；6b-1（第 20 份计划）：工作区换文件、顶部吞吐缩略时间轴、帮助页面；6b-2（待规划）：中/英文切换；6c（待规划）：TLS 密钥导入与解密、HTTP/2 明文还原 | 6a **已完成**（第 19 份计划，2026-12-17 合并，提交 `59ead4a`）；6b-1 **计划已编写**（第 20 份计划，2026-12-17，待执行）；6b-2、6c 待规划 |
 
 ### 17.1 阶段 1：解析事实与数据模型扩展
 
@@ -1534,3 +1534,30 @@ TCP 异常以方向流 `(src_ip, src_port, dst_ip, dst_port)` 为状态单位，
 
 - 新增第十个 Playwright 用例：上传 `buildSecurityPcap()` 为 `report.pcap`（20 包、9 条告警），打开工作区进入“分析报告”页，断言标题、告警表含 `ARP 欺骗嫌疑`/`端口扫描嫌疑`、KPI 告警 9；依次通过导出链接下载并校验 `capture-<id>-report.md`（`# 流量分析报告：report.pcap`、告警标题、`明文凭据` 分节）、`-report.html`（`<!DOCTYPE html>`、`report.pcap`、告警标题）、`-report.json`（`capture.name`、`security.summary.total=9`、9 条告警、`files.total=1`、`credentials.total=1`）、`-findings.csv`（表头、`arp_spoof` 行、10 行）、`-iocs.txt`（`# IoC list for capture `、`report.pcap`、`10.0.0.1`、`payload.exe`）、`-report.pcap`（长度 > 24）；既有 9 个验收用例保留。
 - 本阶段限制：报告在请求时实时聚合既有事实表（无缓存/预计算），大捕获或活动捕获可能较慢；各段固定 Top-N 上限（会话/端点 20、主机 200、流 100、应用层各 100、告警 1000），案件/抑制全量；pcap 导出为整次捕获未过滤包（过滤导出仍用既有 `/packets/export`）；报告含凭据/文件元数据（不含文件原始字节），凭据文本沿用既有明文展示；无数据库迁移，旧捕获无需重解析即可生成报告；不包含工作区换文件、顶部吞吐缩略时间轴、帮助、中/英文切换、TLS 密钥导入/解密与 HTTP/2 明文还原（后续 6b/6c）。
+
+### 17.14 阶段 6b-1：工作区换文件、顶部吞吐缩略时间轴与帮助页面（第 20 份计划）
+
+本阶段落地路线图第 6 阶段的第二个切片（纯前端平台体验增强）：在工作区顶部提供捕获文件切换（选择已有捕获或直接上传新文件并打开）与吞吐缩略时间轴，新增全局帮助页面并从首页/工作区提供入口。**不新增数据库迁移、后端接口或依赖**；中/英文切换留到 6b-2，TLS 密钥导入/解密与 HTTP/2 明文还原留到 6c。
+
+#### 17.14.1 工作区换文件（`web/src/lib/workspace.ts`、`web/src/pages/workspace/index.tsx`）
+
+- `switchCapturePath(pathname, currentId, nextId)`：当 `pathname` 以 `/captures/<currentId>/` 开头时保留视图子路径（如 `/captures/5/packets` → `/captures/9/packets`、`/captures/5/app/tls` → `/captures/9/app/tls`），否则回到 `/captures/<nextId>/overview`；要求前缀带尾斜杠避免 `/captures/5` 误匹配 `/captures/50/...`。
+- `captureSwitchOptions(current, captures)`：当前捕获排第一，按 id 去重合并列表，选项标签 `<name> · #<id>`；测试覆盖去重/顺序/空列表。
+- 工作区标题行右侧新增切换区域：查询 `['captures']`（`listCaptures`，最近 100 条）驱动可搜索 `Select`（`aria-label="切换文件"`，当前 `capture.id`，选择后按 `switchCapturePath(location.pathname, captureId, nextId)` 导航，丢弃当前查询参数）；隐藏 `input[type=file]`（`accept=".pcap,.pcapng"`、`aria-label="上传新文件"`）与“上传新文件”按钮，通过既有 `uploadCapture(file, () => {})` 上传，成功后 `message.success`、失效 `['captures']` 并导航到新捕获 `/captures/<newId>/overview`，失败显示 `上传 <file> 失败：<error>`，上传期间按钮 loading。
+
+#### 17.14.2 顶部吞吐缩略时间轴（`web/src/lib/sparkline.ts`、`web/src/components/ThroughputSparkline.tsx`、`web/src/pages/workspace/index.tsx`）
+
+- `sparklineGeometry(items, width=120, height=32, padding=2)`：基于每个时间桶的 `bytes` 归一化到 `[padding, height-padding]`，返回 `{points, area, peakBytes}`；空数组返回空字符串与 0；单桶居中于 `width/2`；非有限/负数按 0 处理；`area` 为折线加底部基线闭合的面点串；测试覆盖空、多桶峰值/零值/基线、单桶居中、非法值与负值钳制。
+- `ThroughputSparkline`：`useMemo` 计算几何；空数据渲染 `<span className="throughput-sparkline throughput-sparkline-empty" aria-label="吞吐缩略时间轴">—</span>`；否则渲染 `svg.throughput-sparkline`（`role="img"`、`aria-label="吞吐缩略时间轴"`），含 `polygon` 面积填充与 `polyline` 折线。
+- 工作区查询 `['stats','timeline', captureId]`（`getTimeline(captureId)`，活动捕获 1 秒刷新，与总览页共享缓存键），在标题行操作区显示 `.workspace-sparkline` 内缩略图与 `.workspace-sparkline-meta`（“峰值吞吐” + `formatThroughput(peakBytes, bucket_ns/1e9)`；无数据或 `bucket_ns<=0` 显示 `—`）；CSS 增加 `.workspace-title-actions`（右对齐换行）、`.workspace-sparkline`、`.workspace-sparkline-meta` 等样式。
+
+#### 17.14.3 帮助页面与导航入口（`web/src/lib/help.ts`、`web/src/pages/HelpPage`、`web/src/App.tsx`、`web/src/pages/CapturesPage/index.tsx`、`web/src/pages/workspace/index.tsx`）
+
+- `web/src/lib/help.ts`：导出 `HELP_FILTER_EXAMPLES`（7 条显示过滤器示例：`tcp`、`ip.addr==10.0.0.1`、`tcp.port==443`、`http.request`、`dns.qry.name contains example`、`tls.sni == example.com`、`(icmp || icmpv6) && ip.addr==10.0.0.1`）、`HELP_SHORTCUTS`（3 条：`↑ / ↓`、`Enter`、`Esc`）、`HELP_API_ENDPOINTS`（7 条：health、captures list、upload、packets、security、report、report export）；测试断言数量、唯一性与说明非空。
+- 新增 `/help` 页面（`HelpPage`）：页头“使用帮助”与“← 返回列表”；Card 分节：快速开始（有序步骤）、显示过滤器（说明 + 示例表）、键盘快捷键、工作区视图（11 行视图/用途表）、安全检测规则（来自 `SECURITY_RULES` 的 12 条规则）、报告导出格式（来自 `REPORT_FORMATS` 的 6 种格式）、API 概览（来自 `HELP_API_ENDPOINTS`，说明错误结构）；规则/API/过滤器表使用 `packet-table` 类。
+- 路由与入口：`App.tsx` 增加 `/help` 路由；首页页头增加“使用帮助”链接；工作区侧栏顶部改为 `.workspace-sidebar-links` 同行“← 返回列表”与“帮助”链接（CSS 两端对齐）；`web/src/styles/global.css` 增加 `.workspace-sidebar-links` 样式。
+
+#### 17.14.4 Playwright 验收与阶段限制
+
+- 新增第十一个 Playwright 用例：上传 `buildDemoPcap()`（105 包）为 `demo.pcap` 与 `buildSecurityPcap()`（20 包）为 `report.pcap`（列表中按名称取`.first()` 以适配跨用例共享后端数据库产生的同名捕获；下拉选项同样取`.first()`），打开 `demo.pcap` 进入总览，断言 `.workspace-sparkline svg polyline` 可见且 `.workspace-sparkline-meta` 含“峰值吞吐”；切到数据包页（共 105 个包），通过 `combobox` “切换文件”选择 `report.pcap`，断言标题变为 `report.pcap`、当前仍为数据包页且共 20 个包、URL 捕获 ID 变化；通过工作区隐藏文件输入上传 `buildExtendedPcap()` 为 `switched.pcap`，断言跳转 `/captures/<new>/overview` 且标题为 `switched.pcap`；点击侧栏“帮助”进入 `/help`，断言“使用帮助”“显示过滤器”卡片、安全规则表含 `ARP 欺骗嫌疑`、API 概览含 `/api/v1/captures/{id}/report`；点击“← 返回列表”回到首页并可见“使用帮助”链接；既有 10 个验收用例保留。
+- 本阶段限制：工作区切换下拉仅加载 `listCaptures()` 的最近 100 条捕获，更多捕获需回列表或搜索；切换捕获时丢弃当前视图查询参数（过滤/选中包等）；工作区上传不显示百分比进度（仅按钮 loading，成功/失败 message），上传后直接跳转新捕获总览；缩略时间轴为无交互 SVG（无 tooltip/缩放），峰值吞吐按时间桶字节峰值换算，不替代总览页可切换包数/字节的完整时间轴；帮助内容为静态中文，尚未接入 6b-2 的中/英文切换；无后端/迁移改动。
