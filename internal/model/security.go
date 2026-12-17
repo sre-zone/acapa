@@ -55,6 +55,8 @@ type Alert struct {
 	EvidenceSeq   int64            `json:"evidence_seq"`
 	Filter        string           `json:"filter"`
 	Count         int64            `json:"count"`
+	Status        string           `json:"status"`
+	Note          string           `json:"note"`
 	FirstTS       *NanoTime        `json:"first_ts"`
 	LastTS        *NanoTime        `json:"last_ts"`
 }
@@ -83,15 +85,16 @@ type IoC struct {
 
 // SecuritySummary is the capture-wide alert posture before severity/category filtering.
 type SecuritySummary struct {
-	Total     int64            `json:"total"`
-	Critical  int64            `json:"critical"`
-	High      int64            `json:"high"`
-	Medium    int64            `json:"medium"`
-	Low       int64            `json:"low"`
-	Info      int64            `json:"info"`
-	Assets    int64            `json:"assets"`
-	IoCs      int64            `json:"iocs"`
-	KillChain map[string]int64 `json:"kill_chain"`
+	Total      int64            `json:"total"`
+	Critical   int64            `json:"critical"`
+	High       int64            `json:"high"`
+	Medium     int64            `json:"medium"`
+	Low        int64            `json:"low"`
+	Info       int64            `json:"info"`
+	Assets     int64            `json:"assets"`
+	IoCs       int64            `json:"iocs"`
+	Suppressed int64            `json:"suppressed"`
+	KillChain  map[string]int64 `json:"kill_chain"`
 }
 
 // SecurityReport is one filtered page of alerts plus capture-wide summary, asset ranking and IoC list.
@@ -101,4 +104,40 @@ type SecurityReport struct {
 	Summary SecuritySummary `json:"summary"`
 	Assets  []AssetRisk     `json:"assets"`
 	IoCs    []IoC           `json:"iocs"`
+}
+
+// Analyst triage statuses persisted per alert.
+const (
+	TriagePending       = "pending"
+	TriageInvestigating = "investigating"
+	TriageConfirmed     = "confirmed"
+	TriageDismissed     = "dismissed"
+	TriageEscalated     = "escalated"
+)
+
+// ValidTriageStatus reports whether s is one of the persisted triage statuses.
+func ValidTriageStatus(s string) bool {
+	switch s {
+	case TriagePending, TriageInvestigating, TriageConfirmed, TriageDismissed, TriageEscalated:
+		return true
+	default:
+		return false
+	}
+}
+
+// AlertTriage is the persisted analyst decision for one alert.
+type AlertTriage struct {
+	AlertID   string   `json:"alert_id"`
+	Status    string   `json:"status"`
+	Note      string   `json:"note"`
+	UpdatedAt NanoTime `json:"updated_at"`
+}
+
+// Suppression is one per-capture suppression rule; an empty Value suppresses the whole rule.
+type Suppression struct {
+	ID        int64    `json:"id"`
+	RuleID    string   `json:"rule_id"`
+	Value     string   `json:"value"`
+	Note      string   `json:"note"`
+	CreatedAt NanoTime `json:"created_at"`
 }

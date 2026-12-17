@@ -158,12 +158,14 @@ type Facts struct {
 	Files       []FileFact
 }
 
-// Options controls alert filtering and pagination of a report.
+// Options controls alert filtering, pagination and workflow state of a report.
 type Options struct {
-	Severity string
-	Category string
-	Limit    int
-	Offset   int
+	Severity     string
+	Category     string
+	Limit        int
+	Offset       int
+	Triage       map[string]model.AlertTriage
+	Suppressions []model.Suppression
 }
 
 const (
@@ -176,6 +178,14 @@ const (
 var suspiciousPorts = map[int]bool{
 	1337: true, 4444: true, 5555: true, 6666: true, 6667: true, 31337: true,
 }
+
+var ruleIDs = map[string]bool{
+	"port_scan": true, "suspicious_port": true, "arp_spoof": true, "cleartext_credentials": true,
+	"dns_tunnel": true, "dga_domain": true, "weak_tls": true, "suspicious_cert": true, "suspicious_file": true,
+}
+
+// ValidRuleID reports whether id is one of the built-in diagnostic rule IDs.
+func ValidRuleID(id string) bool { return ruleIDs[id] }
 
 var dangerousExtensions = map[string]bool{
 	".exe": true, ".dll": true, ".bat": true, ".cmd": true, ".com": true, ".msi": true,
@@ -316,7 +326,53 @@ func evaluate(facts Facts) []model.Alert {
 	if alerts == nil {
 		alerts = []model.Alert{}
 	}
+	for i := range alerts {
+		alerts[i].Status = model.TriagePending
+	}
 	return alerts
+}
+
+// Evaluate returns every sorted diagnosis alert of a capture, before workflow suppression or pagination.
+func Evaluate(facts Facts) []model.Alert {
+	return evaluate(facts)
+}
+
+func applyTriage(alerts []model.Alert, triage map[string]model.AlertTriage) []model.Alert {
+	out := make([]model.Alert, len(alerts))
+	copy(out, alerts)
+	for i := range out {
+		if t, ok := triage[out[i].ID]; ok {
+			if t.Status != "" {
+				out[i].Status = t.Status
+			}
+			out[i].Note = t.Note
+		}
+	}
+	return out
+}
+
+func matchesSuppression(alert model.Alert, s model.Suppression) bool {
+	if alert.RuleID != s.RuleID {
+		return false
+	}
+	if s.Value == "" {
+		return true
+	}
+	for _, e := range alert.Entities {
+		if strings.EqualFold(e.Value, s.Value) {
+			return true
+		}
+	}
+	return false
+}
+
+func suppressedBy(alert model.Alert, suppressions []model.Suppression) bool {
+	for _, s := range suppressions {
+		if matchesSuppression(alert, s) {
+			return true
+		}
+	}
+	return false
 }
 
 func portScan(facts Facts, b *alertBuilder, out *[]model.Alert) {
@@ -1028,18 +1084,29 @@ func summarize(alerts []model.Alert, assets []model.AssetRisk, iocs []model.IoC)
 	return summary
 }
 
-// Report evaluates the rules, builds the capture-wide summary/asset/IoC lists, and returns the filtered alert page.
+// Report evaluates the rules, applies triage/suppressions, builds the capture-wide summary/asset/IoC lists,
+// and returns the filtered alert page. Suppressed alerts are excluded from summary, assets, IoCs and items.
 func Report(facts Facts, opts Options) model.SecurityReport {
-	alerts := evaluate(facts)
-	assets := rankAssets(alerts)
-	iocs := collectIoCs(alerts)
+	all := applyTriage(evaluate(facts), opts.Triage)
+	active := make([]model.Alert, 0, len(all))
+	var suppressed int64
+	for _, a := range all {
+		if suppressedBy(a, opts.Suppressions) {
+			suppressed++
+			continue
+		}
+		active = append(active, a)
+	}
+	assets := rankAssets(active)
+	iocs := collectIoCs(active)
 	report := model.SecurityReport{
 		Items:   []model.Alert{},
-		Summary: summarize(alerts, assets, iocs),
+		Summary: summarize(active, assets, iocs),
 		Assets:  assets,
 		IoCs:    iocs,
 	}
-	filtered := filterAlerts(alerts, opts.Severity, opts.Category)
+	report.Summary.Suppressed = suppressed
+	filtered := filterAlerts(active, opts.Severity, opts.Category)
 	report.Total = int64(len(filtered))
 	if opts.Limit <= 0 {
 		return report
