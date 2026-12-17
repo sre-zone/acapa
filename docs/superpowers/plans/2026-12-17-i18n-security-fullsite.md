@@ -3790,3 +3790,36 @@ git commit -m "feat: localize security page and verify full-site language covera
 ```
 
 ---
+
+
+## 执行后修订（2026-12-17）
+
+按 Subagent-driven 方式在 worktree `app-i18n-security` 执行 2 个任务并 fast-forward 合并到本地 `main`。实现提交为 `ddb46a5`（Task 1 安全页词典键与断言）、`be7d5eb`（Task 2 安全页翻译、本地化选项切换与第 16 个 Playwright 全站语言验收），收尾修复 `6678036`（案件告警选择标签改为缓存原始告警元数据并在渲染时按当前语言派生；第 16 个 e2e 补充过滤后切换语言的标签断言与数据保留断言）。任务评审 Task 1–2 均 Spec Compliance PASS / Quality APPROVED；整分支终审结论 **READY TO MERGE — With fixes**（无 Critical，1 个 Important + 4 个 Minor），随后进行一轮修复并经定向复审：Important 发现 ADDRESSED，无新增破坏。合并后 `main` 代码提交为 `6678036`。
+
+### 最终验证（合并后 main，`6678036`）
+
+- Go：`gofmt -l internal cmd` 无输出，`go vet ./...` 无输出，`go test -count=1 -v ./...` 全通过，顶层 `--- PASS` 333 行、`--- FAIL` 0 行（起点 333；本计划无 Go 改动）；`go.mod`、`go.sum`、`web/pnpm-lock.yaml`、`web/package.json` 未变化；无新增数据库迁移。
+- 前端：`npx tsc --noEmit` 通过；`pnpm test` 24 个文件 96 个测试通过（起点 24 个文件 96 个测试；新增断言位于既有测试内）；`pnpm build` 成功；`pnpm e2e` 16 个 Playwright 验收通过（约 1.3 分钟，含既有 15 个与第 16 个 `show security page in English and verify full-site language coverage`）。
+- 任务评审：Task 1–2 均 Approved；终审 READY TO MERGE（With fixes）；修复轮定向复审通过。
+
+### 裁决与修复记录
+
+1. **终审 Important 修复（`6678036`）**：
+   - `Security/index.tsx` 原 `alertLabels` 仅缓存当前筛选/分页 `query.data.items` 的已渲染标签；先以中文加载 9 条告警、筛选到「严重」（1 条）再切换英文时，其余 8 条缓存标签仍为中文，案件页告警多选出现中英混排。修复为缓存原始元数据 `alertMeta`（`severity`/`title`/`rule_id`，按字段比较避免无效更新），在 `casesBody` 渲染时用 `security.caseAlertLabel` 与当前 `t`/`lang` 派生标签，effect 不再依赖 `t`/`lang`，过滤/翻页后切换语言也保持当前语言。
+   - 第 16 个 e2e 在中文状态下断言 9 行，筛选「严重」至 1 行后切换 `EN` 并断言行数仍为 1；打开 `Cases` 页签告警多选断言非当前告警选项 `High 端口扫描嫌疑 (port_scan)` 为英文（修复前为中文混排，可复现该缺陷），随后切回 `All severities` 恢复 9 行并继续原有用例。
+   - 定向复审：Important 发现 ADDRESSED，无新增 Critical/Important，无阻塞的越界观察。
+2. **接受的非阻塞 Minor / Declined-to-judge**：
+   - 任务 1 评审 Minor：新增 88 个 `security.*` 键仅直接断言 4 个，其余由中英词典奇偶校验、类型系统与第 16 个 e2e 覆盖；按计划不改。
+   - 任务 2 评审 Minor：`severityOptions`/`categoryOptions`/`listSeparator` 与下拉 options 每次渲染重建（规模小、无性能问题，`useMemo` 为可选优化）；import 顺序非严格字母序，纯样式无 lint 约束。
+   - 终审 Minor 2：英文 toast 与审计动作标签未在 e2e 中触发（既有第 6–9 个中文安全用例覆盖全部研判/抑制/案件/审计流程，英文文案由词典、`auditActionLabel`/`triageStatusLabel` 单元测试与页面调用保证）；未新增更多中文默认断言。
+   - 终审 Minor 3/4：options 记忆化与 import 排序未改；`alertMeta` 不随捕获切换清空为既有 `alertLabels` 行为延续，不影响当前产品流程。
+   - 后端返回的错误文本、捕获/告警标题/描述与导出报告保持既有语言；ATT&CK 技术名、规则 ID、实体值、状态/严重级别代码、IP/MAC 与技术字段不翻译；英文复数边界（如 `1 certificates`）与日期/数字 locale 格式化不处理；语言/持久化机制不变（localStorage `acapa.lang`）；无后端/迁移改动。
+3. **产物与清理**：worktree 的 `web/node_modules` 符号链接与构建/e2e 产物未入库，合并前已清理（恢复受跟踪的 `internal/webui/dist/.gitkeep`）；合并后清理 worktree、分支、SDD 工作区与 `/tmp/acapa-plan25`。
+
+### 明确阶段限制
+
+见 spec §17.19.3：全站页面与共享辅助中英切换现已完成（覆盖首页/壳层、工作区全部 14 个视图、帮助页与共享安全/报告/主机/帮助/应用层辅助）；后端返回的错误文本、捕获/告警标题/描述与导出报告保持后端语言；ATT&CK 技术名、规则 ID、实体值、协议/服务/状态枚举值等技术字段不翻译；英文复数边界与日期/数字 locale 格式化不处理；无后端/迁移改动。
+
+### 下一阶段交接
+
+阶段 6b-2c-3 已交付安全态势页完整中英双语、本地化选项切换与第 16 个 Playwright 全站语言验收，i18n（Phase 6b-2）全部完成。下一步建议第 26 份计划实施阶段 6c：TLS 密钥导入（SSLKEYLOGFILE）与解密、HTTP/2 明文还原；之后可按 spec §16 考虑鉴权、Wireshark 式过滤增强、取消解析等后续项。
