@@ -332,12 +332,12 @@ export default function Flows() {
             },
             {
               key: 'a_to_b',
-              label: 'A → B',
+              label: t('flows.tab.aToB'),
               children: <StreamPane encoded={stream.a_to_b} bytes={stream.a_to_b_bytes} />,
             },
             {
               key: 'b_to_a',
-              label: 'B → A',
+              label: t('flows.tab.bToA'),
               children: <StreamPane encoded={stream.b_to_a} bytes={stream.b_to_a_bytes} />,
             },
           ]}

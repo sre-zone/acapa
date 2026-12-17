@@ -1009,6 +1009,11 @@ test('show analysis pages in English', async ({ page }) => {
   await expect(page.locator('.ant-card-head-title', { hasText: 'Packet Length Distribution' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Log scale' })).toBeVisible();
 
+  await page.locator('.language-switch').getByText('中文', { exact: true }).click();
+  await expect(page.locator('.ant-card-head-title', { hasText: '协议吞吐' })).toBeVisible();
+  await page.locator('.language-switch').getByText('EN', { exact: true }).click();
+  await expect(page.locator('.ant-card-head-title', { hasText: 'Protocol Throughput' })).toBeVisible();
+
   await nav.getByText('Topology', { exact: true }).click();
   await expect(page).toHaveURL(/\/captures\/\d+\/topology$/);
   await expect(page.locator('.ant-card-head-title', { hasText: 'Topology Graph' })).toBeVisible();

@@ -31,6 +31,9 @@ describe('i18n messages', () => {
     expect(translate('en', 'charts.footnote', { packets: '105', maxBytes: '1 KB' })).toBe(
       'Charts cover the whole capture; packet lengths are in bytes and services aggregate by transport/port (105 packets total, largest bucket 1 KB).',
     );
+    expect(translate('zh', 'charts.footnote', { packets: '105', maxBytes: '1 KB' })).toBe(
+      '图表按整份抓包统计；包长单位为字节，服务端口按传输层/端口聚合（共 105 包， 最大桶 1 KB）。',
+    );
     expect(translate('en', 'topology.kind.internal')).toBe('Internal');
     expect(translate('zh', 'packets.chip.httpRequest')).toBe('HTTP 请求');
   });
