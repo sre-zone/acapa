@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { DNSTransaction, HTTPTransaction, TLSSession } from '../api/types';
-import { dnsTransactionFilter, httpTransactionFilter, quoteFilterValue, tlsSessionFilter } from './app';
+import type { CredentialInfo, DNSTransaction, HTTPTransaction, TLSSession } from '../api/types';
+import { credentialFilter, dnsTransactionFilter, httpTransactionFilter, quoteFilterValue, tlsSessionFilter } from './app';
 
 const dns: DNSTransaction = {
   id: 0x1234,
@@ -96,5 +96,38 @@ describe('TLS session filter expressions', () => {
       'ip.addr==10.0.0.1 && ip.addr==93.184.216.34 && tls',
     );
     expect(tlsSessionFilter({ ...session, client_ip: '', server_ip: '', client_port: null, server_port: null })).toBe('tls');
+  });
+});
+
+describe('credential packet filter expressions', () => {
+  const cred: CredentialInfo = {
+    seq: 1,
+    timestamp: '2026-07-29T11:58:42Z',
+    src_ip: '10.0.0.1',
+    dst_ip: '10.0.0.2',
+    src_port: 40000,
+    dst_port: 80,
+    source: 'http_bearer',
+    username: '',
+    password: '',
+    token: 'tok-123',
+    detail: 'Authorization: Bearer',
+  };
+
+  it('builds HTTP and FTP credential packet filters with unique ports', () => {
+    expect(credentialFilter(cred)).toBe(
+      'ip.addr==10.0.0.1 && ip.addr==10.0.0.2 && tcp.port==40000 && tcp.port==80 && http',
+    );
+    expect(credentialFilter({ ...cred, source: 'ftp', dst_port: 21 })).toBe(
+      'ip.addr==10.0.0.1 && ip.addr==10.0.0.2 && tcp.port==40000 && tcp.port==21 && ftp',
+    );
+    expect(credentialFilter({ ...cred, src_port: 80, dst_port: 80 })).toBe(
+      'ip.addr==10.0.0.1 && ip.addr==10.0.0.2 && tcp.port==80 && http',
+    );
+    expect(credentialFilter({ ...cred, src_port: null, dst_port: null })).toBe(
+      'ip.addr==10.0.0.1 && ip.addr==10.0.0.2 && http',
+    );
+    expect(credentialFilter({ ...cred, src_ip: '', dst_ip: '', src_port: null, dst_port: null, source: 'ftp' })).toBe('ftp');
+    expect(credentialFilter({ ...cred, src_ip: '', dst_ip: '', src_port: null, dst_port: null })).toBe('http');
   });
 });

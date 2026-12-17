@@ -395,3 +395,41 @@ export interface CertificateReport {
   self_signed: number;
   items: Certificate[];
 }
+
+export interface CredentialInfo {
+  seq: number;
+  timestamp: string | null;
+  src_ip: string;
+  dst_ip: string;
+  src_port: number | null;
+  dst_port: number | null;
+  source: string;
+  username: string;
+  password: string;
+  token: string;
+  detail: string;
+}
+
+export interface CredentialReport {
+  total: number;
+  with_password: number;
+  with_token: number;
+  items: CredentialInfo[];
+}
+
+export interface FileInfo {
+  seq: number;
+  timestamp: string | null;
+  source: string;
+  filename: string;
+  content_type: string;
+  size: number;
+  sha256: string;
+  magic: string;
+}
+
+export interface FileReport {
+  total: number;
+  total_bytes: number;
+  items: FileInfo[];
+}

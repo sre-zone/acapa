@@ -1,5 +1,5 @@
 import { apiGet } from './client';
-import type { CertificateReport, DNSReport, HTTPReport, TLSReport } from './types';
+import type { CertificateReport, CredentialReport, DNSReport, FileReport, HTTPReport, TLSReport } from './types';
 
 export interface AppPageOptions {
   limit?: number;
@@ -31,4 +31,16 @@ export function getCertificateReport(captureId: number, options: AppPageOptions 
 
 export function certificateDownloadURL(captureId: number, sha256: string): string {
   return `/api/v1/captures/${captureId}/app/certs/${encodeURIComponent(sha256)}/download`;
+}
+
+export function getCredentialReport(captureId: number, options: AppPageOptions = {}): Promise<CredentialReport> {
+  return apiGet<CredentialReport>(`/api/v1/captures/${captureId}/app/credentials?${pageQuery(options)}`);
+}
+
+export function getFileReport(captureId: number, options: AppPageOptions = {}): Promise<FileReport> {
+  return apiGet<FileReport>(`/api/v1/captures/${captureId}/app/files?${pageQuery(options)}`);
+}
+
+export function fileDownloadURL(captureId: number, sha256: string): string {
+  return `/api/v1/captures/${captureId}/app/files/${encodeURIComponent(sha256)}/download`;
 }
