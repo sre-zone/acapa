@@ -46,17 +46,24 @@ func SegmentOf(raw []byte, linkType uint32) (seg Segment, ok bool) {
 		return Segment{}, false
 	}
 	pkt := gopacket.NewPacket(raw, layers.LinkType(linkType), gopacket.Default)
-	if pkt.ErrorLayer() != nil {
-		return Segment{}, false
-	}
 	for _, layer := range pkt.Layers() {
 		switch v := layer.(type) {
 		case *layers.TCP:
+			// gopacket still appends a zero-value TCP layer when the header is
+			// too short to decode; reject it rather than returning empty data.
+			if len(v.Contents) < 20 || v.DataOffset < 5 || len(v.Contents) < int(v.DataOffset)*4 {
+				return Segment{}, false
+			}
 			payload := v.LayerPayload()
 			return Segment{Transport: "TCP", TCPSeq: v.Seq, SYN: v.SYN, Payload: append([]byte(nil), payload...)}, true
 		case *layers.UDP:
+			if len(v.Contents) < 8 {
+				return Segment{}, false
+			}
 			payload := v.LayerPayload()
 			return Segment{Transport: "UDP", Payload: append([]byte(nil), payload...)}, true
+		case *gopacket.DecodeFailure:
+			return Segment{}, false
 		}
 	}
 	return Segment{}, false

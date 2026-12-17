@@ -46,8 +46,6 @@ func TestSegmentOf(t *testing.T) {
 		t.Errorf("TCP segment = %+v, ok=%v", seg, ok)
 	}
 
-	// Port 53 would make gopacket run its DNS decoder and surface a decode error
-	// for this non-DNS payload; keep the UDP payload opaque on a generic port.
 	udpFrame := testpackets.Build(
 		testpackets.Ethernet(layers.EthernetTypeIPv4),
 		testpackets.IPv4(layers.IPProtocolUDP),
@@ -57,6 +55,22 @@ func TestSegmentOf(t *testing.T) {
 	seg, ok = SegmentOf(udpFrame, uint32(layers.LinkTypeEthernet))
 	if !ok || seg.Transport != "UDP" || seg.TCPSeq != 0 || seg.SYN || string(seg.Payload) != "datagram" {
 		t.Errorf("UDP segment = %+v, ok=%v", seg, ok)
+	}
+
+	// gopacket's DNS decoder fails on non-DNS payloads to UDP/53, but the valid
+	// transport payload must still be returned.
+	dnsPortFrame := testpackets.Build(
+		testpackets.Ethernet(layers.EthernetTypeIPv4),
+		testpackets.IPv4(layers.IPProtocolUDP),
+		testpackets.UDP(53000, 53),
+		gopacket.Payload([]byte("datagram")),
+	)
+	if pkt := gopacket.NewPacket(dnsPortFrame, layers.LinkTypeEthernet, gopacket.Default); pkt.ErrorLayer() == nil {
+		t.Fatal("non-DNS payload to UDP/53 unexpectedly has no app-layer error")
+	}
+	seg, ok = SegmentOf(dnsPortFrame, uint32(layers.LinkTypeEthernet))
+	if !ok || seg.Transport != "UDP" || string(seg.Payload) != "datagram" {
+		t.Errorf("UDP/53 non-DNS segment = %+v, ok=%v", seg, ok)
 	}
 
 	if _, ok := SegmentOf(nil, uint32(layers.LinkTypeEthernet)); ok {
