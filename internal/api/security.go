@@ -23,10 +23,16 @@ THE SOFTWARE.
 package api
 
 import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
 	"net/http"
 	"strings"
 
+	"github.com/sre-zone/acapa/internal/model"
 	"github.com/sre-zone/acapa/internal/security"
+	"github.com/sre-zone/acapa/internal/store"
 )
 
 func (a *API) securityReport(w http.ResponseWriter, r *http.Request) {
@@ -61,4 +67,145 @@ func (a *API) securityReport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, report)
+}
+
+type alertTriageRequest struct {
+	Status string `json:"status"`
+	Note   string `json:"note"`
+}
+
+type suppressionRequest struct {
+	RuleID string `json:"rule_id"`
+	Value  string `json:"value"`
+	Note   string `json:"note"`
+}
+
+func decodeJSONBody(w http.ResponseWriter, r *http.Request, dst any) *Error {
+	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
+	dec := json.NewDecoder(r.Body)
+	if err := dec.Decode(dst); err != nil {
+		return badRequest("invalid JSON body")
+	}
+	if err := dec.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		return badRequest("invalid JSON body")
+	}
+	return nil
+}
+
+func (a *API) securityAlertTriage(w http.ResponseWriter, r *http.Request) {
+	captureID, apiErr := pathID(r, "id")
+	if apiErr != nil {
+		writeError(w, r, apiErr)
+		return
+	}
+	alertID := strings.TrimSpace(r.PathValue("alert_id"))
+	if alertID == "" || len(alertID) > 128 {
+		writeError(w, r, badRequest("invalid alert_id %q", alertID))
+		return
+	}
+	var req alertTriageRequest
+	if apiErr := decodeJSONBody(w, r, &req); apiErr != nil {
+		writeError(w, r, apiErr)
+		return
+	}
+	status := strings.ToLower(strings.TrimSpace(req.Status))
+	if !model.ValidTriageStatus(status) {
+		writeError(w, r, badRequest("invalid status %q: want pending, investigating, confirmed, dismissed or escalated", req.Status))
+		return
+	}
+	note := strings.TrimSpace(req.Note)
+	if len(note) > 2000 {
+		writeError(w, r, badRequest("note is too long (max 2000 bytes)"))
+		return
+	}
+	triage, err := a.store.SetAlertTriage(r.Context(), captureID, alertID, status, note)
+	if err != nil {
+		if errors.Is(err, store.ErrAlertNotFound) {
+			writeError(w, r, &Error{Status: http.StatusNotFound, Code: "not_found",
+				Message: fmt.Sprintf("alert %s not found in capture %d", alertID, captureID)})
+			return
+		}
+		writeError(w, r, storeError(err, "capture", captureID))
+		return
+	}
+	writeJSON(w, http.StatusOK, triage)
+}
+
+func validateSuppression(ruleID, value, note string) (string, string, string, *Error) {
+	ruleID = strings.TrimSpace(ruleID)
+	if ruleID == "" || !security.ValidRuleID(ruleID) {
+		return "", "", "", badRequest("invalid rule_id %q", ruleID)
+	}
+	value = strings.TrimSpace(value)
+	if len(value) > 512 {
+		return "", "", "", badRequest("value is too long (max 512 bytes)")
+	}
+	note = strings.TrimSpace(note)
+	if len(note) > 1000 {
+		return "", "", "", badRequest("note is too long (max 1000 bytes)")
+	}
+	return ruleID, value, note, nil
+}
+
+func (a *API) securitySuppressions(w http.ResponseWriter, r *http.Request) {
+	captureID, apiErr := pathID(r, "id")
+	if apiErr != nil {
+		writeError(w, r, apiErr)
+		return
+	}
+	items, err := a.store.Suppressions(r.Context(), captureID)
+	if err != nil {
+		writeError(w, r, storeError(err, "capture", captureID))
+		return
+	}
+	writeJSON(w, http.StatusOK, struct {
+		Items []model.Suppression `json:"items"`
+	}{Items: items})
+}
+
+func (a *API) createSecuritySuppression(w http.ResponseWriter, r *http.Request) {
+	captureID, apiErr := pathID(r, "id")
+	if apiErr != nil {
+		writeError(w, r, apiErr)
+		return
+	}
+	var req suppressionRequest
+	if apiErr := decodeJSONBody(w, r, &req); apiErr != nil {
+		writeError(w, r, apiErr)
+		return
+	}
+	ruleID, value, note, apiErr := validateSuppression(req.RuleID, req.Value, req.Note)
+	if apiErr != nil {
+		writeError(w, r, apiErr)
+		return
+	}
+	sup, err := a.store.CreateSuppression(r.Context(), captureID, ruleID, value, note)
+	if err != nil {
+		writeError(w, r, storeError(err, "capture", captureID))
+		return
+	}
+	writeJSON(w, http.StatusCreated, sup)
+}
+
+func (a *API) deleteSecuritySuppression(w http.ResponseWriter, r *http.Request) {
+	captureID, apiErr := pathID(r, "id")
+	if apiErr != nil {
+		writeError(w, r, apiErr)
+		return
+	}
+	suppressionID, apiErr := pathID(r, "sid")
+	if apiErr != nil {
+		writeError(w, r, apiErr)
+		return
+	}
+	if err := a.store.DeleteSuppression(r.Context(), captureID, suppressionID); err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			writeError(w, r, &Error{Status: http.StatusNotFound, Code: "not_found",
+				Message: fmt.Sprintf("suppression %d not found in capture %d", suppressionID, captureID)})
+			return
+		}
+		writeError(w, r, storeError(err, "capture", captureID))
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
