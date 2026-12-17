@@ -487,3 +487,57 @@ export interface FlowStream {
   b_to_a_bytes: number;
   truncated: boolean;
 }
+
+export interface HostMAC {
+  mac: string;
+  vendor: string;
+  packets: number;
+}
+
+export interface HostPort {
+  transport: string;
+  port: number;
+  packets: number;
+  bytes: number;
+}
+
+export interface HostStat {
+  ip: string;
+  packets: number;
+  bytes: number;
+  packets_tx: number;
+  bytes_tx: number;
+  packets_rx: number;
+  bytes_rx: number;
+  ttl: number;
+  macs: HostMAC[];
+  hostname: string;
+  os_guess: string;
+  ports: HostPort[];
+  first_ts: string | null;
+  last_ts: string | null;
+}
+
+export interface HostStats {
+  total: number;
+  items: HostStat[];
+}
+
+export interface ARPPair {
+  ip: string;
+  mac: string;
+  vendor: string;
+  packets: number;
+  first_ts: string | null;
+  last_ts: string | null;
+}
+
+export interface DHCPEvent {
+  seq: number;
+  timestamp: string;
+  kind: string;
+  mac: string;
+  hostname: string;
+  ip: string;
+  vendor: string;
+}
