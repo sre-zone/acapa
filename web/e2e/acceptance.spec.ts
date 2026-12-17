@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
-import { buildCredsPcap, buildDemoPcap, buildFlowsPcap, buildTLSPcap } from './fixtures';
+import { buildCredsPcap, buildDemoPcap, buildFlowsPcap, buildHostsPcap, buildTLSPcap } from './fixtures';
 
 test('upload, browse, link tree and hex, and delete a capture', async ({ page }) => {
   await page.goto('/');
@@ -436,4 +436,78 @@ test('analyze flows and follow stream', async ({ page }) => {
   await rows.filter({ hasText: 'UDP' }).getByRole('button', { name: '追踪流' }).click();
   await expect(drawer).toBeVisible();
   await expect(drawer).toContainText('datagram');
+});
+
+
+test('inventory hosts, ARP bindings and DHCP events', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'hosts.pcap',
+    mimeType: 'application/vnd.tcpdump.pcap',
+    buffer: buildHostsPcap(),
+  });
+  const row = page.locator('tr', { hasText: 'hosts.pcap' });
+  await expect(row).toBeVisible();
+  await expect(row).toContainText('5', { timeout: 15_000 });
+  await row.getByRole('button', { name: '打开' }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/overview$/);
+
+  const nav = page.locator('.workspace-view-switch');
+  await nav.getByText('主机清单', { exact: true }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/hosts$/);
+  const card = page.locator('.ant-card', { hasText: '主机清单与取证' });
+  await expect(card.locator('.ant-card-head-title', { hasText: '主机清单与取证' })).toBeVisible();
+  await expect(card.locator('.kpi-grid')).toContainText('主机总数');
+  await expect(card.locator('.kpi-grid')).toContainText('ARP 绑定');
+  await expect(card.locator('.kpi-grid')).toContainText('DHCP 事件');
+
+  let panel = card.getByRole('tabpanel');
+  let rows = panel.locator('.packet-table tbody tr.ant-table-row');
+  await expect(rows).toHaveCount(4);
+  await expect(panel.locator('.packet-table')).toContainText('10.0.0.1');
+  await expect(panel.locator('.packet-table')).toContainText('alice-laptop');
+  await expect(panel.locator('.packet-table')).toContainText('Raspberry Pi Foundation');
+  await expect(panel.locator('.packet-table')).toContainText('UDP/9000');
+
+  const search = panel.getByPlaceholder('搜索 IP、主机名、操作系统、厂商、MAC 或端口');
+  await search.fill('10.0.0.1');
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText('alice-laptop');
+  await search.fill('no-such-host');
+  await expect(panel.getByText('没有匹配的主机')).toBeVisible();
+  await search.fill('');
+  await expect(rows).toHaveCount(4);
+
+  await rows.filter({ hasText: '10.0.0.1' }).click();
+  await expect(page).toHaveURL(/\/packets\?filter=/);
+  await expect(page.getByText('共 3 个包')).toBeVisible();
+
+  await nav.getByText('主机清单', { exact: true }).click();
+  await expect(rows).toHaveCount(4);
+  await card.getByRole('tab', { name: 'ARP 绑定' }).click();
+  panel = card.getByRole('tabpanel');
+  rows = panel.locator('.packet-table tbody tr.ant-table-row');
+  await expect(rows).toHaveCount(2);
+  await expect(panel.locator('.packet-table')).toContainText('10.0.0.1');
+  await expect(panel.locator('.packet-table')).toContainText('b8:27:eb:11:22:33');
+  await expect(panel.locator('.packet-table')).toContainText('Raspberry Pi Foundation');
+  await expect(panel.locator('.packet-table')).toContainText('10.0.0.2');
+  await rows.filter({ hasText: '10.0.0.1' }).click();
+  await expect(page).toHaveURL(/\/packets\?filter=/);
+  await expect(page.getByText('共 3 个包')).toBeVisible();
+
+  await nav.getByText('主机清单', { exact: true }).click();
+  await expect(rows).toHaveCount(4);
+  await card.getByRole('tab', { name: 'DHCP 事件' }).click();
+  panel = card.getByRole('tabpanel');
+  rows = panel.locator('.packet-table tbody tr.ant-table-row');
+  await expect(rows).toHaveCount(2);
+  await expect(panel.locator('.packet-table')).toContainText('发现');
+  await expect(panel.locator('.packet-table')).toContainText('提供');
+  await expect(panel.locator('.packet-table')).toContainText('alice-laptop');
+  await expect(panel.locator('.packet-table')).toContainText('MSFT 5.0');
+  await expect(panel.locator('.packet-table')).toContainText('10.0.0.50');
+  await rows.filter({ hasText: '发现' }).click();
+  await expect(page).toHaveURL(/\/packets\?filter=/);
+  await expect(page.getByText('共 2 个包')).toBeVisible();
 });

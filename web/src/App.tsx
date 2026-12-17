@@ -12,6 +12,7 @@ import AppTLS from './pages/workspace/AppTLS';
 import Charts from './pages/workspace/Charts';
 import Conversations from './pages/workspace/Conversations';
 import Flows from './pages/workspace/Flows';
+import Hosts from './pages/workspace/Hosts';
 import Layers from './pages/workspace/Layers';
 import Overview from './pages/workspace/Overview';
 import Packets from './pages/workspace/Packets';
@@ -64,6 +65,7 @@ export function App() {
                 <Route path="app/tls" element={<AppTLS />} />
                 <Route path="app/credentials" element={<AppCredentials />} />
                 <Route path="app/files" element={<AppFiles />} />
+                <Route path="hosts" element={<Hosts />} />
               </Route>
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>

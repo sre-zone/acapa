@@ -323,3 +323,122 @@ export function buildFlowsPcap(): Buffer {
   });
   return Buffer.concat(records);
 }
+
+function macBytes(hex: string): Buffer {
+  return Buffer.from(
+    hex.split(':').map((part) => parseInt(part, 16)),
+  );
+}
+
+function ethernetFrame(srcMac: string, dstMac: string, etherType: number, payload: Buffer): Buffer {
+  const header = Buffer.alloc(14);
+  macBytes(dstMac).copy(header, 0);
+  macBytes(srcMac).copy(header, 6);
+  header.writeUInt16BE(etherType, 12);
+  const frame = Buffer.concat([header, payload]);
+  if (frame.length < 60) {
+    return Buffer.concat([frame, Buffer.alloc(60 - frame.length)]);
+  }
+  return frame;
+}
+
+function arpPayload(operation: number, senderMac: string, senderIP: Buffer, targetMac: string, targetIP: Buffer): Buffer {
+  const arp = Buffer.alloc(28);
+  arp.writeUInt16BE(1, 0);
+  arp.writeUInt16BE(0x0800, 2);
+  arp[4] = 6;
+  arp[5] = 4;
+  arp.writeUInt16BE(operation, 6);
+  macBytes(senderMac).copy(arp, 8);
+  senderIP.copy(arp, 14);
+  macBytes(targetMac).copy(arp, 18);
+  targetIP.copy(arp, 24);
+  return arp;
+}
+
+function dhcpPayload(
+  operation: number,
+  xid: number,
+  chaddr: string,
+  yiaddr: Buffer,
+  messageType: number,
+  hostname: string,
+  vendor: string,
+): Buffer {
+  const bootp = Buffer.alloc(236);
+  bootp[0] = operation;
+  bootp[1] = 1;
+  bootp[2] = 6;
+  bootp.writeUInt32BE(xid, 4);
+  yiaddr.copy(bootp, 16);
+  macBytes(chaddr).copy(bootp, 28);
+  const options: Buffer[] = [
+    Buffer.from([99, 130, 83, 99]),
+    Buffer.from([53, 1, messageType]),
+    Buffer.from([12, hostname.length]),
+    Buffer.from(hostname, 'ascii'),
+    Buffer.from([60, vendor.length]),
+    Buffer.from(vendor, 'ascii'),
+    Buffer.from([255]),
+  ];
+  return Buffer.concat([bootp, ...options]);
+}
+
+export function buildHostsPcap(): Buffer {
+  const baseSeconds = Math.floor(Date.UTC(2026, 6, 29, 11, 58, 42) / 1000);
+  const globalHeader = Buffer.alloc(24);
+  globalHeader.writeUInt32LE(0xa1b2c3d4, 0);
+  globalHeader.writeUInt16LE(2, 4);
+  globalHeader.writeUInt16LE(4, 6);
+  globalHeader.writeUInt32LE(0, 12);
+  globalHeader.writeUInt32LE(65535, 16);
+  globalHeader.writeUInt32LE(1, 20);
+
+  const clientMac = 'b8:27:eb:11:22:33';
+  const serverMac = 'b8:27:eb:44:55:66';
+  const broadcast = 'ff:ff:ff:ff:ff:ff';
+  const zeroMac = '00:00:00:00:00:00';
+  const clientIP = ipv4(10, 0, 0, 1);
+  const serverIP = ipv4(10, 0, 0, 2);
+  const zeroIP = ipv4(0, 0, 0, 0);
+  const limitedBroadcast = ipv4(255, 255, 255, 255);
+
+  const arpRequest = ethernetFrame(
+    clientMac,
+    broadcast,
+    0x0806,
+    arpPayload(1, clientMac, clientIP, zeroMac, serverIP),
+  );
+  const arpReply = ethernetFrame(
+    serverMac,
+    clientMac,
+    0x0806,
+    arpPayload(2, serverMac, serverIP, clientMac, clientIP),
+  );
+  const datagram = Buffer.from('hi', 'ascii');
+  const udp = udpHeader(40000, 9000, 8 + datagram.length);
+  const udpIP = ipv4Header(17, clientIP, serverIP, 20 + udp.length + datagram.length, 3);
+  const udpFrame = ethernetFrame(clientMac, serverMac, 0x0800, Buffer.concat([udpIP, udp, datagram]));
+
+  const discover = dhcpPayload(1, 0x12345678, clientMac, zeroIP, 1, 'alice-laptop', 'MSFT 5.0');
+  const discoverUDP = udpHeader(68, 67, 8 + discover.length);
+  const discoverIP = ipv4Header(17, zeroIP, limitedBroadcast, 20 + discoverUDP.length + discover.length, 4);
+  const discoverFrame = ethernetFrame(clientMac, broadcast, 0x0800, Buffer.concat([discoverIP, discoverUDP, discover]));
+
+  const offer = dhcpPayload(2, 0x12345678, clientMac, ipv4(10, 0, 0, 50), 2, 'alice-laptop', 'MSFT 5.0');
+  const offerUDP = udpHeader(67, 68, 8 + offer.length);
+  const offerIP = ipv4Header(17, serverIP, limitedBroadcast, 20 + offerUDP.length + offer.length, 5);
+  const offerFrame = ethernetFrame(serverMac, clientMac, 0x0800, Buffer.concat([offerIP, offerUDP, offer]));
+
+  const frames = [arpRequest, arpReply, udpFrame, discoverFrame, offerFrame];
+  const records: Buffer[] = [globalHeader];
+  frames.forEach((frame, index) => {
+    const header = Buffer.alloc(16);
+    header.writeUInt32LE(baseSeconds + index + 1, 0);
+    header.writeUInt32LE(0, 4);
+    header.writeUInt32LE(frame.length, 8);
+    header.writeUInt32LE(frame.length, 12);
+    records.push(header, frame);
+  });
+  return Buffer.concat(records);
+}

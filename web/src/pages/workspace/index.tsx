@@ -29,6 +29,7 @@ const NAV_SECTIONS: Array<{ title: string; items: Array<{ path: string; label: s
       { path: 'app/files', label: '提取的文件' },
     ],
   },
+  { title: '取证', items: [{ path: 'hosts', label: '主机清单' }] },
 ];
 
 export default function Workspace() {
@@ -46,6 +47,7 @@ export default function Workspace() {
       queryClient.invalidateQueries({ queryKey: ['packets', captureId] });
       queryClient.invalidateQueries({ queryKey: ['traffic'] });
       queryClient.invalidateQueries({ queryKey: ['app'] });
+      queryClient.invalidateQueries({ queryKey: ['hosts'] });
     }
     wasActive.current = active;
   }, [active, query.data, captureId, queryClient]);
