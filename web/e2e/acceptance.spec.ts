@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
-import { buildCredsPcap, buildDemoPcap, buildFlowsPcap, buildHostsPcap, buildSecurityPcap, buildTLSPcap } from './fixtures';
+import { buildCredsPcap, buildDemoPcap, buildExtendedPcap, buildFlowsPcap, buildHostsPcap, buildSecurityPcap, buildTLSPcap } from './fixtures';
 
 test('upload, browse, link tree and hex, and delete a capture', async ({ page }) => {
   await page.goto('/');
@@ -739,4 +739,41 @@ test('export case evidence and audit actions', async ({ page }) => {
   await expect(panel.locator('.packet-table')).toContainText('创建案件');
   await expect(panel.locator('.packet-table')).toContainText('删除案件');
   await expect(panel.locator('.packet-table')).toContainText('研判更新');
+});
+
+
+test('flag ICMP sweep and show confidence', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'extended.pcap',
+    mimeType: 'application/vnd.tcpdump.pcap',
+    buffer: buildExtendedPcap(),
+  });
+  const row = page.locator('tr', { hasText: 'extended.pcap' });
+  await expect(row).toBeVisible();
+  await expect(row).toContainText('5', { timeout: 15_000 });
+  await row.getByRole('button', { name: '打开' }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/overview$/);
+
+  const nav = page.locator('.workspace-view-switch');
+  await nav.getByText('态势研判', { exact: true }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/security$/);
+  const card = page.locator('.ant-card', { hasText: '安全分析与态势研判' });
+  let panel = card.getByRole('tabpanel');
+  const rows = panel.locator('.packet-table tbody tr.ant-table-row');
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText('ICMP 扫描嫌疑');
+  await expect(rows.first()).toContainText('T1018');
+  await expect(rows.first()).toContainText('中危');
+
+  await card.getByRole('tab', { name: '资产风险榜' }).click();
+  panel = card.getByRole('tabpanel');
+  await expect(panel.locator('.packet-table')).toContainText('10.0.9.9');
+  await expect(panel.locator('.packet-table')).toContainText('置信度');
+  await expect(panel.locator('.packet-table')).toContainText('70%');
+
+  await card.getByRole('tab', { name: 'IoC 指标' }).click();
+  panel = card.getByRole('tabpanel');
+  await expect(panel.locator('.packet-table')).toContainText('10.0.9.9');
+  await expect(panel.locator('.packet-table')).toContainText('70%');
 });

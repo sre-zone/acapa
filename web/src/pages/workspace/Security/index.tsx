@@ -321,6 +321,7 @@ export default function Security() {
     { title: '资产', key: 'asset', width: 190, ellipsis: true, render: (_, item) => <span className="mono" title={item.asset}>{item.asset}</span> },
     { title: '类型', key: 'kind', width: 80, render: (_, item) => <Tag style={{ marginInlineEnd: 0 }}>{entityKindLabel(item.kind)}</Tag> },
     { title: '风险分', key: 'score', width: 90, align: 'right', render: (_, item) => <span className="mono">{item.score}</span> },
+    { title: '置信度', key: 'confidence', width: 90, align: 'right', render: (_, item) => <span className="mono">{item.confidence}%</span> },
     {
       title: '等级',
       key: 'level',
@@ -351,6 +352,7 @@ export default function Security() {
     { title: '指标', key: 'value', width: 240, ellipsis: true, render: (_, item) => <span className="mono" title={item.value}>{item.value}</span> },
     { title: '类型', key: 'kind', width: 80, render: (_, item) => <Tag style={{ marginInlineEnd: 0 }}>{entityKindLabel(item.kind)}</Tag> },
     { title: '评分', key: 'score', width: 90, align: 'right', render: (_, item) => <span className="mono">{item.score}</span> },
+    { title: '置信度', key: 'confidence', width: 90, align: 'right', render: (_, item) => <span className="mono">{item.confidence}%</span> },
     {
       title: '等级',
       key: 'level',
@@ -599,7 +601,7 @@ export default function Security() {
           pageSizeOptions: ['50', '100', '200'],
           showTotal: (total) => formatTableTotal(total, total),
         }}
-        scroll={{ x: 1000 }}
+        scroll={{ x: 1090 }}
       />
     );
     const iocsBody = data.iocs.length === 0 ? (
@@ -617,7 +619,7 @@ export default function Security() {
           pageSizeOptions: ['50', '100', '200'],
           showTotal: (total) => formatTableTotal(total, total),
         }}
-        scroll={{ x: 1050 }}
+        scroll={{ x: 1140 }}
       />
     );
     const suppressionsBody = (() => {

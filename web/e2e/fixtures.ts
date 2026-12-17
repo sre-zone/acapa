@@ -549,3 +549,39 @@ export function buildSecurityPcap(): Buffer {
   });
   return Buffer.concat(records);
 }
+
+function icmpEchoFrame(id: number, dstOctet: number): Buffer {
+  const icmp = Buffer.alloc(12);
+  icmp[0] = 8;
+  icmp[1] = 0;
+  icmp.writeUInt16BE(id & 0xffff, 4);
+  icmp.writeUInt16BE(1, 6);
+  icmp.write('ping', 8, 'ascii');
+  const src = ipv4(10, 0, 9, 9);
+  const dst = ipv4(10, 0, 9, dstOctet);
+  const ip = ipv4Header(1, src, dst, 20 + icmp.length, id);
+  return ethernet(Buffer.concat([ip, icmp]));
+}
+
+export function buildExtendedPcap(): Buffer {
+  const baseSeconds = Math.floor(Date.UTC(2026, 6, 29, 11, 58, 42) / 1000);
+  const globalHeader = Buffer.alloc(24);
+  globalHeader.writeUInt32LE(0xa1b2c3d4, 0);
+  globalHeader.writeUInt16LE(2, 4);
+  globalHeader.writeUInt16LE(4, 6);
+  globalHeader.writeUInt32LE(0, 12);
+  globalHeader.writeUInt32LE(65535, 16);
+  globalHeader.writeUInt32LE(1, 20);
+
+  const frames = [1, 2, 3, 4, 5].map((dstOctet, index) => icmpEchoFrame(index + 1, dstOctet));
+  const records: Buffer[] = [globalHeader];
+  frames.forEach((frame, index) => {
+    const header = Buffer.alloc(16);
+    header.writeUInt32LE(baseSeconds + index + 1, 0);
+    header.writeUInt32LE(0, 4);
+    header.writeUInt32LE(frame.length, 8);
+    header.writeUInt32LE(frame.length, 12);
+    records.push(header, frame);
+  });
+  return Buffer.concat(records);
+}
