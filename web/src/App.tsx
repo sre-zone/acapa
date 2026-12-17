@@ -4,7 +4,9 @@ import zhCN from 'antd/locale/zh_CN';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import CapturesPage from './pages/CapturesPage';
 import Workspace from './pages/workspace';
+import AppCredentials from './pages/workspace/AppCredentials';
 import AppDNS from './pages/workspace/AppDNS';
+import AppFiles from './pages/workspace/AppFiles';
 import AppHTTP from './pages/workspace/AppHTTP';
 import AppTLS from './pages/workspace/AppTLS';
 import Charts from './pages/workspace/Charts';
@@ -58,6 +60,8 @@ export function App() {
                 <Route path="app/dns" element={<AppDNS />} />
                 <Route path="app/http" element={<AppHTTP />} />
                 <Route path="app/tls" element={<AppTLS />} />
+                <Route path="app/credentials" element={<AppCredentials />} />
+                <Route path="app/files" element={<AppFiles />} />
               </Route>
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>

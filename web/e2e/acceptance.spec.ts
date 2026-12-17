@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
-import { buildDemoPcap, buildTLSPcap } from './fixtures';
+import { buildCredsPcap, buildDemoPcap, buildTLSPcap } from './fixtures';
 
 test('upload, browse, link tree and hex, and delete a capture', async ({ page }) => {
   await page.goto('/');
@@ -299,4 +299,64 @@ test('TLS analysis and certificate download', async ({ page }) => {
 
   await nav.getByText('TLS / 证书', { exact: true }).click();
   await expect(tlsCard.locator('.packet-table tbody tr.ant-table-row')).toHaveCount(1);
+});
+
+test('extract plaintext credentials and files', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'creds.pcap',
+    mimeType: 'application/vnd.tcpdump.pcap',
+    buffer: buildCredsPcap(),
+  });
+  const row = page.locator('tr', { hasText: 'creds.pcap' });
+  await expect(row).toBeVisible();
+  await expect(row).toContainText('4', { timeout: 15_000 });
+  await row.getByRole('button', { name: '打开' }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/overview$/);
+
+  const nav = page.locator('.workspace-view-switch');
+  await nav.getByText('明文凭据', { exact: true }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/app\/credentials$/);
+  const credCard = page.locator('.ant-card', { hasText: '明文凭据' });
+  await expect(credCard.locator('.ant-card-head-title', { hasText: '明文凭据' })).toBeVisible();
+  await expect(credCard.locator('.kpi-grid')).toContainText('凭据总数');
+  await expect(credCard.locator('.kpi-grid')).toContainText('含密码');
+  await expect(credCard.locator('.kpi-grid')).toContainText('含令牌');
+  const credRows = credCard.locator('.packet-table tbody tr.ant-table-row');
+  await expect(credRows).toHaveCount(6);
+  await expect(page.getByText('共 6 条')).toBeVisible();
+  await expect(credCard.locator('.packet-table')).toContainText('HTTP Bearer');
+  await expect(credCard.locator('.packet-table')).toContainText('tok-123');
+  await expect(credCard.locator('.packet-table')).toContainText('HTTP 表单');
+  await expect(credCard.locator('.packet-table')).toContainText('alice');
+  await expect(credCard.locator('.packet-table')).toContainText('secret');
+  await expect(credCard.locator('.packet-table')).toContainText('HTTP Set-Cookie');
+  await expect(credCard.locator('.packet-table')).toContainText('FTP');
+  await expect(credCard.locator('.packet-table')).toContainText('bob');
+  await expect(credCard.locator('.packet-table')).toContainText('hunter2');
+
+  await credRows.first().click();
+  await expect(page).toHaveURL(/\/packets\?filter=/);
+  await expect(page.getByText('共 2 个包')).toBeVisible();
+
+  await nav.getByText('明文凭据', { exact: true }).click();
+  await expect(credCard.locator('.packet-table tbody tr.ant-table-row')).toHaveCount(6);
+  await nav.getByText('提取的文件', { exact: true }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/app\/files$/);
+  const fileCard = page.locator('.ant-card', { hasText: '提取的文件' });
+  await expect(fileCard.locator('.ant-card-head-title', { hasText: '提取的文件' })).toBeVisible();
+  await expect(fileCard.locator('.packet-table tbody tr.ant-table-row')).toHaveCount(1);
+  await expect(page.getByText('共 1 条')).toBeVisible();
+  await expect(fileCard.locator('.packet-table')).toContainText('secret.txt');
+  await expect(fileCard.locator('.packet-table')).toContainText('text/plain');
+  await expect(fileCard.locator('.packet-table')).toContainText('11 B');
+  await expect(fileCard.locator('.packet-table')).toContainText('text/plain; charset=utf-8');
+
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    fileCard.getByRole('link', { name: '下载' }).click(),
+  ]);
+  expect(download.suggestedFilename()).toMatch(/^capture-\d+-file-[0-9a-f]{64}-secret\.txt$/);
+  const bytes = await readFile((await download.path()) as string, 'utf8');
+  expect(bytes).toBe('hello world');
 });

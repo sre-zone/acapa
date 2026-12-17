@@ -24,6 +24,8 @@ const NAV_SECTIONS: Array<{ title: string; items: Array<{ path: string; label: s
       { path: 'app/dns', label: 'DNS 分析' },
       { path: 'app/http', label: 'HTTP 事务' },
       { path: 'app/tls', label: 'TLS / 证书' },
+      { path: 'app/credentials', label: '明文凭据' },
+      { path: 'app/files', label: '提取的文件' },
     ],
   },
 ];

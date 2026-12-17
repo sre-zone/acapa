@@ -218,3 +218,55 @@ export function buildTLSPcap(): Buffer {
   });
   return Buffer.concat(records);
 }
+
+export function buildCredsPcap(): Buffer {
+  const baseSeconds = Math.floor(Date.UTC(2026, 6, 29, 11, 58, 42) / 1000);
+  const globalHeader = Buffer.alloc(24);
+  globalHeader.writeUInt32LE(0xa1b2c3d4, 0);
+  globalHeader.writeUInt16LE(2, 4);
+  globalHeader.writeUInt16LE(4, 6);
+  globalHeader.writeUInt32LE(0, 12);
+  globalHeader.writeUInt32LE(65535, 16);
+  globalHeader.writeUInt32LE(1, 20);
+
+  const client = ipv4(10, 0, 0, 1);
+  const server = ipv4(10, 0, 0, 2);
+  const frame = (src: Buffer, dst: Buffer, sport: number, dport: number, seq: number, payload: Buffer, id: number) => {
+    const tcp = tcpHeader(sport, dport, seq, 0x18);
+    const ip = ipv4Header(6, src, dst, 20 + tcp.length + payload.length, id);
+    return ethernet(Buffer.concat([ip, tcp, payload]));
+  };
+  const request1 = Buffer.from(
+    'POST /login HTTP/1.1\r\nHost: example.com\r\nAuthorization: Bearer tok-123\r\n' +
+      'Cookie: session=cookie-123\r\nContent-Type: application/x-www-form-urlencoded\r\n' +
+      'Content-Length: 26\r\n\r\nuser=alice&password=secret',
+    'ascii',
+  );
+  const response1 = Buffer.from(
+    'HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n' +
+      'Content-Disposition: attachment; filename="secret.txt"\r\nSet-Cookie: sid=set-123; HttpOnly\r\n' +
+      'Content-Length: 11\r\n\r\nhello world',
+    'ascii',
+  );
+  const request2 = Buffer.from(
+    'GET /auth HTTP/1.1\r\nHost: example.com\r\nAuthorization: Basic YWxpY2U6c2VjcmV0\r\n\r\n',
+    'ascii',
+  );
+  const ftp = Buffer.from('USER bob\r\nPASS hunter2\r\n', 'ascii');
+  const frames = [
+    frame(client, server, 40000, 80, 1000, request1, 1),
+    frame(server, client, 80, 40000, 2000, response1, 2),
+    frame(client, server, 40001, 80, 3000, request2, 3),
+    frame(client, server, 40002, 21, 4000, ftp, 4),
+  ];
+  const records: Buffer[] = [globalHeader];
+  frames.forEach((frameBytes, index) => {
+    const header = Buffer.alloc(16);
+    header.writeUInt32LE(baseSeconds + index + 1, 0);
+    header.writeUInt32LE(0, 4);
+    header.writeUInt32LE(frameBytes.length, 8);
+    header.writeUInt32LE(frameBytes.length, 12);
+    records.push(header, frameBytes);
+  });
+  return Buffer.concat(records);
+}
