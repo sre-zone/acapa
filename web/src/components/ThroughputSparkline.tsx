@@ -14,7 +14,11 @@ export function ThroughputSparkline({
   const geometry = useMemo(() => sparklineGeometry(items, width, height), [items, width, height]);
   if (items.length === 0 || geometry.points === '') {
     return (
-      <span className="throughput-sparkline throughput-sparkline-empty" aria-label="吞吐缩略时间轴">
+      <span
+        className="throughput-sparkline throughput-sparkline-empty"
+        role="img"
+        aria-label="吞吐缩略时间轴"
+      >
         —
       </span>
     );

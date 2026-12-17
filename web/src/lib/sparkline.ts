@@ -6,6 +6,15 @@ export interface SparklineGeometry {
   peakBytes: number;
 }
 
+function bucketBytes(bucket: TimelineBucket): number {
+  return Number.isFinite(bucket.bytes) && bucket.bytes > 0 ? bucket.bytes : 0;
+}
+
+export function sparklinePeak(items: TimelineBucket[]): number {
+  if (items.length === 0) return 0;
+  return Math.max(...items.map(bucketBytes));
+}
+
 export function sparklineGeometry(
   items: TimelineBucket[],
   width = 120,
@@ -15,8 +24,8 @@ export function sparklineGeometry(
   if (items.length === 0) {
     return { points: '', area: '', peakBytes: 0 };
   }
-  const values = items.map((bucket) => (Number.isFinite(bucket.bytes) && bucket.bytes > 0 ? bucket.bytes : 0));
-  const peakBytes = Math.max(...values);
+  const values = items.map(bucketBytes);
+  const peakBytes = sparklinePeak(items);
   const base = height - padding;
   const span = height - padding * 2;
   const xs = values.map((_, index) =>

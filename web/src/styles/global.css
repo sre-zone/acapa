@@ -100,7 +100,12 @@ a:hover {
   display: block;
 }
 
-.workspace-sparkline-empty {
+.throughput-sparkline-empty {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 140px;
+  height: 34px;
   color: #8b949e;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 12px;

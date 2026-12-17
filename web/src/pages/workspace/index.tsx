@@ -4,12 +4,13 @@ import { Alert, App, Button, Progress, Select, Spin, Tag } from 'antd';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, NavLink, Outlet, useLocation, useNavigate, useParams } from 'react-router';
 import { listCaptures, uploadCapture } from '../../api/captures';
+import type { TimelineBucket } from '../../api/types';
 import { errorMessage } from '../../api/client';
 import { isActiveCapture, isActiveStatus, useCapture } from '../../api/hooks';
 import { getTimeline } from '../../api/stats';
 import { ThroughputSparkline } from '../../components/ThroughputSparkline';
 import { formatBytes, formatCount, formatDuration, formatThroughput } from '../../lib/format';
-import { sparklineGeometry } from '../../lib/sparkline';
+import { sparklinePeak } from '../../lib/sparkline';
 import { captureSwitchOptions, switchCapturePath } from '../../lib/workspace';
 
 const NAV_SECTIONS: Array<{ title: string; items: Array<{ path: string; label: string }> }> = [
@@ -40,6 +41,8 @@ const NAV_SECTIONS: Array<{ title: string; items: Array<{ path: string; label: s
   { title: '报告', items: [{ path: 'report', label: '分析报告' }] },
 ];
 
+const EMPTY_TIMELINE_ITEMS: TimelineBucket[] = [];
+
 export default function Workspace() {
   const params = useParams();
   const captureId = Number(params.id);
@@ -49,6 +52,7 @@ export default function Workspace() {
   const queryClient = useQueryClient();
   const { message } = App.useApp();
   const wasActive = useRef(false);
+  const mountedRef = useRef(true);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [switching, setSwitching] = useState(false);
   const active = isActiveCapture(query.data);
@@ -56,8 +60,16 @@ export default function Workspace() {
   const timelineQuery = useQuery({
     queryKey: ['stats', 'timeline', captureId],
     queryFn: () => getTimeline(captureId),
+    enabled: query.isSuccess && Number.isFinite(captureId) && captureId > 0,
     refetchInterval: isActiveStatus(query.data?.status ?? 'completed') ? 1000 : false,
   });
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (wasActive.current && !active && query.data) {
@@ -72,8 +84,8 @@ export default function Workspace() {
     wasActive.current = active;
   }, [active, query.data, captureId, queryClient]);
 
-  const sparklineItems = timelineQuery.data?.items ?? [];
-  const peakBytes = useMemo(() => sparklineGeometry(sparklineItems).peakBytes, [sparklineItems]);
+  const sparklineItems = timelineQuery.data?.items ?? EMPTY_TIMELINE_ITEMS;
+  const peakBytes = useMemo(() => sparklinePeak(sparklineItems), [sparklineItems]);
   const peakLabel = useMemo(() => {
     const timeline = timelineQuery.data;
     if (!timeline || peakBytes <= 0 || timeline.bucket_ns <= 0) return '—';
@@ -119,13 +131,15 @@ export default function Workspace() {
     setSwitching(true);
     try {
       const created = await uploadCapture(file, () => {});
+      if (!mountedRef.current) return;
       message.success(`已上传 ${created.name}，正在打开`);
       await queryClient.invalidateQueries({ queryKey: ['captures'] });
+      if (!mountedRef.current) return;
       navigate(`/captures/${created.id}/overview`);
     } catch (err) {
-      message.error(`上传 ${file.name} 失败：${errorMessage(err)}`);
+      if (mountedRef.current) message.error(`上传 ${file.name} 失败：${errorMessage(err)}`);
     } finally {
-      setSwitching(false);
+      if (mountedRef.current) setSwitching(false);
     }
   };
 
@@ -184,10 +198,17 @@ export default function Workspace() {
                   showSearch
                   optionFilterProp="label"
                   loading={capturesQuery.isPending}
+                  status={capturesQuery.isError ? 'warning' : undefined}
+                  disabled={switching}
                   popupMatchSelectWidth={false}
                   style={{ width: 230 }}
                   aria-label="切换文件"
                 />
+                {capturesQuery.isError && (
+                  <span className="page-subtitle" title="文件列表加载失败，暂时无法切换文件">
+                    列表加载失败
+                  </span>
+                )}
                 <input
                   ref={fileInputRef}
                   type="file"
