@@ -138,8 +138,7 @@ func FindingsCSV(r model.CaptureReport) string {
 	return b.String()
 }
 
-// csvGuard prefixes a single quote to spreadsheet formula triggers so exported
-// cells cannot be interpreted as formulas by spreadsheet applications.
+// csvGuard prefixes ' to formula-like cells so spreadsheets do not evaluate them.
 func csvGuard(s string) string {
 	if s == "" {
 		return s
