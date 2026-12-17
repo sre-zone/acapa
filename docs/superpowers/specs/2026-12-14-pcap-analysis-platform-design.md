@@ -834,7 +834,7 @@ v1 的 6 份计划（后端基础、解析引擎两期、应用层协议、入�
 | 2. 数据包工作台增强与流量总览 | 2a（第 8 份计划）：显示过滤器表达式与快捷 chips、端口列与服务端排序、导出 CSV/pcap；2b（第 9 份计划）：时间范围框选、协议分层页、完整会话/端点页、扩展图表、拓扑；跟踪流入口推迟到阶段 4 流重组 | **已完成**：2a（第 8 份计划，2026-12-16 合并，提交 `9a70da1`）；2b（第 9 份计划，2026-12-16 合并，提交 `802e09b`） |
 | 3. 应用层分析 | 3a（第 10 份计划）：DNS/HTTP 事务配对与报表 API、应用层过滤字段与 DNS/HTTP 页面；3b-1（第 11 份计划）：TLS SNI/版本/密码套件/ALPN、JA3/JA4、X.509 证书、TLS/证书页面；3b-2（待规划）：文件提取、明文凭据与令牌 | 3a **已完成**（第 10 份计划，2026-12-16 合并，提交 `c5dee65`）；3b-1 **已完成**（第 11 份计划，2026-12-16 合并，提交 `9b4be2f`）；3b-2 **已完成**（第 12 份计划，2026-12-17 合并，提交 `e6cd6ea`） |
 | 4. TCP/UDP 流与取证基础 | 4a（第 13 份计划）：TCP/UDP 流聚合（状态/RTT/重传/排序）、Follow Stream 重组与 API、前端流分析与追踪流抽屉；4b（第 14 份计划）：主机清单/取证页面（主机/ARP/DHCP 浏览、搜索与数据包下钻，凭据/文件页已在第 12 份计划交付） | 4a **已完成**（第 13 份计划，2026-12-17 合并，提交 `bfbaacb`）；4b **已完成**（第 14 份计划，2026-12-17 合并，提交 `4ecf8ba`） |
-| 5. 安全分析与研判 | 5a（第 15 份计划）：内置安全诊断规则引擎（9 条规则）、IoC/ATT&CK 映射、态势摘要、资产风险榜与前端安全态势页面；5b-1（第 16 份计划）：研判裁决/备注持久化、抑制规则 CRUD 与报告集成、前端研判抽屉与抑制规则页签；5b-2（待规划）：案件/证据导出与审计追踪、扩展规则 | 5a **已完成**（第 15 份计划，2026-12-17 合并，提交 `15b06d1`）；5b-1 **已完成**（第 16 份计划，2026-12-17 合并，提交 `e25b54f`）；5b-2 待规划 |
+| 5. 安全分析与研判 | 5a（第 15 份计划）：内置安全诊断规则引擎（9 条规则）、IoC/ATT&CK 映射、态势摘要、资产风险榜与前端安全态势页面；5b-1（第 16 份计划）：研判裁决/备注持久化、抑制规则 CRUD 与报告集成、前端研判抽屉与抑制规则页签；5b-2（第 17 份计划）：案件管理、证据导出（Markdown/JSON）与审计追踪、前端案件/审计页签；5b-3（待规划）：扩展检测规则集与情报评分增强 | 5a **已完成**（第 15 份计划，2026-12-17 合并，提交 `15b06d1`）；5b-1 **已完成**（第 16 份计划，2026-12-17 合并，提交 `e25b54f`）；5b-2 **计划已编写**（第 17 份计划，2026-12-17，待执行）；5b-3 待规划 |
 | 6. 报告与平台能力 | Markdown/HTML/JSON/CSV/pcap/IoC 报告导出、工作区换文件、顶部吞吐缩略时间轴、帮助、中/英文切换、TLS 密钥导入与解密、HTTP/2 明文还原 | 待规划 |
 
 ### 17.1 阶段 1：解析事实与数据模型扩展
@@ -1410,3 +1410,59 @@ TCP 异常以方向流 `(src_ip, src_port, dst_ip, dst_port)` 为状态单位，
   - 告警页签在抑制命中后总数减少、`page` 收敛逻辑继续生效；查询键保持 `['security', ...]` 前缀以复用终态失效。
 - Playwright 验收追加第七个独立用例：上传同一 20 帧 `buildSecurityPcap()` 夹具（文件名 `workflow.pcap`），断言告警队列 9 行；点击 `dga_domain` 行“研判”打开抽屉，选择“已确认”、填写备注并保存，关闭后行显示“已确认”；刷新页面后仍显示 9 行且该行仍为“已确认”；切到“抑制规则”页签显示“暂无抑制规则”，表单选择“疑似 DGA 域名”并填写备注新增抑制，列表出现 1 行；切回告警队列显示 8 行且不再含 `dga_domain`、KPI 含“已抑制”；删除该抑制规则后列表恢复空态；切回告警队列恢复 9 行且 `dga_domain` 行仍为“已确认”；既有 6 个验收用例保留。
 - 本阶段明确限制：研判状态/备注按告警 ID 持久化，告警 ID 由规则与关键实体哈希生成，重解析会清空；无操作者身份/审计日志（无鉴权前提）、无并发冲突提示；抑制规则仅支持 `rule_id` + 精确实体值（大小写不敏感）匹配，不支持正则/时间窗/全局跨捕获；`summary.total`/资产/IoC 不含已抑制告警；案件、证据导出、审计追踪与扩展规则留待 5b-2。
+
+
+### 17.11 阶段 5b-2：案件管理、证据导出与审计追踪（第 17 份计划）
+
+本阶段落地路线图第 5 阶段研判工作流的第二个切片：在既有告警研判/抑制规则基础上增加案件（关联一组当前告警 ID）、证据导出（Markdown/JSON 含案件元数据、告警证据与最新研判状态/备注）和操作审计追踪（研判、抑制规则增删、案件创建/删除），并在前端安全态势页增加“案件”与“审计日志”页签。**新增数据库迁移 008**；不改诊断规则语义与既有评测契约；扩展检测规则集与情报评分增强留待阶段 5b-3。
+
+#### 17.11.1 案件/审计模型与导出格式（`internal/model`、`internal/security`）
+
+- `internal/model/security_case.go`：
+  - `Case {id, capture_id, title, note, alert_ids[], created_at, updated_at}`（时间戳为 `NanoTime`；`alert_ids` 非 nil）。
+  - `CaseExport {case, alerts[]}`：`alerts` 为案件选中告警的实时快照（含 triage `status`/`note`）。
+  - `AuditEvent {id, actor, action, target, detail, created_at}`；`AuditReport {total, items[]}`。
+- `internal/security/case_export.go`：
+  - `BuildCaseExport(c, all, triage) model.CaseExport`：对 `all` 应用 triage（默认 `pending`/空备注），按引擎告警顺序选择 `c.AlertIDs` 中存在的告警（去重、跳过未知 ID）；`CaseExport.Case.AlertIDs` 非 nil。
+  - `FormatCaseMarkdown(export) string`：输出 `# Case: <title>`，列表 `- Capture: #<capture_id>`、`- Case ID`、`- Alerts: N`、`- Created/Updated`、可选 `- Note`，再输出 `## Alerts` 与逐条告警：`### N. [SEVERITY] <title> (<rule_id>)`、`- Status`、可选 `- Triage note`、`- ATT&CK: <technique> <technique_name> (<tactic>)`、`- Kill chain`、`- Description`、`- Remediation`、可选 `- Evidence packet: #<seq>`、`- Filter: \`<filter>\``、可选 `- Entities: kind:value, ...`；无告警输出 `_No alerts in this case._`。
+
+#### 17.11.2 迁移 008 与存储（`internal/store`）
+
+- `internal/store/migrations/008_cases.sql`：
+  - `capture_cases(id AUTOINCREMENT, capture_id FK cascade, title, note, created_at_ns, updated_at_ns)` 与 `(capture_id, id)` 索引。
+  - `capture_case_alerts(case_id FK cascade, alert_id, position, PRIMARY KEY(case_id, alert_id)) WITHOUT ROWID`。
+  - `capture_audit_events(id AUTOINCREMENT, capture_id FK cascade, actor DEFAULT 'analyst', action, target, detail, created_at_ns)` 与 `(capture_id, id)` 索引。
+- `StartCapture` 清理列表包含 `capture_cases`（`capture_case_alerts` 随外键级联删除）与 `capture_audit_events`；`DeleteCapture` 通过外键级联清理。
+- 审计写入：所有工作流写操作在同一事务内插入 `capture_audit_events`，`actor` 固定 `analyst`：
+  - `SetAlertTriage`：action `triage`，target `alert_id`，detail `status=<status>`；
+  - `CreateSuppression`：`suppression.create`，target `rule_id`，detail `value=<value>`；
+  - `DeleteSuppression`：`suppression.delete`，target 原 `rule_id`，detail `value=<value>`（删除前先查询，未命中 `ErrNotFound`）；
+  - `CreateCase`：`case.create`，target `<case_id>`，detail `title`；
+  - `DeleteCase`：`case.delete`，target `<case_id>`，detail `title`（删除前查询）。
+- 新增方法（`internal/store/security_case.go`）：
+  - `Cases(ctx, captureID)`：只读事务 + 捕获校验，返回非 nil 列表，按 `id DESC`，附带按 `position` 排序的 `alert_ids`。
+  - `Case(ctx, captureID, caseID)`：返回单个案件（`alert_ids` 非 nil）；缺失 `ErrNotFound`。
+  - `CreateCase(ctx, captureID, title, note, alertIDs)`：title trim 非空、至少一个 alert ID；事务内校验捕获并用 `security.Evaluate` 校验每个 ID（缺失 `ErrAlertNotFound`），去重保留输入顺序，插入案件与关联（`position` 从 0），写 `case.create` 审计，返回含时间戳的案件。
+  - `DeleteCase(ctx, captureID, caseID)`：缺失捕获/案件 `ErrNotFound`，删除案件（关联级联）并写 `case.delete` 审计。
+  - `CaseExport(ctx, captureID, caseID)`：只读事务加载案件、事实、triage，调用 `security.BuildCaseExport` 返回 `*model.CaseExport`；缺失 `ErrNotFound`。
+  - `AuditEvents(ctx, captureID, limit, offset)`：只读事务校验捕获，返回 `AuditReport{total, items}`，按 `id DESC`；`limit<=0` 返回非 nil 空 items；负 offset 钳制 0。
+- schema 测试更新：预期表清单加入 `capture_audit_events`/`capture_case_alerts`/`capture_cases`，迁移数量 7→8。
+
+#### 17.11.3 案件、导出与审计 API
+
+- `GET /api/v1/captures/{id}/security/cases` → 200 `{items: []Case}`；缺失捕获 404。`POST .../cases`：JSON `{title, note?, alert_ids}`（64 KiB、单对象）；title trim 非空且 ≤200 字节，note trim ≤2000 字节，`alert_ids` 非空且每个 trim 非空 ≤128 字节；非法 400；未知告警 404 `not_found`；缺失捕获 404；成功 201 返回 `Case`。方法表 `GET, POST`。
+- `GET .../cases/{case_id}` → 200 `Case`；`DELETE .../cases/{case_id}` → 204 无正文；缺失捕获/案件 404，`case_id` 非正整数 400；方法表 `GET, DELETE`。
+- `GET .../cases/{case_id}/export?format=markdown|json`（默认 `markdown`）：非法 format 400；缺失捕获/案件 404；成功 200 并设置 `X-Content-Type-Options: nosniff`、`Content-Disposition: attachment; filename="capture-<capture_id>-case-<case_id>.md|.json"`；Markdown `Content-Type: text/markdown; charset=utf-8` 正文为 `FormatCaseMarkdown`；JSON `Content-Type: application/json; charset=utf-8` 正文为缩进 `CaseExport` + 换行；方法表 `GET`。
+- `GET .../security/audit?limit=&offset=`：limit 默认 200、范围 1–1000；offset 默认 0、范围 0–1073741824；非法 400；缺失捕获 404；返回 `AuditReport`；方法表 `GET`。
+
+#### 17.11.4 前端案件/审计页签与验收
+
+- `web/src/api/types.ts`：新增 `Case`、`CaseExport`、`AuditEvent`、`AuditReport`。
+- `web/src/api/security.ts`：`getCases`、`createCase`、`getCase`、`deleteCase`、`caseExportURL(captureId, caseId, format)`、`getAuditEvents(captureId, {limit=200, offset=0})`。
+- `web/src/lib/security.ts`：`auditActionLabel`（triage→研判更新、suppression.create→添加抑制、suppression.delete→删除抑制、case.create→创建案件、case.delete→删除案件；空→`—`、未知/原型键原样回退）与 `auditActionColor`（blue/orange/default/green/red）；新增 Vitest `securityCase.test.ts`。
+- 安全态势页（`web/src/pages/workspace/Security/index.tsx`）：
+  - 新增“案件”Tab：查询 `['security','cases',capture.id]`（活动捕获 1 秒轮询）；表单（案件标题、案件备注、多选关联告警——选项来自当前报告页告警，显示严重级别+标题+规则 ID）与“创建案件”按钮（标题必填、至少一条告警，成功/失败 `message` 并失效 `['security']`）；表格列案件（标题+备注）、关联告警数、创建时间、更新时间、操作（`Markdown` 与 `JSON` 下载链接使用 `caseExportURL`、Popconfirm 删除按钮）；加载/错误/空（“暂无案件”）/陈旧状态。
+  - 新增“审计日志”Tab：查询 `['security','audit',capture.id]`（取 `limit=200`，活动捕获 1 秒轮询，支持并发/刷新失效）；表格列时间、动作标签（`auditActionLabel`/`auditActionColor`）、对象（等宽 target）、详情、操作者；客户端分页默认 50，若 `total>items.length` 用 `formatTableTotal` 显示截断；加载/错误/空（“暂无审计日志”）/陈旧状态。
+  - 案件创建/删除及既有研判/抑制操作均通过 `invalidateQueries(['security'])` 刷新审计与案件状态。
+- Playwright 验收追加第八个独立用例：上传同一 20 帧 `buildSecurityPcap()`（`issue.pcap`），断言告警队列 9 行；对 `ARP 欺骗嫌疑` 行设置研判“已确认”与备注 `case evidence`；切到“案件”页签（初始“暂无案件”），填写标题 `Incident-1`、备注 `investigate arp`，多选 `ARP 欺骗嫌疑` 与 `端口扫描嫌疑` 创建案件；断言案件表 1 行；下载 Markdown 断言文件名 `capture-<id>-case-<id>.md` 与正文含 `# Case: Incident-1`、两条告警标题、`Status: confirmed`、`Triage note: case evidence`；下载 JSON 断言文件名 `.json`、`case.title`、2 条告警及 ARP 告警 `status=confirmed`/`note=case evidence`；Popconfirm 删除案件后恢复“暂无案件”；切到“审计日志”页签断言含“创建案件”“删除案件”“研判更新”；既有 7 个验收用例保留。
+- 本阶段明确限制：案件仅关联当前捕获的告警 ID，不存证据快照，导出为实时评估结果（重解析清空案件与审计）；无操作者身份（固定 `analyst`，无鉴权前提）、无案件编辑/合并/状态流转、无 HTML/CSV 导出；审计不分页游标，仅 offset 分页并保留全部历史；导出不含原始包字节（仅证据包序号与显示过滤器）；扩展检测规则与外部情报评分留待 5b-3。
