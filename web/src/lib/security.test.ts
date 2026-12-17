@@ -52,7 +52,7 @@ const summary: SecuritySummary = {
 describe('security helpers', () => {
   it('maps severities, categories and colors with fallbacks', () => {
     expect(SECURITY_SEVERITIES.map((item) => item.value)).toEqual(['critical', 'high', 'medium', 'low', 'info']);
-    expect(SECURITY_CATEGORIES.map((item) => item.value)).toEqual(['recon', 'credential', 'c2', 'tls', 'file']);
+    expect(SECURITY_CATEGORIES.map((item) => item.value)).toEqual(['recon', 'credential', 'c2', 'tls', 'file', 'exfiltration']);
     expect(severityLabel('critical')).toBe('严重');
     expect(severityLabel('high')).toBe('高危');
     expect(severityLabel('unknown')).toBe('unknown');
@@ -63,6 +63,8 @@ describe('security helpers', () => {
     expect(severityColor('high')).toBe('red');
     expect(severityColor('constructor')).toBe('default');
     expect(categoryLabel('c2')).toBe('命令与控制');
+    expect(categoryLabel('exfiltration')).toBe('数据渗出');
+    expect(categoryColor('exfiltration')).toBe('volcano');
     expect(categoryLabel('')).toBe('—');
     expect(categoryColor('tls')).toBe('purple');
     expect(categoryColor('toString')).toBe('default');

@@ -24,7 +24,7 @@ describe('security workflow helpers', () => {
   });
 
   it('lists built-in rules and labels them', () => {
-    expect(SECURITY_RULES).toHaveLength(9);
+    expect(SECURITY_RULES).toHaveLength(12);
     expect(SECURITY_RULES.map((item) => item.value)).toEqual([
       'port_scan',
       'suspicious_port',
@@ -35,9 +35,15 @@ describe('security workflow helpers', () => {
       'weak_tls',
       'suspicious_cert',
       'suspicious_file',
+      'icmp_sweep',
+      'weak_cipher',
+      'large_transfer',
     ]);
     expect(ruleLabel('port_scan')).toBe('端口扫描嫌疑');
     expect(ruleLabel('dga_domain')).toBe('疑似 DGA 域名');
+    expect(ruleLabel('icmp_sweep')).toBe('ICMP 扫描嫌疑');
+    expect(ruleLabel('weak_cipher')).toBe('弱 TLS 密码套件');
+    expect(ruleLabel('large_transfer')).toBe('大流量外传嫌疑');
     expect(ruleLabel('bogus')).toBe('bogus');
     expect(ruleLabel('')).toBe('—');
     expect(ruleLabel('toString')).toBe('toString');

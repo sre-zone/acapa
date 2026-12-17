@@ -575,6 +575,7 @@ export interface AssetRisk {
   score: number;
   level: string;
   alerts: number;
+  confidence: number;
   signals: string[];
   techniques: string[];
 }
@@ -585,6 +586,7 @@ export interface IoC {
   score: number;
   level: string;
   alerts: number;
+  confidence: number;
   signals: string[];
   techniques: string[];
 }

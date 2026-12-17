@@ -14,6 +14,7 @@ export const SECURITY_CATEGORIES: Array<{ value: string; label: string }> = [
   { value: 'c2', label: '命令与控制' },
   { value: 'tls', label: '传输安全' },
   { value: 'file', label: '文件传输' },
+  { value: 'exfiltration', label: '数据渗出' },
 ];
 
 const SEVERITY_LABELS: Record<string, string> = {
@@ -38,6 +39,7 @@ const CATEGORY_LABELS: Record<string, string> = {
   c2: '命令与控制',
   tls: '传输安全',
   file: '文件传输',
+  exfiltration: '数据渗出',
 };
 
 const CATEGORY_COLORS: Record<string, string> = {
@@ -46,6 +48,7 @@ const CATEGORY_COLORS: Record<string, string> = {
   c2: 'red',
   tls: 'purple',
   file: 'gold',
+  exfiltration: 'volcano',
 };
 
 const KILL_CHAIN_LABELS: Record<string, string> = {
@@ -75,6 +78,9 @@ export const SECURITY_RULES: Array<{ value: string; label: string }> = [
   { value: 'weak_tls', label: '弱 TLS 版本' },
   { value: 'suspicious_cert', label: '可疑 TLS 证书' },
   { value: 'suspicious_file', label: '可疑文件传输' },
+  { value: 'icmp_sweep', label: 'ICMP 扫描嫌疑' },
+  { value: 'weak_cipher', label: '弱 TLS 密码套件' },
+  { value: 'large_transfer', label: '大流量外传嫌疑' },
 ];
 
 export const KILL_CHAIN_ORDER = [
@@ -112,6 +118,9 @@ const RULE_LABELS: Record<string, string> = {
   weak_tls: '弱 TLS 版本',
   suspicious_cert: '可疑 TLS 证书',
   suspicious_file: '可疑文件传输',
+  icmp_sweep: 'ICMP 扫描嫌疑',
+  weak_cipher: '弱 TLS 密码套件',
+  large_transfer: '大流量外传嫌疑',
 };
 
 const ENTITY_KIND_LABELS: Record<string, string> = {
