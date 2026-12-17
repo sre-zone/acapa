@@ -1244,9 +1244,27 @@ test('show security page in English and verify full-site language coverage', asy
   await expect(page.locator('.ant-card-head-title', { hasText: '安全分析与态势研判' })).toBeVisible();
   await expect(page.getByRole('tab', { name: '告警队列' })).toBeVisible();
   await expect(page.locator('.kpi-grid')).toContainText('告警总数');
+  panel = page.getByRole('tabpanel');
+  rows = panel.locator('.packet-table tbody tr.ant-table-row');
+  await expect(rows).toHaveCount(9);
+  await page.locator('.security-filters .ant-select').nth(0).click();
+  await page.locator('.ant-select-item-option', { hasText: '严重' }).click();
+  await expect(rows).toHaveCount(1);
   await page.locator('.language-switch').getByText('EN', { exact: true }).click();
   await expect(page.locator('.ant-card-head-title', { hasText: 'Security Analysis & Posture' })).toBeVisible();
   await expect(page.getByRole('tab', { name: 'Alert Queue' })).toBeVisible();
+  await expect(rows).toHaveCount(1);
+  await card.getByRole('tab', { name: 'Cases' }).click();
+  panel = card.getByRole('tabpanel');
+  await panel.locator('.case-form .ant-select').click();
+  await expect(page.locator('.ant-select-item-option', { hasText: 'High 端口扫描嫌疑 (port_scan)' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await card.getByRole('tab', { name: 'Alert Queue' }).click();
+  panel = card.getByRole('tabpanel');
+  rows = panel.locator('.packet-table tbody tr.ant-table-row');
+  await filters.locator('.ant-select').nth(0).click();
+  await page.locator('.ant-select-item-option', { hasText: 'All severities' }).click();
+  await expect(rows).toHaveCount(9);
 
   await card.getByRole('tab', { name: 'Asset Risk Ranking' }).click();
   panel = card.getByRole('tabpanel');
