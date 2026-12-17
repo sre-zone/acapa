@@ -43,7 +43,11 @@ export default function AppCredentials() {
       title: t('app.credentials.col.source'),
       key: 'source',
       width: 140,
-      render: (_, tx) => <Tag color={CREDENTIAL_SOURCE_COLORS[tx.source]}>{credentialSourceLabel(tx.source, lang)}</Tag>,
+      render: (_, tx) => (
+        <Tag color={Object.hasOwn(CREDENTIAL_SOURCE_COLORS, tx.source) ? CREDENTIAL_SOURCE_COLORS[tx.source] : undefined}>
+          {credentialSourceLabel(tx.source, lang)}
+        </Tag>
+      ),
     },
     {
       title: t('app.col.client'),
