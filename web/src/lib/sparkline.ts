@@ -1,0 +1,39 @@
+import type { TimelineBucket } from '../api/types';
+
+export interface SparklineGeometry {
+  points: string;
+  area: string;
+  peakBytes: number;
+}
+
+export function sparklineGeometry(
+  items: TimelineBucket[],
+  width = 120,
+  height = 32,
+  padding = 2,
+): SparklineGeometry {
+  if (items.length === 0) {
+    return { points: '', area: '', peakBytes: 0 };
+  }
+  const values = items.map((bucket) => (Number.isFinite(bucket.bytes) && bucket.bytes > 0 ? bucket.bytes : 0));
+  const peakBytes = Math.max(...values);
+  const base = height - padding;
+  const span = height - padding * 2;
+  const xs = values.map((_, index) =>
+    values.length === 1 ? width / 2 : padding + (index * (width - padding * 2)) / (values.length - 1),
+  );
+  const points = values
+    .map((value, index) => {
+      const ratio = peakBytes > 0 ? value / peakBytes : 0;
+      const y = base - ratio * span;
+      return `${xs[index].toFixed(2)},${y.toFixed(2)}`;
+    })
+    .join(' ');
+  const firstX = xs[0].toFixed(2);
+  const lastX = xs[xs.length - 1].toFixed(2);
+  return {
+    points,
+    area: `${firstX},${base.toFixed(2)} ${points} ${lastX},${base.toFixed(2)}`,
+    peakBytes,
+  };
+}
