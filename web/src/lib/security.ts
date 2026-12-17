@@ -180,6 +180,31 @@ export function triageStatusColor(status: string): string {
   return ownLookup(TRIAGE_COLORS, status, 'default');
 }
 
+const AUDIT_ACTION_LABELS: Record<string, string> = {
+  triage: '研判更新',
+  'suppression.create': '添加抑制',
+  'suppression.delete': '删除抑制',
+  'case.create': '创建案件',
+  'case.delete': '删除案件',
+};
+
+const AUDIT_ACTION_COLORS: Record<string, string> = {
+  triage: 'blue',
+  'suppression.create': 'orange',
+  'suppression.delete': 'default',
+  'case.create': 'green',
+  'case.delete': 'red',
+};
+
+export function auditActionLabel(action: string): string {
+  if (!action) return '—';
+  return ownLookup(AUDIT_ACTION_LABELS, action, action);
+}
+
+export function auditActionColor(action: string): string {
+  return ownLookup(AUDIT_ACTION_COLORS, action, 'default');
+}
+
 export function ruleLabel(ruleID: string): string {
   if (!ruleID) return '—';
   return ownLookup(RULE_LABELS, ruleID, ruleID);

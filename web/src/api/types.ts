@@ -625,3 +625,32 @@ export interface Suppression {
   note: string;
   created_at: string | null;
 }
+
+export interface Case {
+  id: number;
+  capture_id: number;
+  title: string;
+  note: string;
+  alert_ids: string[];
+  created_at: string | null;
+  updated_at: string | null;
+}
+
+export interface CaseExport {
+  case: Case;
+  alerts: SecurityAlert[];
+}
+
+export interface AuditEvent {
+  id: number;
+  actor: string;
+  action: string;
+  target: string;
+  detail: string;
+  created_at: string | null;
+}
+
+export interface AuditReport {
+  total: number;
+  items: AuditEvent[];
+}
