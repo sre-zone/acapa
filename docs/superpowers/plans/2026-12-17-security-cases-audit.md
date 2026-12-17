@@ -5091,3 +5091,36 @@ git commit -m "feat: add security cases and audit UI"
 ```
 
 ---
+
+## 执行后修订（2026-12-17）
+
+按 Subagent-driven 方式在 worktree `app-cases` 执行 5 个任务并 fast-forward 合并到本地 `main`。实现提交为 `46dcfe1`（Task 1 模型/导出）、`27c3417`（Task 2 迁移与存储）、`90a7502`（Task 3 API）、`cdaca6a`（Task 4 前端类型/API/辅助）、`f146727`（Task 5 案件/审计页签与验收）、收尾修复 `9d1adb4`。整分支终审结论 **READY TO MERGE**（无 Critical/Important，7 个 Minor），随后进行一轮收尾修复并经定向复审 APPROVED。合并后 `main` 代码提交为 `9d1adb4`。
+
+### 最终验证（合并后 main，`9d1adb4`）
+
+- Go：`gofmt -l internal cmd` 无输出，`go vet ./...` 无输出，`go test -count=1 ./...` 全通过，顶层 `--- PASS` 317 行（起点 312）；`go.mod`、`go.sum`、`web/pnpm-lock.yaml`、`web/package.json` 未变化；新增迁移 `008_cases.sql`。
+- 前端：`npx tsc --noEmit` 通过；`pnpm test` 18 个文件 73 个测试通过；`pnpm build` 成功；`pnpm e2e` 8 个 Playwright 验收通过（约 33.9 秒）。
+- 任务评审：Task 1–5 均 Spec/Quality Approved，无任务内修复轮次；终审 READY TO MERGE；收尾修复后定向复审 APPROVED。
+
+### 裁决与修复记录
+
+1. **终审结论 READY TO MERGE 后的收尾修复（`9d1adb4`）**：针对终审非阻塞 Minor 中选择 6 项进行修复：
+   - GET 案件缺失捕获/案件 404 消息统一为 `case <case_id> not found in capture <capture_id>`（与 DELETE/export 一致）。
+   - `FormatCaseMarkdown` 对用户可控/自由文本字段（案件标题/备注、告警标题/备注/描述/修复建议、实体、过滤器）做换行折叠单行化，过滤器内反引号替换为单引号并始终输出 `- Filter:` 行；补充换行注入/空过滤器测试。
+   - 案件表单缓存已见过的告警标签（`alertLabels` effect 合并当前页标签，无变化时返回原对象避免重渲染循环），过滤/翻页后已选告警标签仍保留；输入框加 `maxLength={200}/{2000}` 并在提交前 trim。
+   - 第八个 Playwright 用例对 `arpAlert` 先断言 `toBeDefined()` 再校验状态/备注。
+   - 定向复审 APPROVED，未发现新增 Critical/Important。
+2. **接受的非阻塞 Minor**：
+   - `inlineMarkdown` 将连续换行折叠为单个空格间的多个空格（按建议实现，不影响结构）。
+   - 过滤器反引号替换无独立测试断言；`alertLabels` 在单次页面会话内累积已浏览告警标签（上限为该捕获告警数量，属预期保留行为），首帧数据到达后 options 下一渲染生效。
+   - API 测试未覆盖缺捕获 GET 案件、非正 `case_id`、空白告警 ID 去除与组合 `limit<=0/offset<0` 路径，以及 `DeleteSuppression` 的 `sql.ErrNoRows`/冗余分支风格 nit，均由 store 层测试或实现简单性覆盖，记录为后续打磨。
+   - Task 1–5 评审 Minor（Markdown 原始文本、nil AlertIDs 测试缺口、校验顺序/冗余 select-delete/负 limit 测试、format 大小写宽容/GET 缺捕获消息/边界测试缺、已选告警标签丢失/e2e 断言）已在收尾修复处理主要项，其余接受。
+3. **产物与清理**：worktree 的 `web/node_modules` 符号链接与 `web/tsconfig.tsbuildinfo` 未入库，合并前已清理；构建、增量与 e2e 产物未提交。合并后清理 worktree、分支、SDD 工作区与 `/tmp/acapa-plan17`。
+
+### 明确阶段限制
+
+见 spec §17.11.4：案件仅关联当前捕获告警 ID、不存证据快照，导出为实时评估结果（重解析清空案件与审计）；无操作者身份（固定 `analyst`，无鉴权前提）、无案件编辑/合并/状态流转、无 HTML/CSV 导出；审计按 offset 分页并保留历史；导出不含原始包字节（仅证据包序号与显示过滤器）；扩展检测规则与外部情报评分留待 5b-3。
+
+### 下一阶段交接
+
+阶段 5b-2 已交付案件/审计模型与 Markdown 导出、迁移 008 与案件/审计存储（含 triage/抑制/案件审计钩子与重解析/删除清理）、案件 CRUD/导出下载/审计 API、前端类型/API/审计标签辅助、安全态势页“案件”“审计日志”页签及第八个 Playwright 验收。阶段 5 主体研判工作流完成；后续第 5b-3 计划扩展检测规则/情报评分增强（或按用户优先级进入第 6 阶段报告与平台能力）。
