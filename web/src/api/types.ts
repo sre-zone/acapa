@@ -541,3 +541,68 @@ export interface DHCPEvent {
   ip: string;
   vendor: string;
 }
+
+export interface SecurityEntity {
+  kind: string;
+  value: string;
+}
+
+export interface SecurityAlert {
+  id: string;
+  rule_id: string;
+  title: string;
+  severity: string;
+  category: string;
+  description: string;
+  remediation: string;
+  technique: string;
+  technique_name: string;
+  tactic: string;
+  kill_chain: string;
+  entities: SecurityEntity[];
+  evidence_seq: number;
+  filter: string;
+  count: number;
+  first_ts: string | null;
+  last_ts: string | null;
+}
+
+export interface AssetRisk {
+  asset: string;
+  kind: string;
+  score: number;
+  level: string;
+  alerts: number;
+  signals: string[];
+  techniques: string[];
+}
+
+export interface IoC {
+  value: string;
+  kind: string;
+  score: number;
+  level: string;
+  alerts: number;
+  signals: string[];
+  techniques: string[];
+}
+
+export interface SecuritySummary {
+  total: number;
+  critical: number;
+  high: number;
+  medium: number;
+  low: number;
+  info: number;
+  assets: number;
+  iocs: number;
+  kill_chain: Record<string, number>;
+}
+
+export interface SecurityReport {
+  total: number;
+  items: SecurityAlert[];
+  summary: SecuritySummary;
+  assets: AssetRisk[];
+  iocs: IoC[];
+}
