@@ -71,6 +71,8 @@ func (a *API) Routes() http.Handler {
 	mux.HandleFunc("GET /api/v1/captures/{id}/app/credentials", a.appCredentials)
 	mux.HandleFunc("GET /api/v1/captures/{id}/app/files", a.appFiles)
 	mux.HandleFunc("GET /api/v1/captures/{id}/app/files/{sha}/download", a.appFileDownload)
+	mux.HandleFunc("GET /api/v1/captures/{id}/flows", a.flows)
+	mux.HandleFunc("GET /api/v1/captures/{id}/flows/stream", a.flowStream)
 	mux.HandleFunc("GET /api/v1/captures/{id}/hosts", a.hostStats)
 	mux.HandleFunc("GET /api/v1/captures/{id}/hosts/arp", a.hostARP)
 	mux.HandleFunc("GET /api/v1/captures/{id}/hosts/dhcp", a.hostDHCP)
@@ -104,6 +106,8 @@ func (a *API) Routes() http.Handler {
 		"/api/v1/captures/{id}/app/credentials":          "GET",
 		"/api/v1/captures/{id}/app/files":                "GET",
 		"/api/v1/captures/{id}/app/files/{sha}/download": "GET",
+		"/api/v1/captures/{id}/flows":                    "GET",
+		"/api/v1/captures/{id}/flows/stream":             "GET",
 		"/api/v1/captures/{id}/hosts":                    "GET",
 		"/api/v1/captures/{id}/hosts/arp":                "GET",
 		"/api/v1/captures/{id}/hosts/dhcp":               "GET",
