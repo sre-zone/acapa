@@ -4125,3 +4125,36 @@ git commit -m "feat: add analysis report page and e2e export test"
 ```
 
 ---
+
+## 执行后修订（2026-12-17）
+
+按 Subagent-driven 方式在 worktree `app-report` 执行 4 个任务并 fast-forward 合并到本地 `main`。实现提交为 `e2434e0`（Task 1 报告模型与格式化渲染）、`d53f559`（Task 2 存储聚合与报告导出 API）、`2e611fe`（Task 3 前端类型/导出 API/辅助函数）、`2182415`（Task 4 分析报告页/路由与第 10 个 Playwright 验收），收尾修复 `e9e810b`（加固转义与导出校验测试）及 `59ead4a`（缩短 `csvGuard` 注释）。任务评审 Task 1–4 均 Spec Compliance PASS / Quality APPROVED；整分支终审结论 **READY TO MERGE**（无 Critical/Important，5 个 Minor），随后进行一轮小幅加固修复并经定向复审：5 项全部 ADDRESSED，无新增 Critical/Important。合并后 `main` 代码提交为 `59ead4a`。
+
+### 最终验证（合并后 main，`59ead4a`）
+
+- Go：`gofmt -l internal cmd` 无输出，`go vet ./...` 无输出，`go test -count=1 ./...` 全通过，顶层 `--- PASS` 333 行（起点 323；新增 5 个 report 单测、1 个 store 测试、1 个 API 测试及修复轮 3 个 report 测试）；`go.mod`、`go.sum`、`web/pnpm-lock.yaml`、`web/package.json` 未变化；无新增数据库迁移。
+- 前端：`npx tsc --noEmit` 通过；`pnpm test` 19 个文件 76 个测试通过（起点 18 个文件 73 个测试）；`pnpm build` 成功；`pnpm e2e` 10 个 Playwright 验收通过（约 35.7 秒）。
+- 任务评审：Task 1–4 均 Approved；终审 READY TO MERGE；修复轮定向复审通过。
+
+### 裁决与修复记录
+
+1. **终审 5 个 Minor 全部修复（`e9e810b` + `59ead4a`）**：
+   - `mdInline` 先转义 `\` 为 `\\` 再转义 `|`，避免含 `\|` 的用户可控值破坏 Markdown 表格列；新增 `TestReportMarkdownEscapesBackslashBeforePipe` 覆盖元数据与告警标题。
+   - `FindingsCSV` 增加 `csvGuard`：以 `=`、`+`、`-`、`@` 开头的字符串单元格前缀单引号 `'`，防止电子表格公式注入；表头不变；新增 `TestReportFindingsCSVFormulaGuard` 覆盖四种触发字符、正常单元格不变与表头稳定。
+   - `exportReport` 校验格式后：仅 `pcap` 分支调用 `GetCapture` 并传入已验证的 `reportFormat` spec 给 `exportReportPCAP`（复用 `spec.suffix`/`spec.contentType`）；非 pcap 分支直接调用 `Store.CaptureReport`，消除重复捕获查询且保持 404 在写头前返回。
+   - 测试补充：pcap 分支 `nosniff` 断言；大小写不敏感 `?format=MARKDOWN`；`TestReportIoCsOneLineFolding` 覆盖捕获名与 IoC 字段中的 tab/换行/CRLF 折叠与字段计数。
+   - 移除 `TestReportHTML` 中无意义的 `"BODY"` 哨兵条目。
+   - 定向复审：5 项全部 ADDRESSED，无新增 Critical/Important。
+2. **接受的非阻塞 Minor / Declined-to-judge**：
+   - 报告导出按钮仅在数据成功分支渲染（预览 GET 失败时只能重试，无法使用独立 `/report/export` 链接）；Report 组件无单独 Vitest 单测（由 Playwright 覆盖主路径）；按计划保持。
+   - `csvGuard` 只检查首字节，前导空白/控制字符后接公式前缀（如 `" =1+1"`）未加固，记录为后续可选加固。
+   - 流式 pcap 在发送 200 头后若读取失败只能记录日志（与既有 `/packets/export` 一致）；报告聚合 16 个查询未放入同一只读事务（按 spec 为实时聚合，页面解析中显示提示）；Top-N 无截断提示；新 GET 端点无鉴权/缓存头（与既有 API 一致且超鉴权范围）；Markdown 保留原始 `<script>`（计划仅要求换行/管道转义，HTML 已转义）；Unicode 行分隔符不折叠；既有 `/packets/export` 无 `nosniff` 未在本次改动范围。
+3. **产物与清理**：worktree 的 `web/node_modules` 符号链接与构建/e2e 产物未入库，合并前已清理；合并后清理 worktree、分支、SDD 工作区与 `/tmp/acapa-plan19`。
+
+### 明确阶段限制
+
+见 spec §17.13.4：报告在请求时实时聚合既有事实表（无缓存/预计算），大捕获或活动捕获可能较慢；固定 Top-N 上限（会话/端点 20、主机 200、流 100、应用层各 100、告警 1000），案件/抑制全量；pcap 导出为整次捕获未过滤包（过滤导出仍用既有 `/packets/export`）；报告含凭据/文件元数据（不含文件原始字节），凭据文本沿用既有明文展示；无数据库迁移，旧捕获无需重解析即可生成报告；不包含工作区换文件、顶部吞吐缩略时间轴、帮助、中/英文切换、TLS 密钥导入/解密与 HTTP/2 明文还原（后续 6b/6c）。
+
+### 下一阶段交接
+
+阶段 6a 已交付 `model.CaptureReport`、`internal/report` 五种文本/结构化渲染、`Store.CaptureReport` 聚合、`/report` 与 `/report/export` 六种下载、前端“分析报告”页与第十个 Playwright 验收。下一步建议第 20 份计划实现阶段 6b：工作区换文件、顶部吞吐缩略时间轴、帮助页面、中/英文切换；再下一份计划 6c 实现 TLS 密钥导入与解密、HTTP/2 明文还原。
