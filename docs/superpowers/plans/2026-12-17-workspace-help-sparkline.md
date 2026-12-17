@@ -2758,3 +2758,35 @@ git commit -m "feat: add workspace file switch, throughput sparkline and e2e"
 ```
 
 ---
+
+## 执行后修订（2026-12-17）
+
+按 Subagent-driven 方式在 worktree `app-workspace` 执行 3 个任务并 fast-forward 合并到本地 `main`。实现提交为 `78e53ea`（Task 1 工作区/缩略图辅助函数与 SVG 组件）、`a948aaa`（Task 2 帮助内容/页面/路由与导航入口）、`2220ac6`（Task 3 工作区换文件/缩略图集成/样式与第 11 个 Playwright 验收），收尾修复 `e9fdbf9`（缩略图空态样式与工作区切换状态打磨）。任务评审 Task 1–3 均 Spec Compliance PASS / Quality APPROVED（Task 2 实现方报告的 `.workspace-sidebar-links` 样式缺失按计划留到 Task 3，评审确认非缺口）；整分支终审结论 **READY TO MERGE**（无 Critical/Important，5 个 Minor），随后进行一轮小幅修复并经定向复审：5 项全部 ADDRESSED，无新增 Critical/Important。合并后 `main` 代码提交为 `e9fdbf9`。
+
+### 最终验证（合并后 main，`e9fdbf9`）
+
+- Go：`gofmt -l internal cmd` 无输出，`go vet ./...` 无输出，`go test -count=1 ./...` 全通过，顶层 `--- PASS` 333 行（与起点持平；本计划无 Go 改动）；`go.mod`、`go.sum`、`web/pnpm-lock.yaml`、`web/package.json` 未变化；无新增数据库迁移。
+- 前端：`npx tsc --noEmit` 通过；`pnpm test` 22 个文件 84 个测试通过（起点 19 个文件 76 个测试；Task 1 后 21/81、Task 2 后 22/82，修复轮新增 2 个 `sparklinePeak` 测试）；`pnpm build` 成功；`pnpm e2e` 11 个 Playwright 验收通过（约 39.4 秒）。
+- 任务评审：Task 1–3 均 Approved；终审 READY TO MERGE；修复轮定向复审通过。
+
+### 裁决与修复记录
+
+1. **终审 5 个 Minor 全部修复（`e9fdbf9`）**：
+   - 将空态样式选择器改为 `.throughput-sparkline-empty`（与组件类名一致），预留 140×34 居中 muted 等宽样式避免时间轴数据到达时头部跳动；空态 `<span>` 增加 `role="img"`。
+   - `lib/sparkline.ts` 导出 `sparklinePeak(items)` 并复用内部 `bucketBytes` 归一化；`sparklineGeometry` 改用该函数；Workspace 使用模块级稳定 `EMPTY_TIMELINE_ITEMS` 与 `sparklinePeak`，不再为读取峰值构建完整几何；`sparkline.test.ts` 新增 2 个覆盖空/负值/NaN/Infinity/混合输入的测试。
+   - 时间轴查询增加 `enabled: query.isSuccess && Number.isFinite(captureId) && captureId > 0`，避免等待中/加载失败/非法 ID 产生多余失败请求；查询键与活动刷新逻辑不变。
+   - `capturesQuery.isError` 时切换 `Select` 设置 `status="warning"` 并显示“列表加载失败”提示（带 title 说明），当前捕获仍保持可选项。
+   - 工作区上传使用 `mountedRef` 在卸载后跳过成功提示、`invalidateQueries`、导航与错误提示/状态复位；上传期间禁用切换 `Select`。
+   - 定向复审：5 项全部 ADDRESSED，无新增 Critical/Important。
+2. **接受的非阻塞 Minor / Declined-to-judge**：
+   - 空态占位硬编码 140×34 与组件默认尺寸一致（自定义宽高调用方目前不存在）；`sparklineGeometry` 内对 items 映射两次属可忽略开销；`useCapture(Number(params.id))` 对非法数字 ID 仍会请求一次 `captures/NaN` 属既有行为，本次未改。
+   - 按 spec §17.14.4 接受的限制/设计：切换捕获丢弃查询参数；切换下拉仅最近 100 条；工作区上传不显示百分比进度；缩略时间轴无交互 tooltip/缩放；帮助内容为静态中文；帮助列表为常量；无组件级单测（测试环境为 node-only，采用纯逻辑 Vitest + Playwright）；切换捕获加载中显示既有整页 spinner。
+3. **产物与清理**：worktree 的 `web/node_modules` 符号链接与构建/e2e 产物未入库，合并前已清理；合并后清理 worktree、分支、SDD 工作区与 `/tmp/acapa-plan20`。
+
+### 明确阶段限制
+
+见 spec §17.14.4：工作区切换下拉仅加载 `listCaptures()` 最近 100 条；切换捕获时丢弃当前视图查询参数；工作区上传仅按钮 loading（无百分比），成功后直接跳转新捕获总览；缩略时间轴为无交互 SVG，峰值吞吐按时间桶字节峰值换算，不替代总览页完整时间轴；帮助内容为静态中文，尚未接入中/英文切换；无后端/迁移改动。
+
+### 下一阶段交接
+
+阶段 6b-1 已交付工作区换文件（选择已有捕获 + 上传新文件）、顶部吞吐缩略时间轴与峰值吞吐、全局帮助页面与首页/工作区入口、第 11 个 Playwright 验收。下一步建议第 21 份计划实现阶段 6b-2：中/英文切换（i18n 框架与全站文案）；再下一份计划 6c 实现 TLS 密钥导入与解密、HTTP/2 明文还原。
