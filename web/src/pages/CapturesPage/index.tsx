@@ -4,10 +4,13 @@ import { Link } from 'react-router';
 import { listCaptures } from '../../api/captures';
 import { errorMessage } from '../../api/client';
 import { isActiveStatus } from '../../api/hooks';
+import { LanguageSwitch } from '../../components/LanguageSwitch';
+import { useI18n } from '../../i18n';
 import { CapturesTable } from './CapturesTable';
 import { UploadArea } from './UploadArea';
 
 export default function CapturesPage() {
+  const { t } = useI18n();
   const query = useQuery({
     queryKey: ['captures'],
     queryFn: listCaptures,
@@ -20,9 +23,10 @@ export default function CapturesPage() {
     <div className="page">
       <div className="page-header">
         <h1>acapa</h1>
-        <span style={{ display: 'inline-flex', alignItems: 'baseline', gap: 12 }}>
-          <span className="page-subtitle">pcap 分析平台</span>
-          <Link to="/help">使用帮助</Link>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 12 }}>
+          <span className="page-subtitle">{t('app.subtitle')}</span>
+          <Link to="/help">{t('captures.help')}</Link>
+          <LanguageSwitch />
         </span>
       </div>
       <UploadArea />
@@ -30,7 +34,7 @@ export default function CapturesPage() {
         <Alert
           type="error"
           showIcon
-          message="加载文件列表失败"
+          message={t('captures.loadError')}
           description={errorMessage(query.error)}
           style={{ marginBottom: 16 }}
         />
@@ -40,7 +44,7 @@ export default function CapturesPage() {
           <Spin />
         </div>
       ) : query.isError ? null : captures.length === 0 ? (
-        <Empty description="还没有上传任何抓包文件" />
+        <Empty description={t('captures.empty')} />
       ) : (
         <CapturesTable captures={captures} loading={query.isPending} />
       )}

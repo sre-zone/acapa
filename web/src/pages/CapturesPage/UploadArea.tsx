@@ -3,9 +3,11 @@ import { App, Upload } from 'antd';
 import type { UploadProps } from 'antd';
 import { uploadCapture } from '../../api/captures';
 import { errorMessage } from '../../api/client';
+import { useI18n } from '../../i18n';
 
 export function UploadArea() {
   const { message } = App.useApp();
+  const { t } = useI18n();
   const queryClient = useQueryClient();
 
   const props: UploadProps = {
@@ -23,7 +25,7 @@ export function UploadArea() {
         await queryClient.invalidateQueries({ queryKey: ['captures'] });
       } catch (err) {
         options.onError?.(err as Error);
-        message.error(`上传 ${file.name} 失败：${errorMessage(err)}`);
+        message.error(t('upload.failed', { name: file.name, error: errorMessage(err) }));
       }
     },
   };
@@ -31,10 +33,10 @@ export function UploadArea() {
   return (
     <div className="upload-box">
       <Upload.Dragger {...props}>
-        <p className="ant-upload-text">点击或拖拽 pcap / pcapng 文件到此处上传</p>
-        <p className="ant-upload-hint">支持一次选择多个文件，每个文件单独并发上传</p>
+        <p className="ant-upload-text">{t('upload.title')}</p>
+        <p className="ant-upload-hint">{t('upload.hint')}</p>
       </Upload.Dragger>
-      <div className="upload-hint">上传后由后台排队解析，列表每秒自动刷新进度。</div>
+      <div className="upload-hint">{t('upload.footnote')}</div>
     </div>
   );
 }

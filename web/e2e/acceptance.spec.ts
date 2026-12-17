@@ -909,3 +909,51 @@ test('switch workspace files, show throughput sparkline and open help', async ({
   await expect(page).toHaveURL('/');
   await expect(page.getByRole('link', { name: '使用帮助' })).toBeVisible();
 });
+
+test('switch interface language between Chinese and English', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByText('pcap 分析平台')).toBeVisible();
+  await expect(page.locator('.language-switch')).toBeVisible();
+
+  await page.locator('.language-switch').getByText('EN', { exact: true }).click();
+  await expect(page.getByText('pcap analysis platform')).toBeVisible();
+  await expect(page.getByText('Click or drag pcap / pcapng files here to upload')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Help' })).toBeVisible();
+
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'lang.pcap',
+    mimeType: 'application/vnd.tcpdump.pcap',
+    buffer: buildExtendedPcap(),
+  });
+  const row = page.locator('tr', { hasText: 'lang.pcap' }).first();
+  await expect(row).toBeVisible();
+  await expect(row).toContainText('5', { timeout: 15_000 });
+  await expect(page.getByRole('columnheader', { name: 'Name' })).toBeVisible();
+  await row.getByRole('button', { name: 'Open' }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/overview$/);
+
+  await expect(page.locator('.workspace-sidebar')).toContainText('← Back to list');
+  await expect(page.locator('.workspace-sidebar')).toContainText('Help');
+  await expect(page.locator('.workspace-view-switch')).toContainText('Packets');
+  await expect(page.locator('.workspace-view-switch')).toContainText('Security Posture');
+  await expect(page.locator('.workspace-view-switch')).toContainText('Analysis Report');
+  await expect(page.locator('.workspace-meta')).toContainText('Packets:');
+  await expect(page.locator('.workspace-sparkline-meta')).toContainText('Peak throughput');
+  await expect(page.getByRole('combobox', { name: 'Switch file' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Upload new file' })).toBeVisible();
+
+  await page.reload();
+  await expect(page.locator('.workspace-sidebar')).toContainText('← Back to list');
+  await expect(page.getByRole('combobox', { name: 'Switch file' })).toBeVisible();
+
+  await page.locator('.language-switch').getByText('中文', { exact: true }).click();
+  await expect(page.locator('.workspace-sidebar')).toContainText('← 返回列表');
+  await expect(page.locator('.workspace-view-switch')).toContainText('数据包');
+  await expect(page.getByRole('combobox', { name: '切换文件' })).toBeVisible();
+  await expect(page.locator('.workspace-sparkline-meta')).toContainText('峰值吞吐');
+
+  await page.locator('.workspace-sidebar').getByRole('link', { name: /返回列表/ }).click();
+  await expect(page).toHaveURL('/');
+  await expect(page.getByText('pcap 分析平台')).toBeVisible();
+  await expect(page.getByRole('link', { name: '使用帮助' })).toBeVisible();
+});
