@@ -5911,3 +5911,36 @@ git commit -m "feat: show asset confidence and add extended rules e2e"
 ```
 
 ---
+
+## 执行后修订（2026-12-17）
+
+按 Subagent-driven 方式在 worktree `app-extended` 执行 4 个任务并 fast-forward 合并到本地 `main`。实现提交为 `cb9ab32`（Task 1 扩展规则与置信度评分引擎）、`b1d5764`（Task 2 存储事实投影与 API 测试）、`7afd5be`（Task 3 前端类型/标签与测试更新）、`4f268e0`（Task 4 置信度列/夹具/Playwright 验收），收尾修复 `945c9dc`。整分支终审结论 **CHANGES REQUIRED**（1 个 Important：`web/src/api/security.ts` 的 `SecurityCategory` 联合类型漏加 `'exfiltration'`，另有若干 Minor），随后进行一轮修复并经定向复审 APPROVED。合并后 `main` 代码提交为 `945c9dc`。
+
+### 最终验证（合并后 main，`945c9dc`）
+
+- Go：`gofmt -l internal cmd` 无输出，`go vet ./...` 无输出，`go test -count=1 ./...` 全通过，顶层 `--- PASS` 323 行（起点 317）；`go.mod`、`go.sum`、`web/pnpm-lock.yaml`、`web/package.json` 未变化；无新增数据库迁移。
+- 前端：`npx tsc --noEmit` 通过；`pnpm test` 18 个文件 73 个测试通过；`pnpm build` 成功；`pnpm e2e` 9 个 Playwright 验收通过（约 35.1 秒）。
+- 任务评审：Task 1–4 均 Spec/Quality Approved；终审 CHANGES REQUIRED 后一轮修复（`945c9dc`）并定向复审 APPROVED。
+
+### 裁决与修复记录
+
+1. **终审 CHANGES REQUIRED 后的修复（`945c9dc`）**：
+   - `web/src/api/security.ts` 的 `SecurityCategory` 联合类型补上 `'exfiltration'`，使类型化调用方可以直接传新分类（此前页面靠类型断言绕过）。
+   - `internal/api/security.go` 无效分类 400 错误消息补上 `exfiltration`，与 `ValidCategoryFilter` 保持一致；同步更新 `validCategoryFilter` 文档注释。
+   - `internal/security/security.go` 重写弱套件测试失败消息，补充 `TestWeakCipherAggregatesReversedEndpoints`（反向两端 IP 聚合为同一告警、Count=2、规范过滤器与 first/last 断言）以及忽略空 IP/非弱套件用例。
+   - `internal/store/extended_test.go` 改为精确断言资产与 IoC 置信度（90/85 等），避免只是非零检查。
+   - `web/e2e/fixtures.ts` 的 ICMP echo 夹具使用正确校验和与递增序号；`web/e2e/acceptance.spec.ts` 的 IoC 页签断言改为字面量 `置信度` 表头。
+   - 定向复审 APPROVED，未发现新增 Critical/Important。
+2. **裁决与接受的 Minor**：
+   - 任务简报中可选的 `10.0.9.1` 置信度 90 断言前提有误：`icmp_sweep` 实体只包含源 IP `10.0.9.9`（单告警 medium 置信度 70%），`10.0.9.1` 作为普通主机置信度 85%；实现方正确跳过该可选断言。
+   - 新增的空 IP 忽略用例与既有数据路径重叠、区分度有限，接受为测试覆盖冗余而非缺陷。
+   - Task 1–4 评审其余 Minor（`WeakCipher` 多消息聚合、IoC/资产置信度断言偏弱、IoC 页签表头字面量等）已在收尾修复处理；夹具校验和/序号问题已修复。
+3. **产物与清理**：worktree 的 `web/node_modules` 符号链接与构建/e2e 产物未入库，合并前已清理；合并后清理 worktree、分支、SDD 工作区与 `/tmp/acapa-plan18`。
+
+### 明确阶段限制
+
+见 spec §17.12.3：仍为确定性启发式规则（无外部情报库/ML 评分）；`large_transfer` 以整次抓包有向累计 `wire_len` 1 MiB 为阈值，未区分业务大文件；`weak_cipher` 仅识别 ServerHello 选中套件是否在固定弱集合；`icmp_sweep` 忽略请求/应答语义，仅按源 IP 与目的 IP 计数；置信度是规则级别与告警数量的启发式派生值，非概率校准结果；无数据库迁移，旧捕获无需重解析即可评估新规则。
+
+### 下一阶段交接
+
+阶段 5b-3 已交付三条扩展规则与 `exfiltration` 分类、资产/IoC 置信度评分、存储事实投影、前端分类/规则标签与置信度列、第九个 Playwright 验收。阶段 5（5a、5b-1、5b-2、5b-3）全部完成；下一步进入第 6 阶段报告与平台能力（推荐第 19 份计划）。
