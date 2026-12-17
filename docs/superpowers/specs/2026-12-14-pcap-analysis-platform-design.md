@@ -835,7 +835,7 @@ v1 的 6 份计划（后端基础、解析引擎两期、应用层协议、入�
 | 3. 应用层分析 | 3a（第 10 份计划）：DNS/HTTP 事务配对与报表 API、应用层过滤字段与 DNS/HTTP 页面；3b-1（第 11 份计划）：TLS SNI/版本/密码套件/ALPN、JA3/JA4、X.509 证书、TLS/证书页面；3b-2（待规划）：文件提取、明文凭据与令牌 | 3a **已完成**（第 10 份计划，2026-12-16 合并，提交 `c5dee65`）；3b-1 **已完成**（第 11 份计划，2026-12-16 合并，提交 `9b4be2f`）；3b-2 **已完成**（第 12 份计划，2026-12-17 合并，提交 `e6cd6ea`） |
 | 4. TCP/UDP 流与取证基础 | 4a（第 13 份计划）：TCP/UDP 流聚合（状态/RTT/重传/排序）、Follow Stream 重组与 API、前端流分析与追踪流抽屉；4b（第 14 份计划）：主机清单/取证页面（主机/ARP/DHCP 浏览、搜索与数据包下钻，凭据/文件页已在第 12 份计划交付） | 4a **已完成**（第 13 份计划，2026-12-17 合并，提交 `bfbaacb`）；4b **已完成**（第 14 份计划，2026-12-17 合并，提交 `4ecf8ba`） |
 | 5. 安全分析与研判 | 5a（第 15 份计划）：内置安全诊断规则引擎（9 条规则）、IoC/ATT&CK 映射、态势摘要、资产风险榜与前端安全态势页面；5b-1（第 16 份计划）：研判裁决/备注持久化、抑制规则 CRUD 与报告集成、前端研判抽屉与抑制规则页签；5b-2（第 17 份计划）：案件管理、证据导出（Markdown/JSON）与审计追踪、前端案件/审计页签；5b-3（第 18 份计划）：扩展检测规则（ICMP 扫描/弱 TLS 密码套件/大流量外传）与资产/IoC 置信度评分、前端置信度列 | 5a **已完成**（第 15 份计划，2026-12-17 合并，提交 `15b06d1`）；5b-1 **已完成**（第 16 份计划，2026-12-17 合并，提交 `e25b54f`）；5b-2 **已完成**（第 17 份计划，2026-12-17 合并，提交 `9d1adb4`）；5b-3 **已完成**（第 18 份计划，2026-12-17 合并，提交 `945c9dc`） |
-| 6. 报告与平台能力 | 6a（第 19 份计划）：综合报告导出（Markdown/HTML/JSON/CSV/pcap/IoC）与前端分析报告页；6b-1（第 20 份计划）：工作区换文件、顶部吞吐缩略时间轴、帮助页面；6b-2a（第 21 份计划）：i18n 基础设施、语言切换与首页/工作区壳层翻译；6b-2b（第 22 份计划）：数据包工作台与流量分析页面翻译（总览/数据包/协议分层/会话端点/流/图表/拓扑）；6b-2c（待规划）：应用层/安全/取证/报告/帮助页面与共享标签翻译；6c（待规划）：TLS 密钥导入与解密、HTTP/2 明文还原 | 6a **已完成**（第 19 份计划，2026-12-17 合并，提交 `59ead4a`）；6b-1 **已完成**（第 20 份计划，2026-12-17 合并，提交 `e9fdbf9`）；6b-2a **已完成**（第 21 份计划，2026-12-17 合并，提交 `919c9d0`）；6b-2b **已完成**（第 22 份计划，2026-12-17 合并，提交 `5526255`）；6b-2c、6c 待规划 |
+| 6. 报告与平台能力 | 6a（第 19 份计划）：综合报告导出（Markdown/HTML/JSON/CSV/pcap/IoC）与前端分析报告页；6b-1（第 20 份计划）：工作区换文件、顶部吞吐缩略时间轴、帮助页面；6b-2a（第 21 份计划）：i18n 基础设施、语言切换与首页/工作区壳层翻译；6b-2b（第 22 份计划）：数据包工作台与流量分析页面翻译（总览/数据包/协议分层/会话端点/流/图表/拓扑）；6b-2c-1（第 23 份计划）：共享标签/格式化辅助与主机清单/分析报告/帮助页面翻译；6b-2c-2（待规划）：应用层页面（DNS/HTTP/TLS/凭据/文件）翻译；6b-2c-3（待规划）：安全态势页翻译与全站语言验收；6c（待规划）：TLS 密钥导入与解密、HTTP/2 明文还原 | 6a **已完成**（第 19 份计划，2026-12-17 合并，提交 `59ead4a`）；6b-1 **已完成**（第 20 份计划，2026-12-17 合并，提交 `e9fdbf9`）；6b-2a **已完成**（第 21 份计划，2026-12-17 合并，提交 `919c9d0`）；6b-2b **已完成**（第 22 份计划，2026-12-17 合并，提交 `5526255`）；6b-2c-1 **计划已编写**（第 23 份计划，2026-12-17，待执行）；6b-2c-2、6b-2c-3、6c 待规划 |
 
 ### 17.1 阶段 1：解析事实与数据模型扩展
 
@@ -1606,3 +1606,24 @@ TCP 异常以方向流 `(src_ip, src_port, dst_ip, dst_port)` 为状态单位，
 
 - 新增第十三个 Playwright 用例：切换 `EN` 后上传 `buildDemoPcap()`（105 包）为 `lang-demo.pcap` 并打开；断言总览卡片 `Protocol Composition`/`Traffic Timeline`/`Top Conversations`/`Top Endpoints` 与 KPI `IP endpoints`；进入 `Packets` 断言英文过滤器占位符、`HTTP Request` chip、`Source` 列头与 `105 packets`；`Protocol Layers` 断言卡片标题与 `Protocol Layer` 列头；`Conversations / Endpoints` 断言 `IPv4 Conversations`/`Service Ports` 页签；`Flow Analysis` 断言 `TCP/UDP Flows`、`Follow stream` 按钮与 `Established` KPI；`Charts` 断言 `Protocol Throughput`/`Packet Length Distribution`/`Log scale`；`Topology` 断言 `Topology Graph`/`Internal`/`20 nodes`；既有 12 个验收用例保持通过。
 - 本阶段限制：仅上述工作区分析与流量页面完成英文化；应用层（DNS/HTTP/TLS/凭据/文件）、安全态势、主机清单、分析报告、帮助页与共享安全/主机/报告标签仍为中文，待 6b-2c；后端返回的错误文本与导出报告保持既有中文；ECharts 图表内坐标轴/图例仅系列名、类别与标题随语言切换，时间轴与协议名不翻译；语言/持久化机制与 6b-2a 相同（localStorage `acapa.lang`，无服务端/URL 同步）；无后端/迁移改动。
+
+### 17.17 阶段 6b-2c-1：共享标签辅助与主机清单/分析报告/帮助页面翻译（第 23 份计划）
+
+本阶段落地中/英文切换的第三个切片：本地化安全/报告/主机/帮助共享辅助（等级、分类、杀伤链、研判状态、规则、实体类型、审计动作、导出格式、DHCP 类型、帮助示例/快捷键/API 列表）并翻译主机清单、分析报告与帮助页面。**不改后端、无数据库迁移、不新增依赖**；应用层五页留到 6b-2c-2，安全态势页与全站语言验收留到 6b-2c-3；默认中文与既有 13 个 Playwright 用例不变。
+
+#### 17.17.1 共享辅助本地化（`web/src/i18n/messages.ts`、`lib/security.ts`、`lib/report.ts`、`lib/hosts.ts`、`lib/help.ts`）
+
+- `messages.ts` 新增 `security.severity.*`/`security.category.*`/`security.killchain.*`/`security.triage.*`/`security.rule.*`/`security.entity.*`/`security.audit.*`/`security.allSeverities`/`security.allCategories`、`report.format.<fmt>.label/description`（6 种格式）、`hosts.dhcp.*`（8 类）、`hosts.*`、`report.*`、`help.*` 及 `help.filter.*`/`help.shortcut.*`/`help.api.*` 中英键；默认中文值与原硬编码逐字一致。
+- `lib/security.ts`：将标签映射改为 `MessageKey` 映射 + `translate`；保留原导出数组 `SECURITY_SEVERITIES`/`SECURITY_CATEGORIES`/`TRIAGE_STATUS_OPTIONS`/`SECURITY_RULES`（仍为中文 `{value,label}`，兼容既有安全页与测试）；新增 `securitySeverityOptions(lang='zh')`/`securityCategoryOptions(lang)`/`triageStatusOptions(lang)`/`securityRuleOptions(lang)`；`severityLabel`/`categoryLabel`/`killChainLabel`/`killChainCounts`/`entityKindLabel`/`triageStatusLabel`/`auditActionLabel`/`ruleLabel` 增加可选 `lang='zh'` 参数（未知值/原型键回退原值，颜色函数不变）。
+- `lib/report.ts`：内部 `REPORT_FORMAT_DEFS` 持 key；新增 `reportFormats(lang='zh')`，保留 `REPORT_FORMATS = reportFormats('zh')`；`reportFormatLabel(format, lang='zh')` 支持语言。
+- `lib/hosts.ts`：`dhcpKindLabel(kind, lang='zh')` 使用 `hosts.dhcp.*` 键并保留原型安全回退。
+- `lib/help.ts`：内部 defs 持 key，新增 `helpFilterExamples(lang='zh')`/`helpShortcuts(lang)`/`helpApiEndpoints(lang)`，保留原导出常量（中文）以兼容现有帮助页；内容与顺序不变。
+- 测试：`messages.test.ts` 增加安全规则/报告格式/主机 DHCP/帮助/过滤器 key 断言；`security.test.ts`/`securityWorkflow.test.ts`/`securityCase.test.ts`/`report.test.ts`/`hosts.test.ts`/`help.test.ts` 增加英文断言并保留中文默认断言（Vitest 24 文件 95 测试）。
+
+#### 17.17.2 主机清单、分析报告与帮助页面翻译及第 14 个 Playwright 验收
+
+- 主机清单 `Hosts/index.tsx`：接入 `useI18n`（`t` 与 `lang`）；卡片标题/副标题、5 个 KPI、3 个页签、主机/ARP/DHCP 三表全部列头与空态/错误、搜索占位符与筛选总数、DHCP 类型 `dhcpKindLabel(event.kind, lang)`、分页 `formatTableTotal(total, total, lang)`、`EmptyState` 错误消息本地化。
+- 分析报告 `Report/index.tsx`：接入 `useI18n`（`t` 与 `lang`）；全部卡片/小节标题、8 个 KPI、告警/资产/IoC/协议/主机/流/案件/抑制/摘要表列头与空态/错误/重试/刷新/解析中提示、分页 `common.total`、导出按钮改用 `reportFormats(lang)`、安全标签函数均传 `lang`（`severityLabel`/`ruleLabel`/`triageStatusLabel`/`entityKindLabel`）、`item.value || t('report.allEntities')`；枚举值 `IoC`、`IP`、`ID`、`A`/`B` 保持原样。
+- 帮助页 `HelpPage/index.tsx`：接入 `useI18n`（`t` 与 `lang`）与 `LanguageSwitch`；页头标题/返回链接/语言切换、快速开始 4 步、显示过滤器提示、快捷键、工作区视图 11 行（`help.viewName.*`/`help.viewDesc.*`）、安全检测规则（`securityRuleOptions(lang)`）、报告导出格式（`reportFormats(lang)`）、API 概览与 `helpApiEndpoints(lang)`、各表列头全部本地化；API 提示改为统一段落文本（保留 `help.apiHint` 中 `/api/v1` 与错误结构说明）。
+- 新增第十四个 Playwright 用例：切换 `EN` 后上传 `buildSecurityPcap()`（20 包）为 `l10n-pages.pcap` 并打开；进入 `Host Inventory` 断言卡片 `Host Inventory & Forensics`、KPI `Total hosts`、`ARP Bindings` 页签与 `Hostname` 列头，切到 `DHCP Events` 断言空态 `No DHCP event data`；进入 `Analysis Report` 断言卡片标题、`Export Markdown` 链接与 `Confidence` 文本；点击侧栏 `Help` 进入 `/help` 断言标题 `Help`、`Quick Start`/`Display Filters`、安全规则含 `Port Scan Suspicion`、导出格式含 `Export Markdown`、API 概览含 `/api/v1/captures/{id}/report`；在帮助页用语言切换切回 `中文` 断言标题 `使用帮助`，点击返回列表回首页；既有 13 个验收用例保留。
+- 本阶段限制：应用层五页（DNS/HTTP/TLS/凭据/文件）与安全态势页仍保持中文（6b-2c-2/6b-2c-3）；后端返回的错误文本、捕获/告警标题/描述与导出报告保持后端语言；安全页筛选选项/规则下拉仍使用原中文常量（待 6b-2c-3 切换本地化 options）；英文复数边界、日期/数字 locale 格式化与协议/服务/状态枚举值不翻译；无后端/迁移改动。
