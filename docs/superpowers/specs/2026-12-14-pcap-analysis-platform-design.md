@@ -833,7 +833,7 @@ v1 的 6 份计划（后端基础、解析引擎两期、应用层协议、入�
 | 1. 解析事实与数据模型扩展 | 迁移 002；包级事实（TCP 标志/异常、载荷长度、畸形/校验错、服务识别）；协议分层；主机/MAC/端口/ARP/DHCP 清单；查询 API | **已完成**（第 7 份计划，2026-12-16 合并，提交 `47bc630`） |
 | 2. 数据包工作台增强与流量总览 | 2a（第 8 份计划）：显示过滤器表达式与快捷 chips、端口列与服务端排序、导出 CSV/pcap；2b（第 9 份计划）：时间范围框选、协议分层页、完整会话/端点页、扩展图表、拓扑；跟踪流入口推迟到阶段 4 流重组 | **已完成**：2a（第 8 份计划，2026-12-16 合并，提交 `9a70da1`）；2b（第 9 份计划，2026-12-16 合并，提交 `802e09b`） |
 | 3. 应用层分析 | 3a（第 10 份计划）：DNS/HTTP 事务配对与报表 API、应用层过滤字段与 DNS/HTTP 页面；3b-1（第 11 份计划）：TLS SNI/版本/密码套件/ALPN、JA3/JA4、X.509 证书、TLS/证书页面；3b-2（待规划）：文件提取、明文凭据与令牌 | 3a **已完成**（第 10 份计划，2026-12-16 合并，提交 `c5dee65`）；3b-1 **已完成**（第 11 份计划，2026-12-16 合并，提交 `9b4be2f`）；3b-2 **已完成**（第 12 份计划，2026-12-17 合并，提交 `e6cd6ea`） |
-| 4. TCP/UDP 流与取证基础 | 4a（第 13 份计划）：TCP/UDP 流聚合（状态/RTT/重传/排序）、Follow Stream 重组与 API、前端流分析与追踪流抽屉；4b（待规划）：主机清单/取证页面（凭据/文件页已在第 12 份计划交付） | 4a **已完成**（第 13 份计划，2026-12-17 合并，提交 `bfbaacb`）；4b 待规划 |
+| 4. TCP/UDP 流与取证基础 | 4a（第 13 份计划）：TCP/UDP 流聚合（状态/RTT/重传/排序）、Follow Stream 重组与 API、前端流分析与追踪流抽屉；4b（第 14 份计划）：主机清单/取证页面（主机/ARP/DHCP 浏览、搜索与数据包下钻，凭据/文件页已在第 12 份计划交付） | 4a **已完成**（第 13 份计划，2026-12-17 合并，提交 `bfbaacb`）；4b **计划已编写**（第 14 份计划，2026-12-17，待执行） |
 | 5. 安全分析与研判 | 安全诊断规则引擎、威胁研判 IoC/ATT&CK、态势研判告警队列与攻击链、案件/证据导出、资产风险榜 | 待规划 |
 | 6. 报告与平台能力 | Markdown/HTML/JSON/CSV/pcap/IoC 报告导出、工作区换文件、顶部吞吐缩略时间轴、帮助、中/英文切换、TLS 密钥导入与解密、HTTP/2 明文还原 | 待规划 |
 
@@ -1264,3 +1264,35 @@ TCP 异常以方向流 `(src_ip, src_port, dst_ip, dst_port)` 为状态单位，
   - 流列表与追踪流查询键均以 `['traffic', ...]` 开头，复用既有活动捕获 1 秒轮询与进入终态时 `['traffic']` 失效；加载/错误/空状态/陈旧数据保留旧表与既有页面一致。
 - Playwright 验收追加第四个独立用例：上传 7 帧 `buildFlowsPcap()` 夹具（TCP SYN、5ms 后 SYN+ACK、ACK、`hello ` 数据、`world` 反向数据、重复 `hello ` 触发重传异常、UDP `datagram` 到端口 9999），断言流分析页 2 行、ESTABLISHED、`5.0 ms`、UDP 行、KPI 文案；点击 TCP 行跳转数据包页显示 6 个包；返回后点击“追踪流”断言抽屉显示 `hello`/`world`/`6 B`/`5 B`，切到 `B → A` 只显示 `world`，关闭后再追踪 UDP 行显示 `datagram`；既有 3 个验收用例保留。
 - 本阶段明确限制：流列表仅覆盖 IPv4/IPv6 且两端端口已知的 TCP/UDP 包；TCP 状态与握手 RTT 为启发式简化（非完整状态机、不基于数据包 RTT 估算）；TCP 重组仅基于抓包内原始帧载荷、按 32 位序列差值窗口排序，缺口补零，单方向上限 2 MiB，不做 HTTP/TLS 等应用层解密；UDP 按抓包顺序拼接；流列表为查询时全量扫描聚合（活动捕获 1 Hz 轮询重复聚合，后续可缓存/预聚合）；旧捕获无需迁移即可计算流。
+
+
+### 17.8 阶段 4b：主机清单与取证页面（第 14 份计划）
+
+本阶段落地路线图第 4 阶段的取证页面部分：复用阶段 1 已写入并暴露的 `capture_hosts`/`capture_host_macs`/`capture_host_ports`/`capture_arp`/`capture_dhcp` 数据与 `/hosts`、`/hosts/arp`、`/hosts/dhcp` API，新增前端“主机清单与取证”页面（主机清单/ARP 绑定/DHCP 事件三个标签页、搜索与行级数据包下钻），并为 ARP 绑定补齐 MAC 厂商字段。**不新增数据库迁移**，不改既有 API 路径与参数语义，仅向 `ARPPair` JSON 增加 `vendor` 字段（旧客户端可忽略未知字段）。DHCP 主机名、OS 猜测与端口清单沿用阶段 1 后端规则；主机清单 API 不支持服务端搜索/分页，本阶段页面加载前 500 台后在客户端筛选与分页。
+
+#### 17.8.1 ARP 厂商字段（`internal/model`、`internal/store`）
+
+- `model.ARPPair` 增加 `Vendor string`（JSON `vendor`），由 `model.VendorForMAC` 按 MAC 推导，未知厂商为空串；`Store.ARPPairs` 扫描绑定后填充该字段，`GET /api/v1/captures/{id}/hosts/arp` 原样返回。
+- 单元测试更新：store 断言 ARP 绑定的 IP/MAC/厂商/包数/首末时间；API 断言 `/hosts/arp` 返回厂商；模型测试校验 `ARPPair` JSON 包含 `vendor`。
+
+#### 17.8.2 前端主机类型、API 与辅助函数
+
+- `web/src/api/types.ts`：新增 `HostMAC`、`HostPort`、`HostStat`、`HostStats`、`ARPPair`、`DHCPEvent` 类型，与后端 JSON 字段一致（时间戳 `string | null` 或 `string`）。
+- `web/src/api/hosts.ts`：`getHosts(captureId, limit=500)` 调 `/hosts?limit=`，`getHostARP(captureId)` 调 `/hosts/arp`，`getHostDHCP(captureId)` 调 `/hosts/dhcp`。
+- `web/src/lib/hosts.ts`：
+  - `hostFilter(host)` → `ip.addr==<ip>`；`arpFilter(pair)` → `ip.addr==<ip> && eth.addr==<mac>`；`dhcpFilter(event)` → `dhcp && eth.addr==<mac>`。
+  - `filterHosts(hosts, query)`：按空白分词并小写，所有词都需命中该主机的 IP、主机名、OS、MAC/厂商、`transport/port` 拼成的文本；空/纯空白查询返回原数组。
+  - `dhcpKindLabel(kind)`：Discover→发现、Offer→提供、Request→请求、Ack→确认、Nak→拒绝、Release→释放、Decline→拒绝分配、Inform→信息；空为 `—`；未知原样返回。
+  - 配 `web/src/lib/hosts.test.ts` 单元测试。
+
+#### 17.8.3 主机清单与取证页面及导航
+
+- 工作区侧栏新增“取证”分组，含 `主机清单`（`/captures/:id/hosts`）；`App.tsx` 注册子路由；工作区捕获进入终态时新增 `['hosts']` 查询失效。
+- 页面 `web/src/pages/workspace/Hosts/index.tsx`：
+  - Card 标题“主机清单与取证”，副标题说明数据来源与主机清单最多加载前 500 台；KPI（主机总数取 `/hosts` 的 `total`、已识别主机名、含厂商 MAC、ARP 绑定、DHCP 事件；后四项按已加载数据统计）。
+  - Tabs 无条件渲染，三个标签页：主机清单 / ARP 绑定 / DHCP 事件；每个标签页独立处理加载、错误、空状态，刷新失败保留旧数据并提示；活动捕获每秒轮询，查询键以 `['hosts', ...]` 开头。
+  - 主机清单：搜索框按 `filterHosts` 客户端过滤（无匹配显示“没有匹配的主机”）；表格列 IP、主机名、操作系统、MAC/厂商、TTL、包数、字节数、端口（`transport/port` 列表）、首次出现、最近出现；点击行跳数据包页 `filter=hostFilter(host)`；客户端分页默认 50（选项 50/100/200），底部总数用 `formatTableTotal`（搜索时显示筛选台数）。
+  - ARP 绑定：表格列 IP、MAC、厂商、包数、首次出现、最近出现；点击行跳数据包页 `filter=arpFilter(pair)`；空状态“暂无 ARP 绑定数据”。
+  - DHCP 事件：表格列序号、时间、类型标签（`dhcpKindLabel`，Discover/Request=processing、Ack=success、Nak=error、Decline=warning、其余 default；title 保留原始 kind）、MAC、主机名、分配 IP、厂商选项；点击行跳数据包页 `filter=dhcpFilter(event)`；空状态“暂无 DHCP 事件”。
+- Playwright 验收追加第五个独立用例：上传 5 帧 `buildHostsPcap()` 夹具（ARP 请求/应答、客户端→服务端 UDP 9000 `hi`、DHCP Discover/Offer；客户端 MAC `b8:27:eb:11:22:33`、服务端 MAC `b8:27:eb:44:55:66`；DHCP hostname `alice-laptop`、vendor `MSFT 5.0`），断言主机清单 4 行且含 10.0.0.1/alice-laptop/Raspberry Pi Foundation/UDP/9000；搜索 `10.0.0.1` 后 1 行并含 alice-laptop、无匹配空状态、清空恢复 4 行；点击 10.0.0.1 行跳数据包页显示 3 个包；返回后 ARP 绑定 2 行含两 IP/MAC/厂商，点击首行显示 3 个包；返回后 DHCP 事件 2 行含发现/提供/alice-laptop/MSFT 5.0/10.0.0.50，点击发现行显示 2 个包；既有 4 个验收用例保留。
+- 本阶段明确限制：主机清单 API 仅支持 `limit`（最大 500），页面加载前 500 台后在客户端搜索/分页，超大捕获的 500 台之外主机不在页面展示；KPI 中已识别主机名/含厂商 MAC 按已加载的主机统计；ARP/DHCP 不提供搜索；行级下钻依赖既有 `ip.addr`/`eth.addr`/`dhcp` 过滤语义；DHCP 仅 DHCPv4 事件（阶段 1 规则）；旧捕获无需迁移。
