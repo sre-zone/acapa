@@ -3448,3 +3448,33 @@ git commit -m "feat: add host inventory and forensics page"
 ```
 
 ---
+
+## 执行后修订（2026-12-17）
+
+按 Subagent-driven 方式在 worktree `app-hosts` 执行 3 个任务并 fast-forward 合并到本地 `main`。实现提交为 `597ebc4`（Task 1）、`b59596c`（Task 2）、`4ecf8ba`（Task 3）。整分支终审结论 **READY TO MERGE**（无 Critical、无 Important，6 个 Minor）。合并后 `main` 代码提交为 `4ecf8ba`。
+
+### 最终验证（合并后 main，`4ecf8ba`）
+
+- Go：`gofmt -l internal cmd` 无输出，`go vet ./...` 无输出，`go test -count=1 ./...` 全通过，顶层 `--- PASS` 298 行（起点 297）；`go.mod`、`go.sum`、`web/pnpm-lock.yaml` 未变化；无数据库迁移。
+- 前端：`npx tsc --noEmit` 通过；`pnpm test` 15 个文件 67 个测试通过；`pnpm build` 成功；`pnpm e2e` 5 个 Playwright 验收通过（约 21.7 秒）。
+- 任务评审：Task 1–3 均 Spec/Quality Approved，无任务内修复轮次；终审 READY TO MERGE。
+
+### 裁决与修复记录
+
+1. **无 Critical/Important，无需修复轮**。以下 Minor 均接受并记录（多为计划内代码的非阻塞改进）：
+   - 主机表底部分页总数使用 `formatTableTotal(total, total)`；当捕获主机数 > 500 时不会显示“显示前 500 条”截断文案（副标题已说明最多加载前 500 台）。后续可改为 `formatTableTotal(hostItems.length, total)`。
+   - ARP/DHCP 查询首次成功但数据为空、后续轮询失败时，`Empty` 早返回发生在陈旧错误 Alert 之前，用户看不到刷新失败提示（`hostsBody` 顺序正确）；不影响正常数据展示与既有验收。后续可把 Alert 提前到空状态分支之前。
+   - `dhcpKindLabel` 与 DHCP 颜色映射使用对象下标，未防 `Object.prototype` 键（后端只产生固定 DHCP 消息类型与 BOOTP 操作名，当前不可达）；后续可改用 `Object.hasOwn`。
+   - 主机搜索不重置未受控分页到第 1 页（AntD 仅在越界时钳制）；`DHCPEvent.timestamp` 类型为 `string` 而 Go 零值可序列化为 `null`（页面已做空值判断）。
+   - `TestARPPairJSON` 仅断言已知厂商字段；`json:"vendor"` 无 `omitempty` 已保证空厂商仍输出；`web/e2e/acceptance.spec.ts` 新用例前有两个空行的格式小问题。
+2. **Task 2 Minor — `dhcpKindLabel` 原型键查找与 `DHCPEvent.timestamp` 可空性**：任务评审提出，终审重复；均非阻塞，按计划代码接受。
+3. **Task 3 Minor — 陈旧错误 Alert 顺序、分页未重置与主机总数文案**：任务评审与终审一致；按计划代码接受，后续迭代改进。
+4. **产物与清理**：worktree 的 `web/node_modules` 符号链接未入库，合并前已删除；构建、TS 增量与 e2e 产物均未提交。合并后清理 worktree、分支、SDD 工作区与 `/tmp/acapa-plan14`。
+
+### 明确阶段限制
+
+见 spec §17.8.3：主机清单 API 仅支持 `limit`（最大 500），页面加载前 500 台后在客户端搜索/分页；KPI 中已识别主机名/含厂商 MAC 按已加载主机统计；ARP/DHCP 不提供搜索；DHCP 仅 DHCPv4 事件；旧捕获无需迁移（ARP 厂商查询时推导）。
+
+### 下一阶段交接
+
+阶段 4b 已交付 ARP 厂商字段、前端主机类型/API/辅助函数、主机清单与取证页面（主机清单/ARP 绑定/DHCP 事件、搜索、分页、行级数据包下钻）、侧栏“取证/主机清单”入口与第五个 Playwright 验收；路线图第 4 阶段（TCP/UDP 流与取证基础）全部完成。后续进入第 5 阶段安全分析与研判（第 15 份计划），随后是第 6 阶段报告与平台能力。
