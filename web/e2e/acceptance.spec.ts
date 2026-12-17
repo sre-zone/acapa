@@ -1166,3 +1166,157 @@ test('show application layer pages in English', async ({ page }) => {
   await expect(fileCard.getByRole('link', { name: 'Download' })).toBeVisible();
   await expect(fileCard.getByText('1 total')).toBeVisible();
 });
+
+test('show security page in English and verify full-site language coverage', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('.language-switch').getByText('EN', { exact: true }).click();
+  await expect(page.getByText('pcap analysis platform')).toBeVisible();
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'l10n-site.pcap',
+    mimeType: 'application/vnd.tcpdump.pcap',
+    buffer: buildSecurityPcap(),
+  });
+  const row = page.locator('tr', { hasText: 'l10n-site.pcap' }).first();
+  await expect(row).toBeVisible();
+  await expect(row.locator('td').nth(2)).toHaveText('20', { timeout: 15_000 });
+  await row.getByRole('button', { name: 'Open' }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/overview$/);
+
+  const nav = page.locator('.workspace-view-switch');
+  await nav.getByText('Security Posture', { exact: true }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/security$/);
+  const card = page.locator('.ant-card', { hasText: 'Security Analysis & Posture' });
+  await expect(card.locator('.ant-card-head-title', { hasText: 'Security Analysis & Posture' })).toBeVisible();
+  await expect(card).toContainText('Evaluates host and application-layer facts with built-in detection rules');
+  await expect(card.locator('.kpi-grid')).toContainText('Total alerts');
+  await expect(card.locator('.kpi-grid')).toContainText('Asset risk');
+  await expect(card.locator('.kpi-grid')).toContainText('Threat indicators');
+  await expect(card.locator('.kpi-grid')).toContainText('Suppressed');
+  await expect(card.locator('.kill-chain-strip')).toContainText('Reconnaissance');
+  await expect(card.locator('.kill-chain-strip')).toContainText('Credential Access');
+  await expect(card.getByRole('tab', { name: 'Alert Queue' })).toBeVisible();
+  await expect(card.getByRole('tab', { name: 'Asset Risk Ranking' })).toBeVisible();
+  await expect(card.getByRole('tab', { name: 'IoC Indicators' })).toBeVisible();
+  await expect(card.getByRole('tab', { name: 'Cases' })).toBeVisible();
+  await expect(card.getByRole('tab', { name: 'Suppression Rules' })).toBeVisible();
+  await expect(card.getByRole('tab', { name: 'Audit Log' })).toBeVisible();
+
+  let panel = card.getByRole('tabpanel');
+  let rows = panel.locator('.packet-table tbody tr.ant-table-row');
+  await expect(rows).toHaveCount(9);
+  await expect(rows.filter({ hasText: 'arp_spoof' })).toContainText('Critical');
+  await expect(rows.filter({ hasText: 'arp_spoof' })).toContainText('Pending');
+  await expect(rows.filter({ hasText: 'arp_spoof' })).toContainText('Credential Access');
+  await expect(rows.filter({ hasText: 'port_scan' })).toContainText('High');
+  await expect(rows.filter({ hasText: 'port_scan' })).toContainText('Reconnaissance');
+  await expect(panel.getByRole('columnheader', { name: 'Severity' })).toBeVisible();
+  await expect(panel.getByRole('columnheader', { name: 'Triage Status' })).toBeVisible();
+  await expect(panel.getByRole('columnheader', { name: 'Kill Chain Stage' })).toBeVisible();
+  await expect(panel.getByRole('columnheader', { name: 'Evidence Packet' })).toBeVisible();
+  await expect(panel.getByRole('columnheader', { name: 'First Seen' })).toBeVisible();
+
+  const filters = card.locator('.security-filters');
+  await filters.locator('.ant-select').nth(0).click();
+  await expect(page.locator('.ant-select-item-option', { hasText: 'All severities' })).toBeVisible();
+  await expect(page.locator('.ant-select-item-option', { hasText: 'Critical' })).toBeVisible();
+  await page.locator('.ant-select-item-option', { hasText: 'All severities' }).click();
+  await filters.locator('.ant-select').nth(1).click();
+  await expect(page.locator('.ant-select-item-option', { hasText: 'All categories' })).toBeVisible();
+  await expect(page.locator('.ant-select-item-option', { hasText: 'Reconnaissance' })).toBeVisible();
+  await page.locator('.ant-select-item-option', { hasText: 'All categories' }).click();
+
+  await rows.filter({ hasText: 'arp_spoof' }).getByRole('button', { name: 'Triage' }).click();
+  const drawer = page.getByRole('dialog');
+  await expect(drawer).toBeVisible();
+  await expect(drawer).toContainText('Triage Alert:');
+  await expect(drawer).toContainText('Triage Status');
+  await expect(drawer.getByPlaceholder('Triage note (optional)')).toBeVisible();
+  await expect(drawer).toContainText('Rule ARP Spoofing Suspicion');
+  await expect(drawer).toContainText('Evidence packet #');
+  await drawer.locator('.ant-select').click();
+  await expect(page.locator('.ant-select-item-option', { hasText: 'Pending' })).toBeVisible();
+  await expect(page.locator('.ant-select-item-option', { hasText: 'Confirmed' })).toBeVisible();
+  await page.locator('.ant-select-item-option', { hasText: 'Pending' }).click();
+  await drawer.getByRole('button', { name: 'Cancel' }).click();
+  await expect(drawer).toHaveCount(0);
+
+  await page.locator('.language-switch').getByText('中文', { exact: true }).click();
+  await expect(page.locator('.ant-card-head-title', { hasText: '安全分析与态势研判' })).toBeVisible();
+  await expect(page.getByRole('tab', { name: '告警队列' })).toBeVisible();
+  await expect(page.locator('.kpi-grid')).toContainText('告警总数');
+  await page.locator('.language-switch').getByText('EN', { exact: true }).click();
+  await expect(page.locator('.ant-card-head-title', { hasText: 'Security Analysis & Posture' })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Alert Queue' })).toBeVisible();
+
+  await card.getByRole('tab', { name: 'Asset Risk Ranking' }).click();
+  panel = card.getByRole('tabpanel');
+  await expect(panel.getByRole('columnheader', { name: 'Asset' })).toBeVisible();
+  await expect(panel.getByRole('columnheader', { name: 'Risk Score' })).toBeVisible();
+  await expect(panel.getByRole('columnheader', { name: 'Matched Signals' })).toBeVisible();
+  await expect(panel.locator('.packet-table')).toContainText('10.0.0.1');
+  await expect(panel.locator('.packet-table')).toContainText('MAC');
+
+  await card.getByRole('tab', { name: 'IoC Indicators' }).click();
+  panel = card.getByRole('tabpanel');
+  await expect(panel.getByRole('columnheader', { name: 'Indicator' })).toBeVisible();
+  await expect(panel.getByRole('columnheader', { name: 'Score' })).toBeVisible();
+  await expect(panel.locator('.packet-table')).toContainText('payload.exe');
+  await expect(panel.locator('.packet-table')).toContainText('File');
+
+  await card.getByRole('tab', { name: 'Cases' }).click();
+  panel = card.getByRole('tabpanel');
+  await expect(panel.getByText('No cases')).toBeVisible();
+  const caseForm = panel.locator('.case-form');
+  await expect(caseForm.getByPlaceholder('Case title')).toBeVisible();
+  await expect(caseForm.getByPlaceholder('Case note (optional)')).toBeVisible();
+  await expect(caseForm.getByText('Select linked alerts')).toBeVisible();
+  await expect(caseForm.getByRole('button', { name: 'Create Case' })).toBeVisible();
+
+  await card.getByRole('tab', { name: 'Suppression Rules' }).click();
+  panel = card.getByRole('tabpanel');
+  await expect(panel.getByText('No suppression rules')).toBeVisible();
+  const form = panel.locator('.suppression-form');
+  await expect(form.getByPlaceholder('Entity value to match (leave empty to suppress the whole rule)')).toBeVisible();
+  await expect(form.getByPlaceholder('Suppression note (optional)')).toBeVisible();
+  await expect(form.getByRole('button', { name: 'Add Suppression' })).toBeVisible();
+  await form.locator('.ant-select').click();
+  await expect(page.locator('.ant-select-item-option', { hasText: 'Port Scan Suspicion' })).toBeVisible();
+  await page.locator('.ant-select-item-option', { hasText: 'Port Scan Suspicion' }).click();
+
+  await card.getByRole('tab', { name: 'Audit Log' }).click();
+  panel = card.getByRole('tabpanel');
+  await expect(panel.getByText('No audit events')).toBeVisible();
+
+  await expect(page.locator('.workspace-sidebar')).toContainText('← Back to list');
+  await nav.getByRole('link', { name: 'Overview', exact: true }).click();
+  await expect(page).toHaveURL(/\/overview$/);
+  await expect(page.locator('.ant-card-head-title', { hasText: 'Protocol Composition' })).toBeVisible();
+
+  await nav.getByRole('link', { name: 'Packets', exact: true }).click();
+  await expect(page).toHaveURL(/\/packets$/);
+  await expect(page.getByPlaceholder('Display filter, e.g. tcp.port==443 && ip.addr==192.168.1.0/24')).toBeVisible();
+  await expect(page.getByRole('columnheader', { name: 'Protocol' })).toBeVisible();
+
+  for (const [label, path, title] of [
+    ['Protocol Layers', /\/layers$/, 'Protocol Layers'],
+    ['Conversations / Endpoints', /\/conversations$/, 'Conversations / Endpoints'],
+    ['Flow Analysis', /\/flows$/, 'TCP/UDP Flows'],
+    ['Charts', /\/charts$/, 'Protocol Throughput'],
+    ['Topology', /\/topology$/, 'Topology Graph'],
+    ['DNS Analysis', /\/app\/dns$/, 'DNS Analysis'],
+    ['HTTP Transactions', /\/app\/http$/, 'HTTP Transactions'],
+    ['TLS / Certificates', /\/app\/tls$/, 'TLS Analysis'],
+    ['Credentials', /\/app\/credentials$/, 'Plaintext Credentials'],
+    ['Extracted Files', /\/app\/files$/, 'Extracted Files'],
+    ['Host Inventory', /\/hosts$/, 'Host Inventory & Forensics'],
+    ['Analysis Report', /\/report$/, 'Analysis Report'],
+  ] as const) {
+    await nav.getByRole('link', { name: label, exact: true }).click();
+    await expect(page).toHaveURL(path);
+    await expect(page.locator('.ant-card-head-title', { hasText: title }).first()).toBeVisible();
+  }
+
+  await page.locator('.workspace-sidebar').getByRole('link', { name: 'Help' }).click();
+  await expect(page).toHaveURL(/\/help$/);
+  await expect(page.getByRole('heading', { name: 'Help' })).toBeVisible();
+});

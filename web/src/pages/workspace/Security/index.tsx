@@ -32,26 +32,28 @@ import {
   killChainCounts,
   killChainLabel,
   ruleLabel,
-  SECURITY_CATEGORIES,
-  SECURITY_RULES,
-  SECURITY_SEVERITIES,
-  TRIAGE_STATUS_OPTIONS,
+  securityCategoryOptions,
+  securityRuleOptions,
+  securitySeverityOptions,
   triageStatusColor,
   triageStatusLabel,
+  triageStatusOptions,
   severityColor,
   severityLabel,
 } from '../../../lib/security';
 import { formatLocalDateTime } from '../../../lib/time';
 import { formatTableTotal } from '../../../lib/traffic';
-
-const SEVERITY_OPTIONS = [{ value: 'all', label: '全部级别' }, ...SECURITY_SEVERITIES];
-const CATEGORY_OPTIONS = [{ value: 'all', label: '全部分类' }, ...SECURITY_CATEGORIES];
+import { useI18n } from '../../../i18n';
 
 export default function Security() {
   const capture = useOutletContext<Capture>();
+  const { t, lang } = useI18n();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { message } = App.useApp();
+  const severityOptions = [{ value: 'all', label: t('security.allSeverities') }, ...securitySeverityOptions(lang)];
+  const categoryOptions = [{ value: 'all', label: t('security.allCategories') }, ...securityCategoryOptions(lang)];
+  const listSeparator = lang === 'zh' ? '、' : ', ';
   const [severity, setSeverity] = useState<SecuritySeverity>('all');
   const [category, setCategory] = useState<SecurityCategory>('all');
   const [tab, setTab] = useState('alerts');
@@ -98,7 +100,11 @@ export default function Security() {
       let changed = false;
       const next = { ...previous };
       for (const alert of items) {
-        const label = `${severityLabel(alert.severity)} ${alert.title}（${alert.rule_id}）`;
+        const label = t('security.caseAlertLabel', {
+          severity: severityLabel(alert.severity, lang),
+          title: alert.title,
+          rule: alert.rule_id,
+        });
         if (next[alert.id] !== label) {
           next[alert.id] = label;
           changed = true;
@@ -106,7 +112,7 @@ export default function Security() {
       }
       return changed ? next : previous;
     });
-  }, [query.data]);
+  }, [query.data, t, lang]);
 
   const suppressionsQuery = useQuery({
     queryKey: ['security', 'suppressions', capture.id],
@@ -138,11 +144,11 @@ export default function Security() {
     setSavingTriage(true);
     try {
       await updateAlertTriage(capture.id, alertID, { status: triageStatus, note: triageNote });
-      message.success('研判状态已保存');
+      message.success(t('security.triage.saved'));
       setSelectedAlert((current) => (current?.id === alertID ? null : current));
       await queryClient.invalidateQueries({ queryKey: ['security'] });
     } catch (err) {
-      message.error(`保存研判失败：${errorMessage(err)}`);
+      message.error(t('security.triage.saveFailed', { error: errorMessage(err) }));
     } finally {
       setSavingTriage(false);
     }
@@ -161,12 +167,12 @@ export default function Security() {
         value: suppressionValue,
         note: note === '' && existing ? existing.note : suppressionNote,
       });
-      message.success(existing ? '抑制规则已更新' : '抑制规则已添加');
+      message.success(existing ? t('security.suppression.updated') : t('security.suppression.added'));
       setSuppressionValue('');
       setSuppressionNote('');
       await queryClient.invalidateQueries({ queryKey: ['security'] });
     } catch (err) {
-      message.error(`添加抑制规则失败：${errorMessage(err)}`);
+      message.error(t('security.suppression.addFailed', { error: errorMessage(err) }));
     } finally {
       setSavingSuppression(false);
     }
@@ -175,10 +181,10 @@ export default function Security() {
   const removeSuppression = async (id: number) => {
     try {
       await deleteSuppression(capture.id, id);
-      message.success('抑制规则已删除');
+      message.success(t('security.suppression.deleted'));
       await queryClient.invalidateQueries({ queryKey: ['security'] });
     } catch (err) {
-      message.error(`删除抑制规则失败：${errorMessage(err)}`);
+      message.error(t('security.suppression.deleteFailed', { error: errorMessage(err) }));
     }
   };
 
@@ -186,11 +192,11 @@ export default function Security() {
     const title = caseTitle.trim();
     const note = caseNote.trim();
     if (!title) {
-      message.error('请输入案件标题');
+      message.error(t('security.case.titleRequired'));
       return;
     }
     if (selectedCaseAlertIDs.length === 0) {
-      message.error('请选择至少一条告警');
+      message.error(t('security.case.alertsRequired'));
       return;
     }
     setCreatingCase(true);
@@ -200,13 +206,13 @@ export default function Security() {
         note,
         alert_ids: selectedCaseAlertIDs,
       });
-      message.success('案件已创建');
+      message.success(t('security.case.created'));
       setCaseTitle('');
       setCaseNote('');
       setSelectedCaseAlertIDs([]);
       await queryClient.invalidateQueries({ queryKey: ['security'] });
     } catch (err) {
-      message.error(`创建案件失败：${errorMessage(err)}`);
+      message.error(t('security.case.createFailed', { error: errorMessage(err) }));
     } finally {
       setCreatingCase(false);
     }
@@ -215,36 +221,36 @@ export default function Security() {
   const removeCase = async (caseId: number) => {
     try {
       await deleteCase(capture.id, caseId);
-      message.success('案件已删除');
+      message.success(t('security.case.deleted'));
       await queryClient.invalidateQueries({ queryKey: ['security'] });
     } catch (err) {
-      message.error(`删除案件失败：${errorMessage(err)}`);
+      message.error(t('security.case.deleteFailed', { error: errorMessage(err) }));
     }
   };
 
   const alertColumns: TableProps<SecurityAlert>['columns'] = [
     {
-      title: '严重级别',
+      title: t('security.col.severity'),
       key: 'severity',
       width: 96,
       render: (_, alert) => (
         <Tag color={severityColor(alert.severity)} style={{ marginInlineEnd: 0 }}>
-          {severityLabel(alert.severity)}
+          {severityLabel(alert.severity, lang)}
         </Tag>
       ),
     },
     {
-      title: '研判状态',
+      title: t('security.col.triageStatus'),
       key: 'status',
       width: 100,
       render: (_, alert) => (
         <Tag color={triageStatusColor(alert.status)} style={{ marginInlineEnd: 0 }} title={alert.note || alert.status}>
-          {triageStatusLabel(alert.status)}
+          {triageStatusLabel(alert.status, lang)}
         </Tag>
       ),
     },
     {
-      title: '规则 / 标题',
+      title: t('security.col.ruleTitle'),
       key: 'title',
       width: 180,
       render: (_, alert) => (
@@ -255,22 +261,22 @@ export default function Security() {
       ),
     },
     {
-      title: '攻击链阶段',
+      title: t('security.col.killChain'),
       key: 'kill_chain',
       width: 110,
       render: (_, alert) => (
         <Tag style={{ marginInlineEnd: 0 }} title={alert.kill_chain}>
-          {killChainLabel(alert.kill_chain)}
+          {killChainLabel(alert.kill_chain, lang)}
         </Tag>
       ),
     },
     {
-      title: '分类',
+      title: t('security.col.category'),
       key: 'category',
       width: 110,
       render: (_, alert) => (
         <Tag color={categoryColor(alert.category)} style={{ marginInlineEnd: 0 }}>
-          {categoryLabel(alert.category)}
+          {categoryLabel(alert.category, lang)}
         </Tag>
       ),
     },
@@ -285,21 +291,21 @@ export default function Security() {
         </span>
       ),
     },
-    { title: '描述', key: 'description', width: 280, ellipsis: true, render: (_, alert) => <span title={alert.description}>{alert.description}</span> },
+    { title: t('security.col.description'), key: 'description', width: 280, ellipsis: true, render: (_, alert) => <span title={alert.description}>{alert.description}</span> },
     {
-      title: '实体',
+      title: t('security.col.entities'),
       key: 'entities',
       width: 190,
       ellipsis: true,
       render: (_, alert) => {
-        const text = alert.entities.map((item) => item.value).join('、');
+        const text = alert.entities.map((item) => item.value).join(listSeparator);
         return <span className="mono" title={text}>{text || '—'}</span>;
       },
     },
-    { title: '证据包', key: 'seq', width: 80, align: 'right', render: (_, alert) => <span className="mono">{alert.evidence_seq > 0 ? alert.evidence_seq : '—'}</span> },
-    { title: '首次时间', key: 'first', width: 165, render: (_, alert) => <span className="mono">{alert.first_ts ? formatLocalDateTime(alert.first_ts) : '—'}</span> },
+    { title: t('security.col.evidence'), key: 'seq', width: 80, align: 'right', render: (_, alert) => <span className="mono">{alert.evidence_seq > 0 ? alert.evidence_seq : '—'}</span> },
+    { title: t('security.col.firstSeen'), key: 'first', width: 165, render: (_, alert) => <span className="mono">{alert.first_ts ? formatLocalDateTime(alert.first_ts) : '—'}</span> },
     {
-      title: '操作',
+      title: t('common.operation'),
       key: 'triage',
       width: 90,
       fixed: 'right',
@@ -311,33 +317,33 @@ export default function Security() {
             openTriage(alert);
           }}
         >
-          研判
+          {t('security.action.triage')}
         </Button>
       ),
     },
   ];
 
   const assetColumns: TableProps<AssetRisk>['columns'] = [
-    { title: '资产', key: 'asset', width: 190, ellipsis: true, render: (_, item) => <span className="mono" title={item.asset}>{item.asset}</span> },
-    { title: '类型', key: 'kind', width: 80, render: (_, item) => <Tag style={{ marginInlineEnd: 0 }}>{entityKindLabel(item.kind)}</Tag> },
-    { title: '风险分', key: 'score', width: 90, align: 'right', render: (_, item) => <span className="mono">{item.score}</span> },
-    { title: '置信度', key: 'confidence', width: 90, align: 'right', render: (_, item) => <span className="mono">{item.confidence}%</span> },
+    { title: t('security.col.asset'), key: 'asset', width: 190, ellipsis: true, render: (_, item) => <span className="mono" title={item.asset}>{item.asset}</span> },
+    { title: t('security.col.kind'), key: 'kind', width: 80, render: (_, item) => <Tag style={{ marginInlineEnd: 0 }}>{entityKindLabel(item.kind, lang)}</Tag> },
+    { title: t('security.col.riskScore'), key: 'score', width: 90, align: 'right', render: (_, item) => <span className="mono">{item.score}</span> },
+    { title: t('security.col.confidence'), key: 'confidence', width: 90, align: 'right', render: (_, item) => <span className="mono">{item.confidence}%</span> },
     {
-      title: '等级',
+      title: t('security.col.level'),
       key: 'level',
       width: 90,
       render: (_, item) => (
         <Tag color={severityColor(item.level)} style={{ marginInlineEnd: 0 }}>
-          {severityLabel(item.level)}
+          {severityLabel(item.level, lang)}
         </Tag>
       ),
     },
-    { title: '告警数', key: 'alerts', width: 80, align: 'right', render: (_, item) => <span className="mono">{formatCount(item.alerts)}</span> },
+    { title: t('security.col.alerts'), key: 'alerts', width: 80, align: 'right', render: (_, item) => <span className="mono">{formatCount(item.alerts)}</span> },
     {
-      title: '命中信号',
+      title: t('security.col.signals'),
       key: 'signals',
       ellipsis: true,
-      render: (_, item) => <span title={item.signals.join('、')}>{item.signals.join('、') || '—'}</span>,
+      render: (_, item) => <span title={item.signals.join(listSeparator)}>{item.signals.join(listSeparator) || '—'}</span>,
     },
     {
       title: 'ATT&CK',
@@ -349,26 +355,26 @@ export default function Security() {
   ];
 
   const iocColumns: TableProps<IoC>['columns'] = [
-    { title: '指标', key: 'value', width: 240, ellipsis: true, render: (_, item) => <span className="mono" title={item.value}>{item.value}</span> },
-    { title: '类型', key: 'kind', width: 80, render: (_, item) => <Tag style={{ marginInlineEnd: 0 }}>{entityKindLabel(item.kind)}</Tag> },
-    { title: '评分', key: 'score', width: 90, align: 'right', render: (_, item) => <span className="mono">{item.score}</span> },
-    { title: '置信度', key: 'confidence', width: 90, align: 'right', render: (_, item) => <span className="mono">{item.confidence}%</span> },
+    { title: t('security.col.indicator'), key: 'value', width: 240, ellipsis: true, render: (_, item) => <span className="mono" title={item.value}>{item.value}</span> },
+    { title: t('security.col.kind'), key: 'kind', width: 80, render: (_, item) => <Tag style={{ marginInlineEnd: 0 }}>{entityKindLabel(item.kind, lang)}</Tag> },
+    { title: t('security.col.score'), key: 'score', width: 90, align: 'right', render: (_, item) => <span className="mono">{item.score}</span> },
+    { title: t('security.col.confidence'), key: 'confidence', width: 90, align: 'right', render: (_, item) => <span className="mono">{item.confidence}%</span> },
     {
-      title: '等级',
+      title: t('security.col.level'),
       key: 'level',
       width: 90,
       render: (_, item) => (
         <Tag color={severityColor(item.level)} style={{ marginInlineEnd: 0 }}>
-          {severityLabel(item.level)}
+          {severityLabel(item.level, lang)}
         </Tag>
       ),
     },
-    { title: '告警数', key: 'alerts', width: 80, align: 'right', render: (_, item) => <span className="mono">{formatCount(item.alerts)}</span> },
+    { title: t('security.col.alerts'), key: 'alerts', width: 80, align: 'right', render: (_, item) => <span className="mono">{formatCount(item.alerts)}</span> },
     {
-      title: '命中信号',
+      title: t('security.col.signals'),
       key: 'signals',
       ellipsis: true,
-      render: (_, item) => <span title={item.signals.join('、')}>{item.signals.join('、') || '—'}</span>,
+      render: (_, item) => <span title={item.signals.join(listSeparator)}>{item.signals.join(listSeparator) || '—'}</span>,
     },
     {
       title: 'ATT&CK',
@@ -381,43 +387,43 @@ export default function Security() {
 
   const suppressionColumns: TableProps<Suppression>['columns'] = [
     {
-      title: '规则',
+      title: t('security.col.rule'),
       key: 'rule',
       width: 210,
       render: (_, item) => (
         <div>
-          <div>{ruleLabel(item.rule_id)}</div>
+          <div>{ruleLabel(item.rule_id, lang)}</div>
           <div className="page-subtitle mono">{item.rule_id}</div>
         </div>
       ),
     },
     {
-      title: '匹配值',
+      title: t('security.col.matchValue'),
       key: 'value',
       width: 220,
       ellipsis: true,
-      render: (_, item) => <span className="mono" title={item.value}>{item.value || '全部实体'}</span>,
+      render: (_, item) => <span className="mono" title={item.value}>{item.value || t('security.allEntities')}</span>,
     },
     {
-      title: '备注',
+      title: t('security.col.note'),
       key: 'note',
       ellipsis: true,
       render: (_, item) => <span title={item.note}>{item.note || '—'}</span>,
     },
     {
-      title: '创建时间',
+      title: t('security.col.createdAt'),
       key: 'created',
       width: 165,
       render: (_, item) => <span className="mono">{item.created_at ? formatLocalDateTime(item.created_at) : '—'}</span>,
     },
     {
-      title: '操作',
+      title: t('common.operation'),
       key: 'delete',
       width: 90,
       render: (_, item) => (
-        <Popconfirm title="删除这条抑制规则？" okText="删除" cancelText="取消" onConfirm={() => removeSuppression(item.id)}>
+        <Popconfirm title={t('security.suppression.deleteTitle')} okText={t('security.action.delete')} cancelText={t('common.cancel')} onConfirm={() => removeSuppression(item.id)}>
           <Button size="small" danger>
-            删除
+            {t('security.action.delete')}
           </Button>
         </Popconfirm>
       ),
@@ -426,7 +432,7 @@ export default function Security() {
 
   const caseColumns: TableProps<Case>['columns'] = [
     {
-      title: '案件',
+      title: t('security.col.case'),
       key: 'title',
       width: 260,
       render: (_, item) => (
@@ -437,26 +443,26 @@ export default function Security() {
       ),
     },
     {
-      title: '关联告警',
+      title: t('security.col.linkedAlerts'),
       key: 'alerts',
       width: 90,
       align: 'right',
       render: (_, item) => <span className="mono">{formatCount(item.alert_ids.length)}</span>,
     },
     {
-      title: '创建时间',
+      title: t('security.col.createdAt'),
       key: 'created',
       width: 165,
       render: (_, item) => <span className="mono">{item.created_at ? formatLocalDateTime(item.created_at) : '—'}</span>,
     },
     {
-      title: '更新时间',
+      title: t('security.col.updatedAt'),
       key: 'updated',
       width: 165,
       render: (_, item) => <span className="mono">{item.updated_at ? formatLocalDateTime(item.updated_at) : '—'}</span>,
     },
     {
-      title: '操作',
+      title: t('common.operation'),
       key: 'actions',
       width: 220,
       render: (_, item) => (
@@ -467,9 +473,9 @@ export default function Security() {
           <a href={caseExportURL(capture.id, item.id, 'json')} download>
             JSON
           </a>
-          <Popconfirm title="删除这个案件？" okText="删除" cancelText="取消" onConfirm={() => removeCase(item.id)}>
+          <Popconfirm title={t('security.case.deleteTitle')} okText={t('security.action.delete')} cancelText={t('common.cancel')} onConfirm={() => removeCase(item.id)}>
             <Button size="small" danger>
-              删除
+              {t('security.action.delete')}
             </Button>
           </Popconfirm>
         </div>
@@ -479,36 +485,36 @@ export default function Security() {
 
   const auditColumns: TableProps<AuditEvent>['columns'] = [
     {
-      title: '时间',
+      title: t('security.col.time'),
       key: 'time',
       width: 165,
       render: (_, item) => <span className="mono">{item.created_at ? formatLocalDateTime(item.created_at) : '—'}</span>,
     },
     {
-      title: '动作',
+      title: t('security.col.action'),
       key: 'action',
       width: 110,
       render: (_, item) => (
         <Tag color={auditActionColor(item.action)} style={{ marginInlineEnd: 0 }} title={item.action}>
-          {auditActionLabel(item.action)}
+          {auditActionLabel(item.action, lang)}
         </Tag>
       ),
     },
     {
-      title: '对象',
+      title: t('security.col.target'),
       key: 'target',
       width: 220,
       ellipsis: true,
       render: (_, item) => <span className="mono" title={item.target}>{item.target || '—'}</span>,
     },
     {
-      title: '详情',
+      title: t('security.col.detail'),
       key: 'detail',
       ellipsis: true,
       render: (_, item) => <span title={item.detail}>{item.detail || '—'}</span>,
     },
     {
-      title: '操作者',
+      title: t('security.col.actor'),
       key: 'actor',
       width: 100,
       render: (_, item) => <span className="mono">{item.actor}</span>,
@@ -519,19 +525,19 @@ export default function Security() {
   if (query.isPending && !query.data) {
     body = <div style={{ textAlign: 'center', padding: 64 }}><Spin /></div>;
   } else if (query.isError && !query.data) {
-    body = <Alert type="error" showIcon message="加载安全报告失败" description={errorMessage(query.error)} />;
+    body = <Alert type="error" showIcon message={t('security.loadError')} description={errorMessage(query.error)} />;
   } else if (query.data) {
     const data = query.data;
     const summary = data.summary;
     const staleErrorAlert = query.isError && (
-      <Alert type="error" showIcon message="加载安全报告失败" description={errorMessage(query.error)} style={{ marginBottom: 12 }} />
+      <Alert type="error" showIcon message={t('security.loadError')} description={errorMessage(query.error)} style={{ marginBottom: 12 }} />
     );
     const alertsBody = (
       <>
         <div className="security-filters" style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
           <Select
             value={severity}
-            options={SEVERITY_OPTIONS}
+            options={severityOptions}
             style={{ width: 140 }}
             onChange={(value) => {
               setSeverity(value as SecuritySeverity);
@@ -540,7 +546,7 @@ export default function Security() {
           />
           <Select
             value={category}
-            options={CATEGORY_OPTIONS}
+            options={categoryOptions}
             style={{ width: 160 }}
             onChange={(value) => {
               setCategory(value as SecurityCategory);
@@ -549,7 +555,7 @@ export default function Security() {
           />
         </div>
         {data.total === 0 ? (
-          <Empty description="暂无告警数据" />
+          <Empty description={t('security.empty.alerts')} />
         ) : (
           <Table<SecurityAlert>
             rowKey={(alert) => alert.id}
@@ -571,7 +577,7 @@ export default function Security() {
               total: data.total,
               showSizeChanger: true,
               pageSizeOptions: ['50', '100', '200'],
-              showTotal: (total) => `共 ${formatCount(total)} 条`,
+              showTotal: (total) => t('common.total', { total: formatCount(total) }),
               onChange: (nextPage, nextSize) => {
                 if (nextSize !== pageSize) {
                   setPage(1);
@@ -587,7 +593,7 @@ export default function Security() {
       </>
     );
     const assetsBody = data.assets.length === 0 ? (
-      <Empty description="暂无资产风险数据" />
+      <Empty description={t('security.empty.assets')} />
     ) : (
       <Table<AssetRisk>
         rowKey={(item) => `${item.kind}-${item.asset}`}
@@ -599,13 +605,13 @@ export default function Security() {
           defaultPageSize: 50,
           showSizeChanger: true,
           pageSizeOptions: ['50', '100', '200'],
-          showTotal: (total) => formatTableTotal(total, total),
+          showTotal: (total) => formatTableTotal(total, total, lang),
         }}
         scroll={{ x: 1090 }}
       />
     );
     const iocsBody = data.iocs.length === 0 ? (
-      <Empty description="暂无威胁指标" />
+      <Empty description={t('security.empty.iocs')} />
     ) : (
       <Table<IoC>
         rowKey={(item) => `${item.kind}-${item.value}`}
@@ -617,7 +623,7 @@ export default function Security() {
           defaultPageSize: 50,
           showSizeChanger: true,
           pageSizeOptions: ['50', '100', '200'],
-          showTotal: (total) => formatTableTotal(total, total),
+          showTotal: (total) => formatTableTotal(total, total, lang),
         }}
         scroll={{ x: 1140 }}
       />
@@ -627,39 +633,39 @@ export default function Security() {
         return <div style={{ textAlign: 'center', padding: 48 }}><Spin /></div>;
       }
       if (suppressionsQuery.isError && !suppressionsQuery.data) {
-        return <Alert type="error" showIcon message="加载抑制规则失败" description={errorMessage(suppressionsQuery.error)} />;
+        return <Alert type="error" showIcon message={t('security.error.suppressions')} description={errorMessage(suppressionsQuery.error)} />;
       }
       const items = suppressionsQuery.data?.items ?? [];
       return (
         <>
           {suppressionsQuery.isError && (
-            <Alert type="error" showIcon message="加载抑制规则失败" description={errorMessage(suppressionsQuery.error)} style={{ marginBottom: 12 }} />
+            <Alert type="error" showIcon message={t('security.error.suppressions')} description={errorMessage(suppressionsQuery.error)} style={{ marginBottom: 12 }} />
           )}
           <div className="suppression-form" style={{ display: 'flex', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
             <Select
               value={suppressionRule}
-              options={SECURITY_RULES}
+              options={securityRuleOptions(lang)}
               style={{ width: 190 }}
               onChange={(value) => setSuppressionRule(value)}
             />
             <Input
               value={suppressionValue}
               onChange={(event) => setSuppressionValue(event.target.value)}
-              placeholder="匹配实体值（留空抑制整条规则）"
+              placeholder={t('security.suppression.valuePlaceholder')}
               style={{ width: 260 }}
             />
             <Input
               value={suppressionNote}
               onChange={(event) => setSuppressionNote(event.target.value)}
-              placeholder="抑制备注（可选）"
+              placeholder={t('security.suppression.notePlaceholder')}
               style={{ width: 220 }}
             />
             <Button type="primary" loading={savingSuppression} onClick={addSuppression}>
-              添加抑制
+              {t('security.suppression.add')}
             </Button>
           </div>
           {items.length === 0 ? (
-            <Empty description="暂无抑制规则" />
+            <Empty description={t('security.empty.suppressions')} />
           ) : (
             <Table<Suppression>
               rowKey={(item) => item.id}
@@ -672,7 +678,7 @@ export default function Security() {
                 defaultPageSize: 50,
                 showSizeChanger: true,
                 pageSizeOptions: ['50', '100', '200'],
-                showTotal: (total) => formatTableTotal(total, total),
+                showTotal: (total) => formatTableTotal(total, total, lang),
               }}
               scroll={{ x: 900 }}
             />
@@ -685,27 +691,27 @@ export default function Security() {
         return <div style={{ textAlign: 'center', padding: 48 }}><Spin /></div>;
       }
       if (casesQuery.isError && !casesQuery.data) {
-        return <Alert type="error" showIcon message="加载案件失败" description={errorMessage(casesQuery.error)} />;
+        return <Alert type="error" showIcon message={t('security.error.cases')} description={errorMessage(casesQuery.error)} />;
       }
       const items = casesQuery.data?.items ?? [];
       const alertOptions = Object.entries(alertLabels).map(([value, label]) => ({ value, label }));
       return (
         <>
           {casesQuery.isError && (
-            <Alert type="error" showIcon message="加载案件失败" description={errorMessage(casesQuery.error)} style={{ marginBottom: 12 }} />
+            <Alert type="error" showIcon message={t('security.error.cases')} description={errorMessage(casesQuery.error)} style={{ marginBottom: 12 }} />
           )}
           <div className="case-form" style={{ display: 'flex', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
             <Input
               value={caseTitle}
               onChange={(event) => setCaseTitle(event.target.value)}
-              placeholder="案件标题"
+              placeholder={t('security.case.titlePlaceholder')}
               maxLength={200}
               style={{ width: 200 }}
             />
             <Input
               value={caseNote}
               onChange={(event) => setCaseNote(event.target.value)}
-              placeholder="案件备注（可选）"
+              placeholder={t('security.case.notePlaceholder')}
               maxLength={2000}
               style={{ width: 240 }}
             />
@@ -713,16 +719,16 @@ export default function Security() {
               mode="multiple"
               value={selectedCaseAlertIDs}
               options={alertOptions}
-              placeholder="选择关联告警"
+              placeholder={t('security.case.alertsPlaceholder')}
               style={{ minWidth: 320, flex: '1 1 320px' }}
               onChange={(values) => setSelectedCaseAlertIDs(values as string[])}
             />
             <Button type="primary" loading={creatingCase} onClick={createCaseHandler}>
-              创建案件
+              {t('security.case.create')}
             </Button>
           </div>
           {items.length === 0 ? (
-            <Empty description="暂无案件" />
+            <Empty description={t('security.empty.cases')} />
           ) : (
             <Table<Case>
               rowKey={(item) => item.id}
@@ -735,7 +741,7 @@ export default function Security() {
                 defaultPageSize: 50,
                 showSizeChanger: true,
                 pageSizeOptions: ['50', '100', '200'],
-                showTotal: (total) => formatTableTotal(total, total),
+                showTotal: (total) => formatTableTotal(total, total, lang),
               }}
               scroll={{ x: 1000 }}
             />
@@ -748,16 +754,16 @@ export default function Security() {
         return <div style={{ textAlign: 'center', padding: 48 }}><Spin /></div>;
       }
       if (auditQuery.isError && !auditQuery.data) {
-        return <Alert type="error" showIcon message="加载审计日志失败" description={errorMessage(auditQuery.error)} />;
+        return <Alert type="error" showIcon message={t('security.error.audit')} description={errorMessage(auditQuery.error)} />;
       }
       const items = auditQuery.data?.items ?? [];
       return (
         <>
           {auditQuery.isError && (
-            <Alert type="error" showIcon message="加载审计日志失败" description={errorMessage(auditQuery.error)} style={{ marginBottom: 12 }} />
+            <Alert type="error" showIcon message={t('security.error.audit')} description={errorMessage(auditQuery.error)} style={{ marginBottom: 12 }} />
           )}
           {items.length === 0 ? (
-            <Empty description="暂无审计日志" />
+            <Empty description={t('security.empty.audit')} />
           ) : (
             <Table<AuditEvent>
               rowKey={(item) => item.id}
@@ -772,8 +778,8 @@ export default function Security() {
                 pageSizeOptions: ['50', '100', '200'],
                 showTotal: (total) =>
                   auditQuery.data && auditQuery.data.total > items.length
-                    ? formatTableTotal(items.length, auditQuery.data.total)
-                    : formatTableTotal(total, total),
+                    ? formatTableTotal(items.length, auditQuery.data.total, lang)
+                    : formatTableTotal(total, total, lang),
               }}
               scroll={{ x: 900 }}
             />
@@ -785,16 +791,16 @@ export default function Security() {
       <>
         {staleErrorAlert}
         <div className="kpi-grid">
-          <div className="kpi-card"><div className="kpi-label">告警总数</div><div className="kpi-value mono">{formatCount(summary.total)}</div></div>
-          <div className="kpi-card"><div className="kpi-label">严重</div><div className="kpi-value mono">{formatCount(summary.critical)}</div></div>
-          <div className="kpi-card"><div className="kpi-label">高危</div><div className="kpi-value mono">{formatCount(summary.high)}</div></div>
-          <div className="kpi-card"><div className="kpi-label">中危</div><div className="kpi-value mono">{formatCount(summary.medium)}</div></div>
-          <div className="kpi-card"><div className="kpi-label">资产风险</div><div className="kpi-value mono">{formatCount(summary.assets)}</div></div>
-          <div className="kpi-card"><div className="kpi-label">威胁指标</div><div className="kpi-value mono">{formatCount(summary.iocs)}</div></div>
-          <div className="kpi-card"><div className="kpi-label">已抑制</div><div className="kpi-value mono">{formatCount(summary.suppressed)}</div></div>
+          <div className="kpi-card"><div className="kpi-label">{t('security.kpi.total')}</div><div className="kpi-value mono">{formatCount(summary.total)}</div></div>
+          <div className="kpi-card"><div className="kpi-label">{t('security.kpi.critical')}</div><div className="kpi-value mono">{formatCount(summary.critical)}</div></div>
+          <div className="kpi-card"><div className="kpi-label">{t('security.kpi.high')}</div><div className="kpi-value mono">{formatCount(summary.high)}</div></div>
+          <div className="kpi-card"><div className="kpi-label">{t('security.kpi.medium')}</div><div className="kpi-value mono">{formatCount(summary.medium)}</div></div>
+          <div className="kpi-card"><div className="kpi-label">{t('security.kpi.assets')}</div><div className="kpi-value mono">{formatCount(summary.assets)}</div></div>
+          <div className="kpi-card"><div className="kpi-label">{t('security.kpi.iocs')}</div><div className="kpi-value mono">{formatCount(summary.iocs)}</div></div>
+          <div className="kpi-card"><div className="kpi-label">{t('security.kpi.suppressed')}</div><div className="kpi-value mono">{formatCount(summary.suppressed)}</div></div>
         </div>
         <div className="kill-chain-strip" style={{ display: 'flex', gap: 8, marginBottom: 16, flexWrap: 'wrap' }}>
-          {killChainCounts(summary).map((item) => (
+          {killChainCounts(summary, lang).map((item) => (
             <div
               key={item.stage}
               className="kill-chain-stage"
@@ -809,12 +815,12 @@ export default function Security() {
           activeKey={tab}
           onChange={setTab}
           items={[
-            { key: 'alerts', label: '告警队列', children: alertsBody },
-            { key: 'assets', label: '资产风险榜', children: assetsBody },
-            { key: 'iocs', label: 'IoC 指标', children: iocsBody },
-            { key: 'cases', label: '案件', children: casesBody },
-            { key: 'suppressions', label: '抑制规则', children: suppressionsBody },
-            { key: 'audit', label: '审计日志', children: auditBody },
+            { key: 'alerts', label: t('security.tab.alerts'), children: alertsBody },
+            { key: 'assets', label: t('security.tab.assets'), children: assetsBody },
+            { key: 'iocs', label: t('security.tab.iocs'), children: iocsBody },
+            { key: 'cases', label: t('security.tab.cases'), children: casesBody },
+            { key: 'suppressions', label: t('security.tab.suppressions'), children: suppressionsBody },
+            { key: 'audit', label: t('security.tab.audit'), children: auditBody },
           ]}
         />
       </>
@@ -823,8 +829,8 @@ export default function Security() {
 
   return (
     <Card
-      title="安全分析与态势研判"
-      extra={<span className="page-subtitle">基于内置诊断规则评估主机/应用层事实；点击告警行查看对应数据包</span>}
+      title={t('security.title')}
+      extra={<span className="page-subtitle">{t('security.subtitle')}</span>}
     >
       {body}
       <Drawer
@@ -833,39 +839,43 @@ export default function Security() {
           if (!savingTriage) setSelectedAlert(null);
         }}
         width={520}
-        title={selectedAlert ? `研判告警：${selectedAlert.title}` : '研判告警'}
+        title={selectedAlert ? t('security.triage.titleAlert', { title: selectedAlert.title }) : t('security.triage.title')}
         destroyOnHidden
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div>
-            <div className="page-subtitle" style={{ marginBottom: 4 }}>研判状态</div>
+            <div className="page-subtitle" style={{ marginBottom: 4 }}>{t('security.triage.status')}</div>
             <Select
               value={triageStatus}
-              options={TRIAGE_STATUS_OPTIONS}
+              options={triageStatusOptions(lang)}
               style={{ width: '100%' }}
               onChange={(value) => setTriageStatus(value as TriageStatus)}
             />
           </div>
           <div>
-            <div className="page-subtitle" style={{ marginBottom: 4 }}>备注</div>
+            <div className="page-subtitle" style={{ marginBottom: 4 }}>{t('security.triage.note')}</div>
             <Input.TextArea
               value={triageNote}
               onChange={(event) => setTriageNote(event.target.value)}
               rows={4}
               maxLength={2000}
               showCount
-              placeholder="研判备注（可选）"
+              placeholder={t('security.triage.notePlaceholder')}
             />
           </div>
           {selectedAlert && (
             <div className="page-subtitle">
-              规则 {ruleLabel(selectedAlert.rule_id)}（{selectedAlert.rule_id}）· 证据包 #{selectedAlert.evidence_seq}
+              {t('security.triage.ruleInfo', {
+                rule: ruleLabel(selectedAlert.rule_id, lang),
+                ruleId: selectedAlert.rule_id,
+                seq: selectedAlert.evidence_seq,
+              })}
             </div>
           )}
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-            <Button disabled={savingTriage} onClick={() => setSelectedAlert(null)}>取消</Button>
+            <Button disabled={savingTriage} onClick={() => setSelectedAlert(null)}>{t('common.cancel')}</Button>
             <Button type="primary" loading={savingTriage} onClick={saveTriage}>
-              保存研判
+              {t('security.triage.save')}
             </Button>
           </div>
         </div>
