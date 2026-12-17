@@ -1,4 +1,5 @@
 import type { TrafficConversation } from '../api/types';
+import type { Lang } from '../i18n/messages';
 import { formatAxisTime, nsToRfc3339, rfc3339ToNs } from './time';
 
 export type ConversationFilterKind = 'ipv4' | 'ipv6' | 'tcp' | 'udp' | 'eth';
@@ -27,7 +28,13 @@ export function portFilter(transport: string, port: number): string {
   return `${proto} && ${proto}.port==${port}`;
 }
 
-export function formatTableTotal(shown: number, total: number): string {
+export function formatTableTotal(shown: number, total: number, lang: Lang = 'zh'): string {
+  if (lang === 'en') {
+    if (total > shown) {
+      return `Showing first ${shown.toLocaleString('en-US')} of ${total.toLocaleString('en-US')}`;
+    }
+    return `${total.toLocaleString('en-US')} total`;
+  }
   if (total > shown) {
     return `显示前 ${shown.toLocaleString('en-US')} 条，共 ${total.toLocaleString('en-US')} 条`;
   }

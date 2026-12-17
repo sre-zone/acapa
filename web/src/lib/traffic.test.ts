@@ -81,6 +81,9 @@ describe('traffic filter expressions', () => {
     expect(formatTableTotal(3, 3)).toBe('共 3 条');
     expect(formatTableTotal(1000, 1000)).toBe('共 1,000 条');
     expect(formatTableTotal(10, 8)).toBe('共 8 条');
+    expect(formatTableTotal(5000, 12345, 'en')).toBe('Showing first 5,000 of 12,345');
+    expect(formatTableTotal(3, 3, 'en')).toBe('3 total');
+    expect(formatTableTotal(10, 8, 'en')).toBe('8 total');
   });
 
   it('computes inclusive bucket ranges and membership checks', () => {

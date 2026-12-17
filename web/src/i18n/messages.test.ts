@@ -24,6 +24,17 @@ describe('i18n messages', () => {
     expect(translate('en', 'missing.key' as never)).toBe('missing.key');
   });
 
+  it('translates workspace traffic pages and helper labels', () => {
+    expect(translate('en', 'packets.total', { total: '105' })).toBe('105 packets');
+    expect(translate('en', 'overview.endpoints.total', { count: '4' })).toBe(' (4 addresses)');
+    expect(translate('en', 'flows.followTitle', { a: '1:1', b: '2:2' })).toBe('Follow stream 1:1 ↔ 2:2');
+    expect(translate('en', 'charts.footnote', { packets: '105', maxBytes: '1 KB' })).toBe(
+      'Charts cover the whole capture; packet lengths are in bytes and services aggregate by transport/port (105 packets total, largest bucket 1 KB).',
+    );
+    expect(translate('en', 'topology.kind.internal')).toBe('Internal');
+    expect(translate('zh', 'packets.chip.httpRequest')).toBe('HTTP 请求');
+  });
+
   it('normalizes and loads a stored language with safe fallbacks', () => {
     expect(normalizeLang('en')).toBe('en');
     expect(normalizeLang('EN')).toBe('en');
