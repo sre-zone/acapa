@@ -76,6 +76,7 @@ func (a *API) Routes() http.Handler {
 	mux.HandleFunc("GET /api/v1/captures/{id}/hosts", a.hostStats)
 	mux.HandleFunc("GET /api/v1/captures/{id}/hosts/arp", a.hostARP)
 	mux.HandleFunc("GET /api/v1/captures/{id}/hosts/dhcp", a.hostDHCP)
+	mux.HandleFunc("GET /api/v1/captures/{id}/security", a.securityReport)
 
 	// Without a method-less twin, a wrong-method request would fall through to the catch-all 404.
 	for path, allow := range map[string]string{
@@ -111,6 +112,7 @@ func (a *API) Routes() http.Handler {
 		"/api/v1/captures/{id}/hosts":                    "GET",
 		"/api/v1/captures/{id}/hosts/arp":                "GET",
 		"/api/v1/captures/{id}/hosts/dhcp":               "GET",
+		"/api/v1/captures/{id}/security":                 "GET",
 	} {
 		mux.HandleFunc(path, methodNotAllowed(allow))
 	}
