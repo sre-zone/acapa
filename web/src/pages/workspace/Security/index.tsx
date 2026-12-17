@@ -6,8 +6,13 @@ import { useNavigate, useOutletContext } from 'react-router';
 import { errorMessage } from '../../../api/client';
 import { isActiveStatus } from '../../../api/hooks';
 import {
+  caseExportURL,
+  createCase,
   createSuppression,
+  deleteCase,
   deleteSuppression,
+  getAuditEvents,
+  getCases,
   getSecurityReport,
   getSuppressions,
   updateAlertTriage,
@@ -15,10 +20,12 @@ import {
   type SecuritySeverity,
   type TriageStatus,
 } from '../../../api/security';
-import type { AssetRisk, Capture, IoC, SecurityAlert, Suppression } from '../../../api/types';
+import type { AssetRisk, AuditEvent, Capture, Case, IoC, SecurityAlert, Suppression } from '../../../api/types';
 import { formatCount } from '../../../lib/format';
 import {
   attackTechnique,
+  auditActionColor,
+  auditActionLabel,
   categoryColor,
   categoryLabel,
   entityKindLabel,
@@ -58,6 +65,10 @@ export default function Security() {
   const [suppressionValue, setSuppressionValue] = useState('');
   const [suppressionNote, setSuppressionNote] = useState('');
   const [savingSuppression, setSavingSuppression] = useState(false);
+  const [caseTitle, setCaseTitle] = useState('');
+  const [caseNote, setCaseNote] = useState('');
+  const [selectedCaseAlertIDs, setSelectedCaseAlertIDs] = useState<string[]>([]);
+  const [creatingCase, setCreatingCase] = useState(false);
   const polling = isActiveStatus(capture.status) ? 1000 : false;
 
   const query = useQuery({
@@ -82,6 +93,18 @@ export default function Security() {
   const suppressionsQuery = useQuery({
     queryKey: ['security', 'suppressions', capture.id],
     queryFn: () => getSuppressions(capture.id),
+    refetchInterval: polling,
+  });
+
+  const casesQuery = useQuery({
+    queryKey: ['security', 'cases', capture.id],
+    queryFn: () => getCases(capture.id),
+    refetchInterval: polling,
+  });
+
+  const auditQuery = useQuery({
+    queryKey: ['security', 'audit', capture.id],
+    queryFn: () => getAuditEvents(capture.id, { limit: 200 }),
     refetchInterval: polling,
   });
 
@@ -138,6 +161,44 @@ export default function Security() {
       await queryClient.invalidateQueries({ queryKey: ['security'] });
     } catch (err) {
       message.error(`删除抑制规则失败：${errorMessage(err)}`);
+    }
+  };
+
+  const createCaseHandler = async () => {
+    if (!caseTitle.trim()) {
+      message.error('请输入案件标题');
+      return;
+    }
+    if (selectedCaseAlertIDs.length === 0) {
+      message.error('请选择至少一条告警');
+      return;
+    }
+    setCreatingCase(true);
+    try {
+      await createCase(capture.id, {
+        title: caseTitle,
+        note: caseNote,
+        alert_ids: selectedCaseAlertIDs,
+      });
+      message.success('案件已创建');
+      setCaseTitle('');
+      setCaseNote('');
+      setSelectedCaseAlertIDs([]);
+      await queryClient.invalidateQueries({ queryKey: ['security'] });
+    } catch (err) {
+      message.error(`创建案件失败：${errorMessage(err)}`);
+    } finally {
+      setCreatingCase(false);
+    }
+  };
+
+  const removeCase = async (caseId: number) => {
+    try {
+      await deleteCase(capture.id, caseId);
+      message.success('案件已删除');
+      await queryClient.invalidateQueries({ queryKey: ['security'] });
+    } catch (err) {
+      message.error(`删除案件失败：${errorMessage(err)}`);
     }
   };
 
@@ -341,6 +402,97 @@ export default function Security() {
     },
   ];
 
+  const caseColumns: TableProps<Case>['columns'] = [
+    {
+      title: '案件',
+      key: 'title',
+      width: 260,
+      render: (_, item) => (
+        <div>
+          <div>{item.title}</div>
+          {item.note && <div className="page-subtitle">{item.note}</div>}
+        </div>
+      ),
+    },
+    {
+      title: '关联告警',
+      key: 'alerts',
+      width: 90,
+      align: 'right',
+      render: (_, item) => <span className="mono">{formatCount(item.alert_ids.length)}</span>,
+    },
+    {
+      title: '创建时间',
+      key: 'created',
+      width: 165,
+      render: (_, item) => <span className="mono">{item.created_at ? formatLocalDateTime(item.created_at) : '—'}</span>,
+    },
+    {
+      title: '更新时间',
+      key: 'updated',
+      width: 165,
+      render: (_, item) => <span className="mono">{item.updated_at ? formatLocalDateTime(item.updated_at) : '—'}</span>,
+    },
+    {
+      title: '操作',
+      key: 'actions',
+      width: 220,
+      render: (_, item) => (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <a href={caseExportURL(capture.id, item.id, 'markdown')} download>
+            Markdown
+          </a>
+          <a href={caseExportURL(capture.id, item.id, 'json')} download>
+            JSON
+          </a>
+          <Popconfirm title="删除这个案件？" okText="删除" cancelText="取消" onConfirm={() => removeCase(item.id)}>
+            <Button size="small" danger>
+              删除
+            </Button>
+          </Popconfirm>
+        </div>
+      ),
+    },
+  ];
+
+  const auditColumns: TableProps<AuditEvent>['columns'] = [
+    {
+      title: '时间',
+      key: 'time',
+      width: 165,
+      render: (_, item) => <span className="mono">{item.created_at ? formatLocalDateTime(item.created_at) : '—'}</span>,
+    },
+    {
+      title: '动作',
+      key: 'action',
+      width: 110,
+      render: (_, item) => (
+        <Tag color={auditActionColor(item.action)} style={{ marginInlineEnd: 0 }} title={item.action}>
+          {auditActionLabel(item.action)}
+        </Tag>
+      ),
+    },
+    {
+      title: '对象',
+      key: 'target',
+      width: 220,
+      ellipsis: true,
+      render: (_, item) => <span className="mono" title={item.target}>{item.target || '—'}</span>,
+    },
+    {
+      title: '详情',
+      key: 'detail',
+      ellipsis: true,
+      render: (_, item) => <span title={item.detail}>{item.detail || '—'}</span>,
+    },
+    {
+      title: '操作者',
+      key: 'actor',
+      width: 100,
+      render: (_, item) => <span className="mono">{item.actor}</span>,
+    },
+  ];
+
   let body;
   if (query.isPending && !query.data) {
     body = <div style={{ textAlign: 'center', padding: 64 }}><Spin /></div>;
@@ -506,6 +658,108 @@ export default function Security() {
         </>
       );
     })();
+    const casesBody = (() => {
+      if (casesQuery.isPending && !casesQuery.data) {
+        return <div style={{ textAlign: 'center', padding: 48 }}><Spin /></div>;
+      }
+      if (casesQuery.isError && !casesQuery.data) {
+        return <Alert type="error" showIcon message="加载案件失败" description={errorMessage(casesQuery.error)} />;
+      }
+      const items = casesQuery.data?.items ?? [];
+      const alertOptions = (data.items ?? []).map((alert) => ({
+        value: alert.id,
+        label: `${severityLabel(alert.severity)} ${alert.title}（${alert.rule_id}）`,
+      }));
+      return (
+        <>
+          {casesQuery.isError && (
+            <Alert type="error" showIcon message="加载案件失败" description={errorMessage(casesQuery.error)} style={{ marginBottom: 12 }} />
+          )}
+          <div className="case-form" style={{ display: 'flex', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
+            <Input
+              value={caseTitle}
+              onChange={(event) => setCaseTitle(event.target.value)}
+              placeholder="案件标题"
+              style={{ width: 200 }}
+            />
+            <Input
+              value={caseNote}
+              onChange={(event) => setCaseNote(event.target.value)}
+              placeholder="案件备注（可选）"
+              style={{ width: 240 }}
+            />
+            <Select
+              mode="multiple"
+              value={selectedCaseAlertIDs}
+              options={alertOptions}
+              placeholder="选择关联告警"
+              style={{ minWidth: 320, flex: '1 1 320px' }}
+              onChange={(values) => setSelectedCaseAlertIDs(values as string[])}
+            />
+            <Button type="primary" loading={creatingCase} onClick={createCaseHandler}>
+              创建案件
+            </Button>
+          </div>
+          {items.length === 0 ? (
+            <Empty description="暂无案件" />
+          ) : (
+            <Table<Case>
+              rowKey={(item) => item.id}
+              size="small"
+              className="packet-table"
+              columns={caseColumns}
+              dataSource={items}
+              loading={casesQuery.isFetching}
+              pagination={{
+                defaultPageSize: 50,
+                showSizeChanger: true,
+                pageSizeOptions: ['50', '100', '200'],
+                showTotal: (total) => formatTableTotal(total, total),
+              }}
+              scroll={{ x: 1000 }}
+            />
+          )}
+        </>
+      );
+    })();
+    const auditBody = (() => {
+      if (auditQuery.isPending && !auditQuery.data) {
+        return <div style={{ textAlign: 'center', padding: 48 }}><Spin /></div>;
+      }
+      if (auditQuery.isError && !auditQuery.data) {
+        return <Alert type="error" showIcon message="加载审计日志失败" description={errorMessage(auditQuery.error)} />;
+      }
+      const items = auditQuery.data?.items ?? [];
+      return (
+        <>
+          {auditQuery.isError && (
+            <Alert type="error" showIcon message="加载审计日志失败" description={errorMessage(auditQuery.error)} style={{ marginBottom: 12 }} />
+          )}
+          {items.length === 0 ? (
+            <Empty description="暂无审计日志" />
+          ) : (
+            <Table<AuditEvent>
+              rowKey={(item) => item.id}
+              size="small"
+              className="packet-table"
+              columns={auditColumns}
+              dataSource={items}
+              loading={auditQuery.isFetching}
+              pagination={{
+                defaultPageSize: 50,
+                showSizeChanger: true,
+                pageSizeOptions: ['50', '100', '200'],
+                showTotal: (total) =>
+                  auditQuery.data && auditQuery.data.total > items.length
+                    ? formatTableTotal(items.length, auditQuery.data.total)
+                    : formatTableTotal(total, total),
+              }}
+              scroll={{ x: 900 }}
+            />
+          )}
+        </>
+      );
+    })();
     body = (
       <>
         {staleErrorAlert}
@@ -537,7 +791,9 @@ export default function Security() {
             { key: 'alerts', label: '告警队列', children: alertsBody },
             { key: 'assets', label: '资产风险榜', children: assetsBody },
             { key: 'iocs', label: 'IoC 指标', children: iocsBody },
+            { key: 'cases', label: '案件', children: casesBody },
             { key: 'suppressions', label: '抑制规则', children: suppressionsBody },
+            { key: 'audit', label: '审计日志', children: auditBody },
           ]}
         />
       </>

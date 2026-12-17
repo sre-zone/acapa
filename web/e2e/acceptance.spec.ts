@@ -655,3 +655,87 @@ test('triage alerts and manage suppression rules', async ({ page }) => {
   await expect(card.locator('.kpi-card', { hasText: '已抑制' })).toContainText('0');
   await expect(rows.filter({ hasText: 'dga_domain' })).toContainText('已确认');
 });
+
+test('export case evidence and audit actions', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'issue.pcap',
+    mimeType: 'application/vnd.tcpdump.pcap',
+    buffer: buildSecurityPcap(),
+  });
+  const row = page.locator('tr', { hasText: 'issue.pcap' });
+  await expect(row).toBeVisible();
+  await expect(row).toContainText('20', { timeout: 15_000 });
+  await row.getByRole('button', { name: '打开' }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/overview$/);
+
+  const nav = page.locator('.workspace-view-switch');
+  await nav.getByText('态势研判', { exact: true }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/security$/);
+  const card = page.locator('.ant-card', { hasText: '安全分析与态势研判' });
+  let panel = card.getByRole('tabpanel');
+  let rows = panel.locator('.packet-table tbody tr.ant-table-row');
+  await expect(rows).toHaveCount(9);
+
+  await rows.filter({ hasText: 'ARP 欺骗嫌疑' }).getByRole('button', { name: '研判' }).click();
+  const drawer = page.getByRole('dialog');
+  await expect(drawer).toBeVisible();
+  await drawer.locator('.ant-select').click();
+  await page.locator('.ant-select-item-option', { hasText: '已确认' }).click();
+  await drawer.getByPlaceholder('研判备注（可选）').fill('case evidence');
+  await drawer.getByRole('button', { name: '保存研判' }).click();
+  await expect(drawer).toHaveCount(0);
+  await expect(rows.filter({ hasText: 'ARP 欺骗嫌疑' })).toContainText('已确认');
+
+  await card.getByRole('tab', { name: '案件' }).click();
+  panel = card.getByRole('tabpanel');
+  await expect(panel.getByText('暂无案件')).toBeVisible();
+  const caseForm = panel.locator('.case-form');
+  await caseForm.getByPlaceholder('案件标题').fill('Incident-1');
+  await caseForm.getByPlaceholder('案件备注（可选）').fill('investigate arp');
+  await caseForm.locator('.ant-select').click();
+  await page.locator('.ant-select-item-option', { hasText: 'ARP 欺骗嫌疑' }).click();
+  await page.locator('.ant-select-item-option', { hasText: '端口扫描嫌疑' }).click();
+  await page.keyboard.press('Escape');
+  await caseForm.getByRole('button', { name: '创建案件' }).click();
+  const caseRows = panel.locator('.packet-table tbody tr.ant-table-row');
+  await expect(caseRows).toHaveCount(1);
+  await expect(panel.locator('.packet-table')).toContainText('Incident-1');
+  await expect(panel.locator('.packet-table')).toContainText('investigate arp');
+
+  const [mdDownload] = await Promise.all([
+    page.waitForEvent('download'),
+    panel.getByRole('link', { name: 'Markdown' }).click(),
+  ]);
+  expect(mdDownload.suggestedFilename()).toMatch(/^capture-\d+-case-\d+\.md$/);
+  const md = await readFile((await mdDownload.path()) as string, 'utf8');
+  expect(md).toContain('# Case: Incident-1');
+  expect(md).toContain('ARP 欺骗嫌疑');
+  expect(md).toContain('端口扫描嫌疑');
+  expect(md).toContain('Status: confirmed');
+  expect(md).toContain('Triage note: case evidence');
+
+  const [jsonDownload] = await Promise.all([
+    page.waitForEvent('download'),
+    panel.getByRole('link', { name: 'JSON' }).click(),
+  ]);
+  expect(jsonDownload.suggestedFilename()).toMatch(/^capture-\d+-case-\d+\.json$/);
+  const exported = JSON.parse(await readFile((await jsonDownload.path()) as string, 'utf8'));
+  expect(exported.case.title).toBe('Incident-1');
+  expect(exported.alerts).toHaveLength(2);
+  const arpAlert = exported.alerts.find((alert: { rule_id: string }) => alert.rule_id === 'arp_spoof');
+  expect(arpAlert.status).toBe('confirmed');
+  expect(arpAlert.note).toBe('case evidence');
+
+  await caseRows.getByRole('button', { name: '删除' }).click();
+  await page.locator('.ant-popconfirm').getByRole('button', { name: '删除' }).click();
+  await expect(panel.getByText('暂无案件')).toBeVisible();
+
+  await card.getByRole('tab', { name: '审计日志' }).click();
+  panel = card.getByRole('tabpanel');
+  const auditRows = panel.locator('.packet-table tbody tr.ant-table-row');
+  await expect(auditRows.first()).toBeVisible();
+  await expect(panel.locator('.packet-table')).toContainText('创建案件');
+  await expect(panel.locator('.packet-table')).toContainText('删除案件');
+  await expect(panel.locator('.packet-table')).toContainText('研判更新');
+});
