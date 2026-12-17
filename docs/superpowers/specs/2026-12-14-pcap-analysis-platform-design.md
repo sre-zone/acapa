@@ -833,7 +833,7 @@ v1 的 6 份计划（后端基础、解析引擎两期、应用层协议、入�
 | 1. 解析事实与数据模型扩展 | 迁移 002；包级事实（TCP 标志/异常、载荷长度、畸形/校验错、服务识别）；协议分层；主机/MAC/端口/ARP/DHCP 清单；查询 API | **已完成**（第 7 份计划，2026-12-16 合并，提交 `47bc630`） |
 | 2. 数据包工作台增强与流量总览 | 2a（第 8 份计划）：显示过滤器表达式与快捷 chips、端口列与服务端排序、导出 CSV/pcap；2b（第 9 份计划）：时间范围框选、协议分层页、完整会话/端点页、扩展图表、拓扑；跟踪流入口推迟到阶段 4 流重组 | **已完成**：2a（第 8 份计划，2026-12-16 合并，提交 `9a70da1`）；2b（第 9 份计划，2026-12-16 合并，提交 `802e09b`） |
 | 3. 应用层分析 | 3a（第 10 份计划）：DNS/HTTP 事务配对与报表 API、应用层过滤字段与 DNS/HTTP 页面；3b-1（第 11 份计划）：TLS SNI/版本/密码套件/ALPN、JA3/JA4、X.509 证书、TLS/证书页面；3b-2（待规划）：文件提取、明文凭据与令牌 | 3a **已完成**（第 10 份计划，2026-12-16 合并，提交 `c5dee65`）；3b-1 **已完成**（第 11 份计划，2026-12-16 合并，提交 `9b4be2f`）；3b-2 **已完成**（第 12 份计划，2026-12-17 合并，提交 `e6cd6ea`） |
-| 4. TCP/UDP 流与取证基础 | 流重组与 Follow Stream、RTT/重传/状态/排序；主机清单页、凭据/文件页 | 待规划 |
+| 4. TCP/UDP 流与取证基础 | 4a（第 13 份计划）：TCP/UDP 流聚合（状态/RTT/重传/排序）、Follow Stream 重组与 API、前端流分析与追踪流抽屉；4b（待规划）：主机清单/取证页面（凭据/文件页已在第 12 份计划交付） | 4a 计划已编写（第 13 份计划）；4b 待规划 |
 | 5. 安全分析与研判 | 安全诊断规则引擎、威胁研判 IoC/ATT&CK、态势研判告警队列与攻击链、案件/证据导出、资产风险榜 | 待规划 |
 | 6. 报告与平台能力 | Markdown/HTML/JSON/CSV/pcap/IoC 报告导出、工作区换文件、顶部吞吐缩略时间轴、帮助、中/英文切换、TLS 密钥导入与解密、HTTP/2 明文还原 | 待规划 |
 
@@ -1207,3 +1207,60 @@ TCP 异常以方向流 `(src_ip, src_port, dst_ip, dst_port)` 为状态单位，
 - 提取的文件页（`web/src/pages/workspace/AppFiles/index.tsx`）：KPI（文件总数/总大小）；表格列序号、文件名、来源、类型、大小、魔数、SHA-256 短摘要（title 全摘要）、下载链接（`fileDownloadURL`，`download`）；服务端分页同上；加载/错误/空状态、陈旧数据提示与活动刷新同上。
 - Playwright 验收追加第三个独立用例：上传 4 帧夹具（HTTP 请求 Bearer+Cookie+表单；HTTP 200 响应 Set-Cookie 与 `secret.txt` 文件体 `hello world`；HTTP Basic 请求；FTP `USER/PASS`），断言明文凭据页 6 行及关键值/来源/KPI、点击首行跳转数据包页显示 2 包、文件页 1 行（`secret.txt`、`text/plain`、11 B、魔数）并可下载得到 `hello world` 与文件名 `capture-<id>-file-<sha>-secret.txt`；既有验收用例保留。
 - 本阶段明确限制：HTTP 凭据/文件仅对端口 80 解码出的单包 HTTP 消息提取；表单仅 `application/x-www-form-urlencoded`；文件仅 HTTP 响应体且单文件上限 1 MiB、超过则跳过；FTP 仅端口 21 服务识别的单包 `USER`/`PASS` 行；TLS 加密数据不解密；Telnet/SNMP/SMTP 等其他协议明文凭据与 HTTP 非标准端口/跨段重组留待后续；旧捕获不自动重解析。
+
+### 17.7 阶段 4a：TCP/UDP 流分析与 Follow Stream（第 13 份计划）
+
+本阶段落地路线图第 4 阶段的流分析部分：从既有 `packets` 元数据查询时聚合 TCP/UDP 流（规范化端点、包/字节双向统计、TCP 状态、握手 RTT、重传/异常计数、服务、持续时间与速率、排序/分页/汇总），从 `packet_details.raw` 重组单条流的双向载荷并提供 Follow Stream API，前端新增“流分析”页面与追踪流抽屉。**不新增数据库迁移**：流列表基于 `packets` 表字段，Follow Stream 基于已保存的原始帧；主机清单/取证页面留到阶段 4b（第 14 份计划）。与既有阶段相同，流重组的 TCP 序列窗口按 32 位差值处理、缺口以零填充、单方向上限 2 MiB；不做 HTTP/TLS 解密与跨抓包重组。
+
+#### 17.7.1 流模型与纯聚合/重组包（`internal/model`、`internal/flow`）
+
+- `internal/model/flow.go`：
+  - `FlowSort` 字符串枚举 `bytes`、`packets`、`start`、`duration`、`retrans`、`rtt`（`Valid()`/`Effective()` 默认 `bytes`）。
+  - `Flow {transport, a_ip, a_port, b_ip, b_port, service, state, packets, bytes, packets_ab, bytes_ab, packets_ba, bytes_ba, first_ts, last_ts, duration_s, rate_bps, rtt_ms, retrans, dup_ack, zero_window, gap}`：`transport` 为 `"TCP"`/`"UDP"`；`A`/`B` 为规范排序端点，端口始终为数字；`first_ts`/`last_ts` 为 `*NanoTime`（缺失 `null`）；`rtt_ms` 为 `*float64`（不可用 `null`）；`packets`/`bytes` 为双向合计，`*_ab`/`*_ba` 为 A→B/B→A 方向。
+  - `FlowSummary {flows, tcp, udp, established, retrans, avg_rtt_ms}`；`FlowReport {total, items, summary}`。
+  - `FlowStream {transport, a_ip, a_port, b_ip, b_port, direction, a_to_b, b_to_a, a_to_b_bytes, b_to_a_bytes, truncated}`：`a_to_b`/`b_to_a` 为重组字节的 Base64；字节数为解码后的长度（截断时为实际保留长度）。
+- `internal/flow`：
+  - `CanonicalEndpoints(ip1,p1,ip2,p2)` 以端点键 `ip:五位数零填充端口` 字典序确定 A/B（相同端点按键相等保持输入顺序）。
+  - `BuildFlows(packets []PacketInfo) []model.Flow`：按 `Seq` 升序处理（输入可乱序）；只纳入 `Transport` 大小写归一后为 TCP/UDP 的包；按 `(transport, A, B)` 聚合。累计双向包数/`WireLen`、首个非空 `Service`、时间戳最小/最大、`duration_s = round((last-first)/1e6)/1000`（秒，3 位小数）、`rate_bps = round(bytes*8/duration_s)`（仅 duration > 0）。
+    - TCP 状态（大写）：`RESET`（出现过 RST）> `CLOSED`（双向 FIN）> `CLOSING`（任一方向 FIN）> `SYN_SENT`（有 SYN 无 SYN-ACK）> `SYN_RECV`（有 SYN+SYN-ACK 但无后续非 SYN ACK）> `ESTABLISHED`（完成握手或抓包中途出现 ACK/载荷）> `UNKNOWN`。握手 RTT 为首个无 ACK 的 SYN 时间戳到首个 SYN+ACK 时间戳的差值（毫秒，3 位小数）；缺少任一或差值为负时 `rtt_ms=null`。`Retrans/DupAck/ZeroWindow/Gap` 分别统计 `tcp_anomalies` 四个位（仅 TCP；UDP 全部为 0 且 `state=""`、`rtt_ms=null`）。
+  - `FilterFlows(flows, transport)`：空/`all` 返回副本；`tcp`/`udp` 大小写不敏感过滤（无匹配返回非 nil 空切片）。
+  - `SortFlows(flows, key, desc)`：默认 `bytes`；`rtt` 排序把 `null` 视为 `-1`；`desc` 仅反转主键比较，相等时按 `(transport, AIP, APort, BIP, BPort)` 升序作为确定性 tie-break。
+  - `SummarizeFlows(flows)`：统计 `flows/tcp/udp/established`（TCP 且状态 `ESTABLISHED`）、`retrans` 总和，`avg_rtt_ms` 为所有非空 RTT 的平均（四舍五入 3 位小数；无 RTT 为 0）。
+  - `ReassembleTCP(segments []TCPSegment, maxBytes int)`：`maxBytes <= 0` 使用默认 `MaxStreamBytes = 2 MiB`；忽略空载荷；以首个段序列号为基准按 `int64(int32(seq-base))` 计算相对偏移并平移最小偏移；按偏移稳定排序（同偏移保持输入顺序）；丢弃完全覆盖的重复段、裁剪部分重叠尾部、对序列缺口补零字节；超过上限截断并返回 `truncated=true`（恰好等于上限且无更多数据不截断）；空输入返回 `nil,false`。
+  - `AssembleUDP(datagrams [][]byte, maxBytes int)`：按抓包顺序拼接非空数据报，超过上限截断并标记 `truncated`。
+  - `SegmentOf(raw []byte, linkType uint32) (Segment, bool)`：用 gopacket 从原始帧提取最外层 TCP（`Seq`、`SYN`、`Payload`）或 UDP（`Payload`）并复制载荷；空/畸形/未知链路类型/解析 panic 返回 `false`。
+
+#### 17.7.2 流查询与 Follow Stream 存储层（`internal/store`）
+
+- `Store.FlowReport(ctx, captureID, transport, sortKey, desc, limit, offset)`：在只读事务中校验捕获存在（`captureExistsTx`，缺失返回包装 `ErrNotFound`），查询该捕获中 IPv4/IPv6、TCP/UDP、源/目的 IP 非空且两端端口非空的包（列 `seq, ts_ns, src_ip, dst_ip, src_port, dst_port, transport, tcp_flags, tcp_anomalies, payload_len, wire_len, service`，按 `seq` 排序）；组装 `flow.PacketInfo` 后调用 `BuildFlows`/`FilterFlows`/`SummarizeFlows`/`SortFlows`；`total` 与 `summary` 在分页前计算；`limit <= 0` 返回非 nil 空 `items`（保留 total/summary）；负 `offset` 钳制为 0；`offset` 越界返回空 `items`；空捕获返回全零/空数组；端口越界行跳过。
+- `Store.FlowStream(ctx, captureID, transport, ip1, port1, ip2, port2, direction)`：
+  - 校验 `transport` 为 `tcp`/`udp`，`direction` 为空/`both`/`a_to_b`/`b_to_a`（否则返回错误）；通过 `GetCapture` 取链路类型（缺失返回 `ErrNotFound`）；用 `flow.CanonicalEndpoints` 规范化请求端点（请求可交换方向传入，响应始终返回规范 A/B）。
+  - 查询 `packets JOIN packet_details` 中匹配该流任一端点方向的包（按 `seq`，读取 `src_ip/src_port/dst_ip/dst_port/tcp_flags/raw`）；无任何匹配包返回包装 `ErrNotFound`。对每行用 `flow.SegmentOf(raw, capture.LinkType)` 提取载荷：原始帧畸形/传输层不匹配则跳过；TCP 段若有 `SYN` 则载荷起始序列号 `Seq+1`，空载荷跳过并分别归入 A→B/B→A；UDP 载荷按抓包顺序分别归入两方向。
+  - 根据 `direction` 重组选中方向（`both` 两者），TCP 用 `ReassembleTCP`、UDP 用 `AssembleUDP`，上限 `flow.MaxStreamBytes`；结果 Base64 编码（空为 `""`），字节数为解码后长度，`truncated` 为任一选中方向截断。
+- 无表结构变更；活动捕获仍为查询时聚合。
+
+#### 17.7.3 流 API
+
+新增 GET 路由（错误结构、405 规则沿用既有）：
+
+- `GET /api/v1/captures/{id}/flows?transport=&sort=&order=&limit=&offset=`：
+  - `transport` 默认 `all`（`all`/`tcp`/`udp`）；`sort` 默认 `bytes`（`bytes`/`packets`/`start`/`duration`/`retrans`/`rtt`）；`order` 默认 `desc`（`asc`/`desc`）；`limit` 默认 200、1–1000；`offset` 默认 0、0–1073741824；非法值 400 `bad_request`；捕获缺失 404；返回 `FlowReport` JSON。
+- `GET /api/v1/captures/{id}/flows/stream?transport=&a_ip=&a_port=&b_ip=&b_port=&direction=`：
+  - `transport` 必填 `tcp`/`udp`；`a_ip`/`b_ip` 必填且通过 `netip.ParseAddr` 校验；`a_port`/`b_port` 必填 0–65535；`direction` 默认 `both`（`both`/`a_to_b`/`b_to_a`）；缺失或非法返回 400 `bad_request`；捕获或流缺失 404 `not_found`；返回 `FlowStream` JSON（Base64 载荷）。
+- 两个路由加入 405 方法表（`Allow: GET`）。
+
+#### 17.7.4 前端流分析与 Follow Stream
+
+- `web/src/api/types.ts`：新增 `Flow`、`FlowSummary`、`FlowReport`、`FlowStream` 类型（与后端 JSON 字段一致）。
+- `web/src/api/traffic.ts`：`FlowTransport`/`FlowSort`/`FlowDirection` 类型；`getFlows(captureId,{transport='all',sort='bytes',order='desc',limit=50,offset=0})` 与 `getFlowStream(captureId,{transport,a_ip,a_port,b_ip,b_port,direction='both'})`。
+- `web/src/lib/flows.ts`：`flowFilter(flow)`（`tcp`/`udp` 谓词 + 两端 `ip.addr==` + 去重 `tcp.port`/`udp.port`）；`decodeFlowStreamText(base64)`（解码字节：保留 `	`/`
+`/`
+` 与可打印 ASCII 0x20–0x7e，其余替换为 `.`；非法 Base64 返回空串）；配单元测试。
+- 工作区侧栏“流量”分组新增 `流分析`（`/flows`）；`App.tsx` 注册子路由。
+- 流分析页（`web/src/pages/workspace/Flows/index.tsx`）：
+  - 摘要 KPI（流总数/TCP 流/UDP 流/已建立/重传包/平均 RTT，平均 RTT 在 >0 时显示 1 位小数 ms，否则 `—`）；传输层 Tabs（全部/TCP/UDP，切换重置页码）。
+  - 表格列传输层标签、端点 A `ip:port`、端点 B `ip:port`、服务、状态标签（ESTABLISHED/SYN_SENT/SYN_RECV/CLOSING/CLOSED/RESET/UNKNOWN 颜色映射，UDP 显示 `—`）、包数、字节数、重传、RTT（ms 1 位小数或 `—`）、持续、开始时间、操作“追踪流”按钮；服务端排序（包数/字节/重传/RTT/持续/开始，默认 bytes desc）与服务端分页（默认 50，页大小 50/100/200，`total` 用 API）；点击行跳转数据包页 `filter=flowFilter(flow)`；“追踪流”按钮阻止行点击并打开抽屉。
+  - 追踪流抽屉（`Drawer`，标题 `追踪流 <A> ↔ <B>`，宽 720）：查询 `/flows/stream?direction=both`，Tabs（双方/A → B/B → A）；双方按两个方向显示 A→B 与 B→A 解密文本（无载荷显示 `（无载荷）`）与各自字节数，单方向 Tab 显示对应文本/字节；超过 2 MiB 显示截断警告；加载/错误/陈旧数据提示；关闭后清空选中流。
+  - 流列表与追踪流查询键均以 `['traffic', ...]` 开头，复用既有活动捕获 1 秒轮询与进入终态时 `['traffic']` 失效；加载/错误/空状态/陈旧数据保留旧表与既有页面一致。
+- Playwright 验收追加第四个独立用例：上传 7 帧 `buildFlowsPcap()` 夹具（TCP SYN、5ms 后 SYN+ACK、ACK、`hello ` 数据、`world` 反向数据、重复 `hello ` 触发重传异常、UDP `datagram` 到端口 9999），断言流分析页 2 行、ESTABLISHED、`5.0 ms`、UDP 行、KPI 文案；点击 TCP 行跳转数据包页显示 6 个包；返回后点击“追踪流”断言抽屉显示 `hello`/`world`/`6 B`/`5 B`，切到 `B → A` 只显示 `world`，关闭后再追踪 UDP 行显示 `datagram`；既有 3 个验收用例保留。
+- 本阶段明确限制：流列表仅覆盖 IPv4/IPv6 且两端端口已知的 TCP/UDP 包；TCP 状态与握手 RTT 为启发式简化（非完整状态机、不基于数据包 RTT 估算）；TCP 重组仅基于抓包内原始帧载荷、按 32 位序列差值窗口排序，缺口补零，单方向上限 2 MiB，不做 HTTP/TLS 等应用层解密；UDP 按抓包顺序拼接；流列表为查询时全量扫描聚合（活动捕获 1 Hz 轮询重复聚合，后续可缓存/预聚合）；旧捕获无需迁移即可计算流。
