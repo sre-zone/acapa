@@ -308,6 +308,9 @@ func (s *Store) SetAlertTriage(ctx context.Context, captureID int64, alertID, st
 		captureID, alertID, status, note, now); err != nil {
 		return nil, fmt.Errorf("save triage of alert %s in capture %d: %w", alertID, captureID, err)
 	}
+	if err := insertAuditTx(ctx, tx, captureID, "triage", alertID, "status="+status, now); err != nil {
+		return nil, fmt.Errorf("audit triage of alert %s in capture %d: %w", alertID, captureID, err)
+	}
 	if err := tx.Commit(); err != nil {
 		return nil, fmt.Errorf("commit triage of alert %s in capture %d: %w", alertID, captureID, err)
 	}
@@ -363,6 +366,9 @@ func (s *Store) CreateSuppression(ctx context.Context, captureID int64, ruleID, 
 	if created > 0 {
 		sup.CreatedAt = model.NewNanoTime(time.Unix(0, created).UTC())
 	}
+	if err := insertAuditTx(ctx, tx, captureID, "suppression.create", ruleID, "value="+value, now); err != nil {
+		return nil, fmt.Errorf("audit suppression of capture %d: %w", captureID, err)
+	}
 	if err := tx.Commit(); err != nil {
 		return nil, fmt.Errorf("commit suppression of capture %d: %w", captureID, err)
 	}
@@ -379,6 +385,15 @@ func (s *Store) DeleteSuppression(ctx context.Context, captureID, suppressionID 
 	if err := captureExistsTx(ctx, tx, captureID); err != nil {
 		return err
 	}
+	var ruleID, value string
+	err = tx.QueryRowContext(ctx, `SELECT rule_id, value FROM capture_suppressions WHERE capture_id = ? AND id = ?`,
+		captureID, suppressionID).Scan(&ruleID, &value)
+	if err == sql.ErrNoRows {
+		return fmt.Errorf("suppression %d of capture %d: %w", suppressionID, captureID, ErrNotFound)
+	}
+	if err != nil {
+		return fmt.Errorf("query suppression %d of capture %d: %w", suppressionID, captureID, err)
+	}
 	res, err := tx.ExecContext(ctx, `DELETE FROM capture_suppressions WHERE capture_id = ? AND id = ?`, captureID, suppressionID)
 	if err != nil {
 		return fmt.Errorf("delete suppression %d of capture %d: %w", suppressionID, captureID, err)
@@ -389,6 +404,10 @@ func (s *Store) DeleteSuppression(ctx context.Context, captureID, suppressionID 
 	}
 	if changed == 0 {
 		return fmt.Errorf("suppression %d of capture %d: %w", suppressionID, captureID, ErrNotFound)
+	}
+	now := time.Now().UTC().UnixNano()
+	if err := insertAuditTx(ctx, tx, captureID, "suppression.delete", ruleID, "value="+value, now); err != nil {
+		return fmt.Errorf("audit delete suppression %d of capture %d: %w", suppressionID, captureID, err)
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit delete suppression %d of capture %d: %w", suppressionID, captureID, err)
