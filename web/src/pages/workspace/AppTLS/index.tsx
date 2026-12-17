@@ -10,16 +10,11 @@ import type { Capture, Certificate, TLSSession } from '../../../api/types';
 import { tlsSessionFilter } from '../../../lib/app';
 import { formatCount } from '../../../lib/format';
 import { formatLocalDateTime } from '../../../lib/time';
+import { useI18n } from '../../../i18n';
 
 function endpoint(ip: string, port: number | null): string {
   if (!ip) return '—';
   return port === null ? ip : `${ip}:${port}`;
-}
-
-function sessionState(tx: TLSSession) {
-  if (tx.responded) return <Tag color="success">匹配</Tag>;
-  if (tx.client_seq > 0) return <Tag color="warning">未完成</Tag>;
-  return <Tag color="magenta">孤立响应</Tag>;
 }
 
 function shortDigest(sha: string): string {
@@ -28,6 +23,7 @@ function shortDigest(sha: string): string {
 
 export default function AppTLS() {
   const capture = useOutletContext<Capture>();
+  const { t } = useI18n();
   const navigate = useNavigate();
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(50);
@@ -45,27 +41,33 @@ export default function AppTLS() {
     refetchInterval: polling,
   });
 
+  const sessionState = (tx: TLSSession) => {
+    if (tx.responded) return <Tag color="success">{t('app.status.matched')}</Tag>;
+    if (tx.client_seq > 0) return <Tag color="warning">{t('app.status.incomplete')}</Tag>;
+    return <Tag color="magenta">{t('app.status.orphan')}</Tag>;
+  };
+
   const sessionColumns: TableProps<TLSSession>['columns'] = [
     {
-      title: '序号',
+      title: t('app.col.seq'),
       key: 'seq',
       width: 80,
       align: 'right',
       render: (_, tx) => <span className="mono">{tx.client_seq || tx.server_seq}</span>,
     },
-    { title: '客户端', key: 'client', width: 170, ellipsis: true, render: (_, tx) => <span className="mono">{endpoint(tx.client_ip, tx.client_port)}</span> },
-    { title: '服务器', key: 'server', width: 170, ellipsis: true, render: (_, tx) => <span className="mono">{endpoint(tx.server_ip, tx.server_port)}</span> },
+    { title: t('app.col.client'), key: 'client', width: 170, ellipsis: true, render: (_, tx) => <span className="mono">{endpoint(tx.client_ip, tx.client_port)}</span> },
+    { title: t('app.col.server'), key: 'server', width: 170, ellipsis: true, render: (_, tx) => <span className="mono">{endpoint(tx.server_ip, tx.server_port)}</span> },
     { title: 'SNI', key: 'sni', width: 170, ellipsis: true, render: (_, tx) => <span className="mono">{tx.sni || '—'}</span> },
-    { title: '版本', key: 'version', width: 90, render: (_, tx) => <span className="mono">{tx.version || '—'}</span> },
-    { title: '密码套件', key: 'cipher', width: 100, render: (_, tx) => <span className="mono">{tx.cipher || '—'}</span> },
+    { title: t('app.tls.col.version'), key: 'version', width: 90, render: (_, tx) => <span className="mono">{tx.version || '—'}</span> },
+    { title: t('app.tls.col.cipher'), key: 'cipher', width: 100, render: (_, tx) => <span className="mono">{tx.cipher || '—'}</span> },
     { title: 'ALPN', key: 'alpn', width: 90, render: (_, tx) => <span className="mono">{tx.alpn || '—'}</span> },
     { title: 'JA3', key: 'ja3', width: 130, ellipsis: true, render: (_, tx) => <span className="mono" title={tx.ja3}>{tx.ja3 || '—'}</span> },
     { title: 'JA4', key: 'ja4', ellipsis: true, render: (_, tx) => <span className="mono" title={tx.ja4}>{tx.ja4 || '—'}</span> },
-    { title: '结果', key: 'state', width: 90, render: (_, tx) => sessionState(tx) },
+    { title: t('app.col.result'), key: 'state', width: 90, render: (_, tx) => sessionState(tx) },
   ];
 
   const certColumns: TableProps<Certificate>['columns'] = [
-    { title: '序号', key: 'seq', width: 70, align: 'right', render: (_, cert) => <span className="mono">{cert.seq}</span> },
+    { title: t('app.col.seq'), key: 'seq', width: 70, align: 'right', render: (_, cert) => <span className="mono">{cert.seq}</span> },
     {
       title: 'Subject',
       key: 'subject',
@@ -80,9 +82,9 @@ export default function AppTLS() {
       ellipsis: true,
       render: (_, cert) => <span className="mono" title={cert.issuer}>{cert.issuer_cn || cert.issuer || '—'}</span>,
     },
-    { title: '序列号', key: 'serial', width: 100, ellipsis: true, render: (_, cert) => <span className="mono">{cert.serial || '—'}</span> },
+    { title: t('app.tls.col.serial'), key: 'serial', width: 100, ellipsis: true, render: (_, cert) => <span className="mono">{cert.serial || '—'}</span> },
     {
-      title: '有效期',
+      title: t('app.tls.col.validity'),
       key: 'validity',
       width: 155,
       render: (_, cert) => (
@@ -91,9 +93,9 @@ export default function AppTLS() {
         </span>
       ),
     },
-    { title: '签名算法', key: 'sig', width: 120, render: (_, cert) => <span className="mono">{cert.signature_algorithm || '—'}</span> },
+    { title: t('app.tls.col.signatureAlgorithm'), key: 'sig', width: 120, render: (_, cert) => <span className="mono">{cert.signature_algorithm || '—'}</span> },
     {
-      title: '公钥',
+      title: t('app.tls.col.publicKey'),
       key: 'key',
       width: 120,
       render: (_, cert) => (
@@ -103,7 +105,7 @@ export default function AppTLS() {
       ),
     },
     { title: 'SAN', key: 'san', ellipsis: true, render: (_, cert) => <span className="mono">{cert.sans.length > 0 ? cert.sans.join(', ') : '—'}</span> },
-    { title: '自签', key: 'self', width: 70, render: (_, cert) => (cert.self_signed ? <Tag color="warning">自签</Tag> : '—') },
+    { title: t('app.tls.selfSigned'), key: 'self', width: 70, render: (_, cert) => (cert.self_signed ? <Tag color="warning">{t('app.tls.selfSigned')}</Tag> : '—') },
     {
       title: 'SHA-256',
       key: 'sha',
@@ -111,12 +113,12 @@ export default function AppTLS() {
       render: (_, cert) => <span className="mono" title={cert.sha256}>{shortDigest(cert.sha256)}</span>,
     },
     {
-      title: '操作',
+      title: t('common.operation'),
       key: 'download',
       width: 80,
       render: (_, cert) => (
         <a href={certificateDownloadURL(capture.id, cert.sha256)} download>
-          下载
+          {t('app.download')}
         </a>
       ),
     },
@@ -130,14 +132,14 @@ export default function AppTLS() {
       </div>
     );
   } else if (tlsQuery.isError && !tlsQuery.data) {
-    tlsBody = <Alert type="error" showIcon message="加载 TLS 分析失败" description={errorMessage(tlsQuery.error)} />;
+    tlsBody = <Alert type="error" showIcon message={t('app.tls.loadError')} description={errorMessage(tlsQuery.error)} />;
   } else if (!tlsQuery.data || tlsQuery.data.total === 0) {
     tlsBody = (
       <>
         {tlsQuery.isError && tlsQuery.data && (
-          <Alert type="error" showIcon message="加载 TLS 分析失败" description={errorMessage(tlsQuery.error)} style={{ marginBottom: 12 }} />
+          <Alert type="error" showIcon message={t('app.tls.loadError')} description={errorMessage(tlsQuery.error)} style={{ marginBottom: 12 }} />
         )}
-        <Empty description="暂无 TLS 会话数据" />
+        <Empty description={t('app.tls.empty')} />
       </>
     );
   } else {
@@ -145,18 +147,18 @@ export default function AppTLS() {
     tlsBody = (
       <>
         {tlsQuery.isError && (
-          <Alert type="error" showIcon message="加载 TLS 分析失败" description={errorMessage(tlsQuery.error)} style={{ marginBottom: 12 }} />
+          <Alert type="error" showIcon message={t('app.tls.loadError')} description={errorMessage(tlsQuery.error)} style={{ marginBottom: 12 }} />
         )}
         <div className="kpi-grid">
           <div className="kpi-card"><div className="kpi-label">ClientHello</div><div className="kpi-value mono">{formatCount(summary.client_hellos)}</div></div>
           <div className="kpi-card"><div className="kpi-label">ServerHello</div><div className="kpi-value mono">{formatCount(summary.server_hellos)}</div></div>
-          <div className="kpi-card"><div className="kpi-label">匹配握手</div><div className="kpi-value mono">{formatCount(summary.matched)}</div></div>
-          <div className="kpi-card"><div className="kpi-label">未完成</div><div className="kpi-value mono">{formatCount(summary.incomplete)}</div></div>
-          <div className="kpi-card"><div className="kpi-label">孤立响应</div><div className="kpi-value mono">{formatCount(summary.orphans)}</div></div>
-          <div className="kpi-card"><div className="kpi-label">唯一 SNI</div><div className="kpi-value mono">{formatCount(summary.unique_sni)}</div></div>
-          <div className="kpi-card"><div className="kpi-label">旧版本握手</div><div className="kpi-value mono">{formatCount(summary.old_versions)}</div></div>
-          <div className="kpi-card"><div className="kpi-label">证书总数</div><div className="kpi-value mono">{formatCount(certQuery.data?.total ?? 0)}</div></div>
-          <div className="kpi-card"><div className="kpi-label">自签证书</div><div className="kpi-value mono">{formatCount(certQuery.data?.self_signed ?? 0)}</div></div>
+          <div className="kpi-card"><div className="kpi-label">{t('app.tls.kpi.matched')}</div><div className="kpi-value mono">{formatCount(summary.matched)}</div></div>
+          <div className="kpi-card"><div className="kpi-label">{t('app.tls.kpi.incomplete')}</div><div className="kpi-value mono">{formatCount(summary.incomplete)}</div></div>
+          <div className="kpi-card"><div className="kpi-label">{t('app.tls.kpi.orphans')}</div><div className="kpi-value mono">{formatCount(summary.orphans)}</div></div>
+          <div className="kpi-card"><div className="kpi-label">{t('app.tls.kpi.uniqueSni')}</div><div className="kpi-value mono">{formatCount(summary.unique_sni)}</div></div>
+          <div className="kpi-card"><div className="kpi-label">{t('app.tls.kpi.oldVersions')}</div><div className="kpi-value mono">{formatCount(summary.old_versions)}</div></div>
+          <div className="kpi-card"><div className="kpi-label">{t('app.tls.kpi.certTotal')}</div><div className="kpi-value mono">{formatCount(certQuery.data?.total ?? 0)}</div></div>
+          <div className="kpi-card"><div className="kpi-label">{t('app.tls.kpi.selfSigned')}</div><div className="kpi-value mono">{formatCount(certQuery.data?.self_signed ?? 0)}</div></div>
         </div>
         <Table<TLSSession>
           rowKey={(tx) => `${tx.client_ip}-${tx.client_port}-${tx.client_seq}-${tx.server_seq}`}
@@ -176,7 +178,7 @@ export default function AppTLS() {
             total: tlsQuery.data.total,
             showSizeChanger: true,
             pageSizeOptions: ['50', '100', '200'],
-            showTotal: (total) => `共 ${formatCount(total)} 条`,
+            showTotal: (total) => t('common.total', { total: formatCount(total) }),
             onChange: (nextPage, nextSize) => {
               if (nextSize !== pageSize) {
                 setPage(1);
@@ -200,21 +202,21 @@ export default function AppTLS() {
       </div>
     );
   } else if (certQuery.isError && !certQuery.data) {
-    certBody = <Alert type="error" showIcon message="加载证书失败" description={errorMessage(certQuery.error)} />;
+    certBody = <Alert type="error" showIcon message={t('app.tls.certLoadError')} description={errorMessage(certQuery.error)} />;
   } else if (!certQuery.data || certQuery.data.total === 0) {
     certBody = (
       <>
         {certQuery.isError && certQuery.data && (
-          <Alert type="error" showIcon message="加载证书失败" description={errorMessage(certQuery.error)} style={{ marginBottom: 12 }} />
+          <Alert type="error" showIcon message={t('app.tls.certLoadError')} description={errorMessage(certQuery.error)} style={{ marginBottom: 12 }} />
         )}
-        <Empty description="暂无证书数据" />
+        <Empty description={t('app.tls.certEmpty')} />
       </>
     );
   } else {
     certBody = (
       <>
         {certQuery.isError && (
-          <Alert type="error" showIcon message="加载证书失败" description={errorMessage(certQuery.error)} style={{ marginBottom: 12 }} />
+          <Alert type="error" showIcon message={t('app.tls.certLoadError')} description={errorMessage(certQuery.error)} style={{ marginBottom: 12 }} />
         )}
         <Table<Certificate>
           rowKey={(cert) => cert.sha256}
@@ -229,7 +231,7 @@ export default function AppTLS() {
             total: certQuery.data.total,
             showSizeChanger: true,
             pageSizeOptions: ['50', '100', '200'],
-            showTotal: (total) => `共 ${formatCount(total)} 张`,
+            showTotal: (total) => t('app.tls.certTotal', { total: formatCount(total) }),
             onChange: (nextPage, nextSize) => {
               if (nextSize !== certPageSize) {
                 setCertPage(1);
@@ -247,10 +249,10 @@ export default function AppTLS() {
 
   return (
     <div>
-      <Card title="TLS 分析" extra={<span className="page-subtitle">ClientHello/ServerHello 按 TCP 连接配对；点击行查看相关数据包</span>}>
+      <Card title={t('app.tls.title')} extra={<span className="page-subtitle">{t('app.tls.subtitle')}</span>}>
         {tlsBody}
       </Card>
-      <Card title="证书" style={{ marginTop: 16 }} extra={<span className="page-subtitle">解析 TLS Certificate 消息中的 X.509 证书；点击下载获取 DER 文件</span>}>
+      <Card title={t('app.tls.certTitle')} style={{ marginTop: 16 }} extra={<span className="page-subtitle">{t('app.tls.certSubtitle')}</span>}>
         {certBody}
       </Card>
     </div>

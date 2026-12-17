@@ -7,22 +7,18 @@ import { errorMessage } from '../../../api/client';
 import { getCredentialReport } from '../../../api/app';
 import { isActiveStatus } from '../../../api/hooks';
 import type { Capture, CredentialInfo } from '../../../api/types';
-import { credentialFilter } from '../../../lib/app';
+import { credentialFilter, credentialSourceLabel } from '../../../lib/app';
 import { formatCount } from '../../../lib/format';
+import { useI18n } from '../../../i18n';
 
-const SOURCE_LABELS: Record<string, { label: string; color: string }> = {
-  http_basic: { label: 'HTTP Basic', color: 'blue' },
-  http_bearer: { label: 'HTTP Bearer', color: 'purple' },
-  http_cookie: { label: 'HTTP Cookie', color: 'cyan' },
-  http_set_cookie: { label: 'HTTP Set-Cookie', color: 'geekblue' },
-  http_form: { label: 'HTTP 表单', color: 'gold' },
-  ftp: { label: 'FTP', color: 'orange' },
+const CREDENTIAL_SOURCE_COLORS: Record<string, string> = {
+  http_basic: 'blue',
+  http_bearer: 'purple',
+  http_cookie: 'cyan',
+  http_set_cookie: 'geekblue',
+  http_form: 'gold',
+  ftp: 'orange',
 };
-
-function sourceTag(source: string) {
-  const item = SOURCE_LABELS[source];
-  return <Tag color={item?.color}>{item?.label ?? (source || '—')}</Tag>;
-}
 
 function endpoint(ip: string, port: number | null): string {
   if (!ip) return '—';
@@ -31,6 +27,7 @@ function endpoint(ip: string, port: number | null): string {
 
 export default function AppCredentials() {
   const capture = useOutletContext<Capture>();
+  const { t, lang } = useI18n();
   const navigate = useNavigate();
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(50);
@@ -41,10 +38,15 @@ export default function AppCredentials() {
   });
 
   const columns: TableProps<CredentialInfo>['columns'] = [
-    { title: '序号', key: 'seq', width: 70, align: 'right', render: (_, tx) => <span className="mono">{tx.seq}</span> },
-    { title: '来源', key: 'source', width: 140, render: (_, tx) => sourceTag(tx.source) },
+    { title: t('app.col.seq'), key: 'seq', width: 70, align: 'right', render: (_, tx) => <span className="mono">{tx.seq}</span> },
     {
-      title: '客户端',
+      title: t('app.credentials.col.source'),
+      key: 'source',
+      width: 140,
+      render: (_, tx) => <Tag color={CREDENTIAL_SOURCE_COLORS[tx.source]}>{credentialSourceLabel(tx.source, lang)}</Tag>,
+    },
+    {
+      title: t('app.col.client'),
       key: 'client',
       width: 170,
       ellipsis: true,
@@ -54,7 +56,7 @@ export default function AppCredentials() {
           : <span className="mono">{endpoint(tx.src_ip, tx.src_port)}</span>,
     },
     {
-      title: '服务器',
+      title: t('app.col.server'),
       key: 'server',
       width: 170,
       ellipsis: true,
@@ -63,17 +65,17 @@ export default function AppCredentials() {
           ? <span className="mono">{endpoint(tx.src_ip, tx.src_port)}</span>
           : <span className="mono">{endpoint(tx.dst_ip, tx.dst_port)}</span>,
     },
-    { title: '用户名', key: 'username', width: 140, ellipsis: true, render: (_, tx) => <span className="mono">{tx.username || '—'}</span> },
-    { title: '密码', key: 'password', width: 160, ellipsis: true, render: (_, tx) => <span className="mono">{tx.password || '—'}</span> },
-    { title: '令牌', key: 'token', ellipsis: true, render: (_, tx) => <span className="mono" title={tx.token}>{tx.token || '—'}</span> },
-    { title: '详情', key: 'detail', width: 170, ellipsis: true, render: (_, tx) => <span className="mono">{tx.detail || '—'}</span> },
+    { title: t('app.credentials.col.username'), key: 'username', width: 140, ellipsis: true, render: (_, tx) => <span className="mono">{tx.username || '—'}</span> },
+    { title: t('app.credentials.col.password'), key: 'password', width: 160, ellipsis: true, render: (_, tx) => <span className="mono">{tx.password || '—'}</span> },
+    { title: t('app.credentials.col.token'), key: 'token', ellipsis: true, render: (_, tx) => <span className="mono" title={tx.token}>{tx.token || '—'}</span> },
+    { title: t('app.credentials.col.detail'), key: 'detail', width: 170, ellipsis: true, render: (_, tx) => <span className="mono">{tx.detail || '—'}</span> },
   ];
 
   const staleErrorAlert = query.isError && query.data && (
     <Alert
       type="error"
       showIcon
-      message="加载明文凭据失败"
+      message={t('app.credentials.loadError')}
       description={errorMessage(query.error)}
       style={{ marginBottom: 12 }}
     />
@@ -87,12 +89,12 @@ export default function AppCredentials() {
       </div>
     );
   } else if (query.isError && !query.data) {
-    body = <Alert type="error" showIcon message="加载明文凭据失败" description={errorMessage(query.error)} />;
+    body = <Alert type="error" showIcon message={t('app.credentials.loadError')} description={errorMessage(query.error)} />;
   } else if (!query.data || query.data.total === 0) {
     body = (
       <>
         {staleErrorAlert}
-        <Empty description="暂无明文凭据数据" />
+        <Empty description={t('app.credentials.empty')} />
       </>
     );
   } else {
@@ -100,9 +102,9 @@ export default function AppCredentials() {
       <>
         {staleErrorAlert}
         <div className="kpi-grid">
-          <div className="kpi-card"><div className="kpi-label">凭据总数</div><div className="kpi-value mono">{formatCount(query.data.total)}</div></div>
-          <div className="kpi-card"><div className="kpi-label">含密码</div><div className="kpi-value mono">{formatCount(query.data.with_password)}</div></div>
-          <div className="kpi-card"><div className="kpi-label">含令牌</div><div className="kpi-value mono">{formatCount(query.data.with_token)}</div></div>
+          <div className="kpi-card"><div className="kpi-label">{t('app.credentials.kpi.total')}</div><div className="kpi-value mono">{formatCount(query.data.total)}</div></div>
+          <div className="kpi-card"><div className="kpi-label">{t('app.credentials.kpi.withPassword')}</div><div className="kpi-value mono">{formatCount(query.data.with_password)}</div></div>
+          <div className="kpi-card"><div className="kpi-label">{t('app.credentials.kpi.withToken')}</div><div className="kpi-value mono">{formatCount(query.data.with_token)}</div></div>
         </div>
         <Table<CredentialInfo>
           rowKey={(tx) => `${tx.seq}-${tx.source}-${tx.username}-${tx.token}`}
@@ -122,7 +124,7 @@ export default function AppCredentials() {
             total: query.data.total,
             showSizeChanger: true,
             pageSizeOptions: ['50', '100', '200'],
-            showTotal: (total) => `共 ${formatCount(total)} 条`,
+            showTotal: (total) => t('common.total', { total: formatCount(total) }),
             onChange: (nextPage, nextSize) => {
               if (nextSize !== pageSize) {
                 setPage(1);
@@ -139,7 +141,7 @@ export default function AppCredentials() {
   }
 
   return (
-    <Card title="明文凭据" extra={<span className="page-subtitle">从 HTTP 与 FTP 单包载荷提取；点击行查看相关数据包</span>}>
+    <Card title={t('app.credentials.title')} extra={<span className="page-subtitle">{t('app.credentials.subtitle')}</span>}>
       {body}
     </Card>
   );
