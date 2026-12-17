@@ -188,7 +188,11 @@ func (s *Store) FlowStream(ctx context.Context, captureID int64, transport, ip1 
 		}
 		inputBytes[dir] += int64(len(segment.Payload))
 		if transport == "tcp" {
-			tcpSeg := flow.TCPSegment{Seq: segment.TCPSeq, Payload: segment.Payload}
+			seqStart := segment.TCPSeq
+			if segment.SYN {
+				seqStart++
+			}
+			tcpSeg := flow.TCPSegment{Seq: seqStart, Payload: segment.Payload}
 			if aToB {
 				tcpAB = append(tcpAB, tcpSeg)
 			} else {

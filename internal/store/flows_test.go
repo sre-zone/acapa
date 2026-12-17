@@ -287,19 +287,20 @@ func TestFlowStream(t *testing.T) {
 		t.Errorf("garbage flow stream = %+v, want empty payload", garbageStream)
 	}
 
-	// SYN payload consumes the sequence number after SYN itself.
+	// SYN payload consumes the sequence number after SYN itself: seq 100 SYN payload
+	// byte starts at 101, and the following data segment starts at 102.
 	synRows := []PacketRow{
 		flowRow(1, ts, "10.0.0.1", "10.0.0.2", port(42000), port(80), "TCP", model.TCPFlagSYN, 0, 1, 60, "",
-			flowTCPFrame(t, 42000, 80, 100, true, false, false, []byte("a"))),
+			flowTCPFrame(t, 42000, 80, 100, true, false, false, []byte("X"))),
 		flowRow(2, ts.Add(time.Millisecond), "10.0.0.1", "10.0.0.2", port(42000), port(80), "TCP", model.TCPFlagPSH|model.TCPFlagACK, 0, 1, 60, "",
-			flowTCPFrame(t, 42000, 80, 101, false, true, true, []byte("b"))),
+			flowTCPFrame(t, 42000, 80, 102, false, true, true, []byte("Y"))),
 	}
 	synCapture := seedFlowCaptureRows(t, s, "synflow", synRows)
 	synStream, err := s.FlowStream(ctx, synCapture.ID, "tcp", "10.0.0.1", 42000, "10.0.0.2", 80, "both")
 	if err != nil {
 		t.Fatalf("SYN payload flow stream: %v", err)
 	}
-	if got := decodeBase64(t, synStream.AToB); got != "ab" || synStream.AToBBytes != 2 || synStream.Truncated {
-		t.Errorf("SYN payload a_to_b = %q (bytes=%d, truncated=%v), want ab", got, synStream.AToBBytes, synStream.Truncated)
+	if got := decodeBase64(t, synStream.AToB); got != "XY" || synStream.AToBBytes != 2 || synStream.Truncated {
+		t.Errorf("SYN payload a_to_b = %q (bytes=%d, truncated=%v), want XY", got, synStream.AToBBytes, synStream.Truncated)
 	}
 }
