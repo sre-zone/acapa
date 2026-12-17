@@ -7009,3 +7009,31 @@ git commit -m "feat: add credential and file pages"
 
 ---
 
+
+## 执行后修订（2026-12-17）
+
+按 Subagent-driven 方式在 worktree `app-credentials-files` 执行 7 个任务并 fast-forward 合并到本地 `main`。实现提交为 `4298530`（Task 1）、`c6723b5` + `217c189`（Task 2 与提取边界修复）、`3d5ebf7`（Task 3）、`95b7aae`（Task 4）、`38c1de6` + `2dfba39`（Task 5 与 Content-Type 控制字符修复）、`35d59c4`（Task 6）、`7537895`（Task 7）、`e6cd6ea`（终审收尾修复）。整分支终审结论 **Ready to merge with fixes**（无 Critical，1 个 Important + 若干 Minor），收尾修复后定向复审 Approved / Ready to merge。合并后 `main` 代码提交为 `e6cd6ea`。
+
+### 最终验证（合并后 main，`e6cd6ea`）
+
+- Go：`gofmt -l internal cmd` 无输出，`go vet ./...` 无输出，`go test -count=1 ./...` 全通过，顶层 `--- PASS` 284 行（起点 273）；`go.mod`、`go.sum`、`web/pnpm-lock.yaml` 未变化。
+- 前端：`npx tsc --noEmit` 通过；`pnpm test` 13 个文件 62 个测试通过；`pnpm build` 成功；`pnpm e2e` 3 个 Playwright 验收通过（约 16.0 秒）。
+- 任务评审：Task 1–7 均 Spec/Quality Approved（Task 2 与 Task 5 经一轮修复后定向复审 Approved）；最终整分支终审与收尾补丁复审均通过。
+
+### 裁决与修复记录
+
+1. **Task 2 提取边界 Minor（已修复 `217c189`）**：初审指出 `sanitizeText` 先按旧字节数判断上限导致多字节 UTF-8 字符可能超出 512/255 字节，以及表单同名候选键大小写变体遍历 map 不确定。裁定立即修复：改用 `utf8.RuneLen` 精确限制字节上限；表单键先取精确小写候选键，否则按字典序遍历大小写不敏感匹配键，并在既有测试函数中补边界断言/大小写变体断言（顶层测试数不变）。
+2. **Task 5 Content-Type Minor（已修复 `2dfba39`）**：初审指出 `safeContentType` 仅拒绝 `\r`/`\n`，而 `mime.ParseMediaType` 允许引号参数内的其他控制字符。裁定修复为在 `TrimSpace` 之前拒绝原始长度 >255 及任意 `<0x20`/`0x7f` 字节并回退 `application/octet-stream`，在既有 `TestAppExtractionAPI` 中补 `\x01`/`\x7f` 直接断言。
+3. **终审 Important — FTP 凭据下钻过滤器非法（已修复 `e6cd6ea`）**：`credentialFilter` 对 FTP 来源生成 `ftp`，但 `internal/filter/predicateSQL` 缺少 `ftp` 谓词，点击 FTP 凭据行跳转数据包页会 400。裁定新增 `"ftp": "service = 'ftp'"` 与 `TestCompile` 用例，并在 Playwright 验收中实际点击 FTP 行断言过滤出 1 个包。
+4. **终审 Minor（均已在 `e6cd6ea` 修复）**：
+   - 响应凭据端点显示：`AppCredentials` 对 `source === 'http_set_cookie'` 按响应方向交换显示（客户端取 `dst`、服务器取 `src`），其余来源保持 `src` 客户端/`dst` 服务器；e2e 断言 Set-Cookie 行的客户端/服务器单元格。
+   - `safeContentType`：在 `TrimSpace` 前检查原始长度与控制字节，避免首尾控制字符被裁剪绕过回退；补直接断言（首尾 CRLF/tab、256 字节、合法 charset）。
+   - 报表快照一致性：`CredentialReport`/`FileReport` 的捕获存在检查、计数与分页查询放入同一只读事务（新增 `captureExistsTx` 保持 `ErrNotFound` 包装），避免活动捕获轮询时 count 与 items 跨提交不一致。
+   - 测试缺口：补 nil `ExtractedFile.Data` 插入/报表/下载（空 BLOB）与响应 Content-Type 控制字符去除/255 字节截断断言。
+5. **残余非阻塞项接受**：`captureExistsTx` 与既有 `captureExists` 辅助存在少量重复；测试变量名 `eviltContentType` 拼写瑕疵。两项不影响行为，留待后续顺手整理。
+6. **既有任务评审 Minor 接受**：Task 1 `batch_facts_test` 的清空/级联断言在 Task 4 接入 `insertFacts` 前空泛（Task 4 后已实际覆盖），`ExtractedFile.Data` 的 `json:"-"` 未直接被报表测试序列化（报表使用无 Data 的 `FileInfo`，类型标签已约束）；Task 3 未显式断言响应 `AppFlags` 与非 80 端口 HTTP 负向用例（`prototree.ApplicationLayers` 仅在端口 80 生成 HTTP 层，且 `appFlagsOf` 未改动）；Task 4 未覆盖空端口报表扫描与 `err == sql.ErrNoRows` 风格（与既有 `store/tls.go` 一致，行为正确）。
+7. **明确阶段限制（spec §17.6.5）**：HTTP 凭据/文件仅从端口 80 的单 TCP 包 HTTP 层提取；表单仅 `application/x-www-form-urlencoded` 前 64 KiB；文件仅 HTTP 响应体、上限 1 MiB（超过则跳过但 Set-Cookie 仍提取）、文件名白名单清洗且空名回退 `response-<seq>`；FTP 仅端口 21 服务识别单包 `USER`/`PASS` 行、每段首值优先；TLS 加密内容不解密；Telnet/SNMP/SMTP 等其他协议明文凭据、HTTP 非标准端口与跨段重组留待后续；旧捕获不自动重解析。
+
+### 下一阶段交接
+
+阶段 3（应用层分析）至此完成：3a DNS/HTTP（迁移 004、`/app/dns`/`/app/http`、DNS/HTTP 页面）、3b-1 TLS/证书（迁移 005、`/app/tls`/`/app/certs`、TLS/证书页面）、3b-2 凭据/文件（迁移 006、`/app/credentials`/`/app/files`、明文凭据/提取的文件页面）。下一阶段为 spec §17 路线图第 4 阶段“TCP/UDP 流与取证基础”：流重组与 Follow Stream、RTT/重传/状态/排序，以及主机清单等取证页面；随后第 5 阶段安全分析与研判、第 6 阶段报告与平台能力（报告导出、工作区换文件、i18n、TLS 密钥导入/解密、HTTP/2 等）。可复用的既有模式：`internal/app` 纯解析 + `decode` 接入 + `BatchFacts` 事务写入 + 查询时报表 + 服务端分页/前端 `['app']`/对应 query key 失效；过滤器新增谓词/字段需同步 `internal/filter` 测试与下钻 e2e 验证。清理：worktree、分支、SDD 工作区与 `/tmp/acapa-plan12` 已删除；本计划与 spec 同步提交到仓库。
