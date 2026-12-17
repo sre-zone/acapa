@@ -81,13 +81,13 @@ func (a *API) exportReport(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, badRequest("invalid format %q: want markdown, html, json, csv, ioc or pcap", raw))
 		return
 	}
-	capture, err := a.store.GetCapture(r.Context(), captureID)
-	if err != nil {
-		writeError(w, r, storeError(err, "capture", captureID))
-		return
-	}
 	if format == "pcap" {
-		a.exportReportPCAP(w, r, capture)
+		capture, err := a.store.GetCapture(r.Context(), captureID)
+		if err != nil {
+			writeError(w, r, storeError(err, "capture", captureID))
+			return
+		}
+		a.exportReportPCAP(w, r, capture, spec)
 		return
 	}
 	rep, err := a.store.CaptureReport(r.Context(), captureID)
@@ -120,10 +120,11 @@ func (a *API) exportReport(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(body)
 }
 
-func (a *API) exportReportPCAP(w http.ResponseWriter, r *http.Request, capture *model.Capture) {
+func (a *API) exportReportPCAP(w http.ResponseWriter, r *http.Request, capture *model.Capture, spec reportFormat) {
+	filename := "capture-" + strconv.FormatInt(capture.ID, 10) + spec.suffix
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Content-Type", reportFormats["pcap"].contentType)
-	w.Header().Set("Content-Disposition", `attachment; filename="capture-`+strconv.FormatInt(capture.ID, 10)+`-report.pcap"`)
+	w.Header().Set("Content-Type", spec.contentType)
+	w.Header().Set("Content-Disposition", `attachment; filename="`+filename+`"`)
 	w.WriteHeader(http.StatusOK)
 	writer := pcapgo.NewWriterNanos(w)
 	if err := writer.WriteFileHeader(exportSnaplen, layers.LinkType(capture.LinkType)); err != nil {

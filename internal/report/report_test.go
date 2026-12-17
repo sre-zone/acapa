@@ -153,15 +153,31 @@ func TestReportMarkdown(t *testing.T) {
 	}
 }
 
+func TestReportMarkdownEscapesBackslashBeforePipe(t *testing.T) {
+	r := model.CaptureReport{
+		Capture: model.Capture{ID: 1, Name: `cap\|name`},
+		Security: model.SecurityReport{
+			Items: []model.Alert{{RuleID: "r1", Title: `alert\|title`, Severity: "low"}},
+		},
+	}
+	out := Markdown(r)
+	if !strings.Contains(out, `| 名称 | cap\\\|name |`) {
+		t.Errorf("Markdown metadata row did not escape backslash before pipe:\n%s", out)
+	}
+	if !strings.Contains(out, `| 低危 | r1 | alert\\\|title |`) {
+		t.Errorf("Markdown alert row did not escape backslash before pipe:\n%s", out)
+	}
+}
+
 func TestReportHTML(t *testing.T) {
 	out := HTML(sampleReport())
 	for _, want := range []string{
 		"<!DOCTYPE html>", "<html lang=\"zh-CN\">", "<h1>流量分析报告：evil|name",
 		"<h2>安全态势</h2>", "<h3>告警</h3>", "<td>严重</td>", "<td>arp_spoof</td>",
 		"95%", "<td>10.0.0.1</td>", "<p>HTTP 事务 1（请求 1 / 响应 1 / 匹配 1 / 4xx 0 / 5xx 0）</p>",
-		"<td>payload.exe</td>", "<td>Incident</td>", "BODY",
+		"<td>payload.exe</td>", "<td>Incident</td>",
 	} {
-		if want != "BODY" && !strings.Contains(out, want) {
+		if !strings.Contains(out, want) {
 			t.Errorf("HTML missing %q", want)
 		}
 	}
@@ -205,6 +221,42 @@ func TestReportFindingsCSV(t *testing.T) {
 	}
 }
 
+func TestReportFindingsCSVFormulaGuard(t *testing.T) {
+	r := sampleReport()
+	alert := &r.Security.Items[0]
+	alert.Title = "=SUM(A1:A2)"
+	alert.Note = "+cmd|' /C calc'!A0"
+	alert.Description = "-1+1"
+	alert.Remediation = "@SUM(1,2)"
+	out := FindingsCSV(r)
+	rows, err := csv.NewReader(strings.NewReader(out)).ReadAll()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 2 {
+		t.Fatalf("CSV rows = %d, want header + alert", len(rows))
+	}
+	if strings.Join(rows[0], ",") != strings.Join(findingsCSVHeader, ",") {
+		t.Errorf("CSV header changed = %v", rows[0])
+	}
+	row := rows[1]
+	if !strings.HasPrefix(row[2], "'=") || row[2] != "'=SUM(A1:A2)" {
+		t.Errorf("CSV title not formula-guarded = %q", row[2])
+	}
+	if !strings.HasPrefix(row[15], "'+") {
+		t.Errorf("CSV note not formula-guarded = %q", row[15])
+	}
+	if !strings.HasPrefix(row[13], "'-") {
+		t.Errorf("CSV description not formula-guarded = %q", row[13])
+	}
+	if !strings.HasPrefix(row[14], "'@") {
+		t.Errorf("CSV remediation not formula-guarded = %q", row[14])
+	}
+	if row[0] != "critical" || row[1] != "arp_spoof" || row[11] != "arp" {
+		t.Errorf("CSV non-formula cells changed = %v", row)
+	}
+}
+
 func TestReportIoCs(t *testing.T) {
 	out := IoCs(sampleReport())
 	for _, want := range []string{
@@ -222,5 +274,39 @@ func TestReportIoCs(t *testing.T) {
 	empty := IoCs(model.CaptureReport{Capture: model.Capture{ID: 1, Name: "x"}})
 	if strings.Count(empty, "\n") != 2 {
 		t.Errorf("empty IoC text = %q", empty)
+	}
+}
+
+func TestReportIoCsOneLineFolding(t *testing.T) {
+	r := model.CaptureReport{
+		Capture: model.Capture{ID: 9, Name: "cap\tname\nline"},
+		Security: model.SecurityReport{IoCs: []model.IoC{{
+			Kind: "domain\tx", Value: "evil.com\nnext", Level: "high\r\nx",
+			Score: 10, Confidence: 20, Techniques: []string{"T1\tT2", "T3"},
+		}}},
+	}
+	out := IoCs(r)
+	lines := strings.Split(strings.TrimSuffix(out, "\n"), "\n")
+	if len(lines) != 3 {
+		t.Fatalf("IoC lines = %d, want 3:\n%q", len(lines), out)
+	}
+	if lines[0] != "# IoC list for capture 9: cap name line" {
+		t.Errorf("IoC header = %q", lines[0])
+	}
+	if lines[1] != "# kind\tvalue\tlevel\tscore\tconfidence\ttechniques" {
+		t.Errorf("IoC column header = %q", lines[1])
+	}
+	fields := strings.Split(lines[2], "\t")
+	if len(fields) != 6 {
+		t.Fatalf("IoC row fields = %d (%q), want 6", len(fields), lines[2])
+	}
+	want := []string{"domain x", "evil.com next", "high x", "10", "20", "T1 T2,T3"}
+	for i, f := range fields {
+		if strings.ContainsAny(f, "\t\n\r") {
+			t.Errorf("IoC field %d contains raw whitespace: %q", i, f)
+		}
+		if f != want[i] {
+			t.Errorf("IoC field %d = %q, want %q", i, f, want[i])
+		}
 	}
 }

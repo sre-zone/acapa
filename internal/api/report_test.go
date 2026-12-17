@@ -126,6 +126,16 @@ func TestReportEndpointAndExports(t *testing.T) {
 			},
 		},
 		{
+			query:       "?format=MARKDOWN",
+			filename:    "capture-" + id(c.ID) + "-report.md",
+			contentType: "text/markdown; charset=utf-8",
+			check: func(t *testing.T, body []byte) {
+				if !strings.Contains(string(body), "# 流量分析报告：workflow.pcap") {
+					t.Errorf("uppercase markdown body = %q", body)
+				}
+			},
+		},
+		{
 			query:       "?format=html",
 			filename:    "capture-" + id(c.ID) + "-report.html",
 			contentType: "text/html; charset=utf-8",
@@ -210,6 +220,9 @@ func TestReportEndpointAndExports(t *testing.T) {
 	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "application/vnd.tcpdump.pcap" ||
 		rec.Header().Get("Content-Disposition") != `attachment; filename="capture-`+id(c.ID)+`-report.pcap"` {
 		t.Fatalf("pcap export = status %d headers %v", rec.Code, rec.Header())
+	}
+	if rec.Header().Get("X-Content-Type-Options") != "nosniff" {
+		t.Errorf("pcap export missing nosniff")
 	}
 	reader, err := pcapgo.NewReader(bytes.NewReader(rec.Body.Bytes()))
 	if err != nil {

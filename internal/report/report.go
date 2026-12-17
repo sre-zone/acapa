@@ -127,14 +127,29 @@ func FindingsCSV(r model.CaptureReport) string {
 	_ = w.Write(findingsCSVHeader)
 	for _, a := range r.Security.Items {
 		_ = w.Write([]string{
-			a.Severity, a.RuleID, a.Title, a.Status, a.Category,
-			a.Technique, a.TechniqueName, a.Tactic, a.KillChain,
+			csvGuard(a.Severity), csvGuard(a.RuleID), csvGuard(a.Title), csvGuard(a.Status), csvGuard(a.Category),
+			csvGuard(a.Technique), csvGuard(a.TechniqueName), csvGuard(a.Tactic), csvGuard(a.KillChain),
 			strconv.FormatInt(a.EvidenceSeq, 10), strconv.FormatInt(a.Count, 10),
-			a.Filter, formatEntities(a.Entities), a.Description, a.Remediation, a.Note,
+			csvGuard(a.Filter), csvGuard(formatEntities(a.Entities)), csvGuard(a.Description),
+			csvGuard(a.Remediation), csvGuard(a.Note),
 		})
 	}
 	w.Flush()
 	return b.String()
+}
+
+// csvGuard prefixes a single quote to spreadsheet formula triggers so exported
+// cells cannot be interpreted as formulas by spreadsheet applications.
+func csvGuard(s string) string {
+	if s == "" {
+		return s
+	}
+	switch s[0] {
+	case '=', '+', '-', '@':
+		return "'" + s
+	default:
+		return s
+	}
 }
 
 // IoCs renders the indicator list as tab-separated text with leading comment lines.
@@ -429,6 +444,7 @@ func htmlTable(headers []string, rows [][]string) string {
 
 func mdInline(s string) string {
 	s = oneLine(s)
+	s = strings.ReplaceAll(s, "\\", "\\\\")
 	s = strings.ReplaceAll(s, "|", "\\|")
 	return s
 }
