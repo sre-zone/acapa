@@ -777,3 +777,77 @@ test('flag ICMP sweep and show confidence', async ({ page }) => {
   await expect(panel.locator('.packet-table')).toContainText('10.0.9.9');
   await expect(panel.locator('.packet-table')).toContainText('70%');
 });
+
+test('export analysis report in all formats', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'report.pcap',
+    mimeType: 'application/vnd.tcpdump.pcap',
+    buffer: buildSecurityPcap(),
+  });
+  const row = page.locator('tr', { hasText: 'report.pcap' });
+  await expect(row).toBeVisible();
+  await expect(row).toContainText('20', { timeout: 15_000 });
+  await row.getByRole('button', { name: '打开' }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/overview$/);
+
+  const nav = page.locator('.workspace-view-switch');
+  await nav.getByText('分析报告', { exact: true }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/report$/);
+  await expect(page.locator('.ant-card-head-title', { hasText: '分析报告' })).toBeVisible();
+  await expect(page.locator('.packet-table').first()).toContainText('ARP 欺骗嫌疑');
+  await expect(page.locator('.packet-table').first()).toContainText('端口扫描嫌疑');
+  await expect(page.locator('.kpi-card', { hasText: '告警' })).toContainText('9');
+
+  const download = async (label: string) => {
+    const [item] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('link', { name: label }).click(),
+    ]);
+    return item;
+  };
+
+  const markdown = await download('导出 Markdown');
+  expect(markdown.suggestedFilename()).toMatch(/^capture-\d+-report\.md$/);
+  const markdownText = await readFile((await markdown.path()) as string, 'utf8');
+  expect(markdownText).toContain('# 流量分析报告：report.pcap');
+  expect(markdownText).toContain('ARP 欺骗嫌疑');
+  expect(markdownText).toContain('端口扫描嫌疑');
+  expect(markdownText).toContain('明文凭据');
+
+  const html = await download('导出 HTML');
+  expect(html.suggestedFilename()).toMatch(/^capture-\d+-report\.html$/);
+  const htmlText = await readFile((await html.path()) as string, 'utf8');
+  expect(htmlText).toContain('<!DOCTYPE html>');
+  expect(htmlText).toContain('report.pcap');
+  expect(htmlText).toContain('ARP 欺骗嫌疑');
+
+  const json = await download('导出 JSON');
+  expect(json.suggestedFilename()).toMatch(/^capture-\d+-report\.json$/);
+  const report = JSON.parse(await readFile((await json.path()) as string, 'utf8'));
+  expect(report.capture.name).toBe('report.pcap');
+  expect(report.security.summary.total).toBe(9);
+  expect(report.security.items).toHaveLength(9);
+  expect(report.files.total).toBe(1);
+  expect(report.credentials.total).toBe(1);
+
+  const csv = await download('导出 CSV');
+  expect(csv.suggestedFilename()).toMatch(/^capture-\d+-findings\.csv$/);
+  const csvText = await readFile((await csv.path()) as string, 'utf8');
+  expect(csvText).toContain('severity,rule_id,title,status,category,technique,technique_name,tactic,kill_chain,evidence_seq,count,filter,entities,description,remediation,note');
+  expect(csvText).toContain(',arp_spoof,');
+  expect(csvText.trim().split('\n')).toHaveLength(10);
+
+  const ioc = await download('导出 IoC');
+  expect(ioc.suggestedFilename()).toMatch(/^capture-\d+-iocs\.txt$/);
+  const iocText = await readFile((await ioc.path()) as string, 'utf8');
+  expect(iocText).toContain('# IoC list for capture ');
+  expect(iocText).toContain('report.pcap');
+  expect(iocText).toContain('10.0.0.1');
+  expect(iocText).toContain('payload.exe');
+
+  const pcap = await download('导出 PCAP');
+  expect(pcap.suggestedFilename()).toMatch(/^capture-\d+-report\.pcap$/);
+  const pcapBytes = await readFile((await pcap.path()) as string);
+  expect(pcapBytes.length).toBeGreaterThan(24);
+});

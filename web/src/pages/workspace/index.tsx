@@ -31,6 +31,7 @@ const NAV_SECTIONS: Array<{ title: string; items: Array<{ path: string; label: s
   },
   { title: '安全', items: [{ path: 'security', label: '态势研判' }] },
   { title: '取证', items: [{ path: 'hosts', label: '主机清单' }] },
+  { title: '报告', items: [{ path: 'report', label: '分析报告' }] },
 ];
 
 export default function Workspace() {
@@ -50,6 +51,7 @@ export default function Workspace() {
       queryClient.invalidateQueries({ queryKey: ['app'] });
       queryClient.invalidateQueries({ queryKey: ['hosts'] });
       queryClient.invalidateQueries({ queryKey: ['security'] });
+      queryClient.invalidateQueries({ queryKey: ['report'] });
     }
     wasActive.current = active;
   }, [active, query.data, captureId, queryClient]);

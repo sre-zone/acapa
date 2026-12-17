@@ -16,6 +16,7 @@ import Hosts from './pages/workspace/Hosts';
 import Layers from './pages/workspace/Layers';
 import Overview from './pages/workspace/Overview';
 import Packets from './pages/workspace/Packets';
+import Report from './pages/workspace/Report';
 import Security from './pages/workspace/Security';
 import Topology from './pages/workspace/Topology';
 
@@ -68,6 +69,7 @@ export function App() {
                 <Route path="app/files" element={<AppFiles />} />
                 <Route path="hosts" element={<Hosts />} />
                 <Route path="security" element={<Security />} />
+                <Route path="report" element={<Report />} />
               </Route>
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
