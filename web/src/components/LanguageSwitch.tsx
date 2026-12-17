@@ -3,9 +3,9 @@ import { useI18n } from '../i18n';
 import type { Lang } from '../i18n';
 
 export function LanguageSwitch() {
-  const { lang, setLang } = useI18n();
+  const { lang, setLang, t } = useI18n();
   return (
-    <span className="language-switch" aria-label="语言 / Language">
+    <span className="language-switch" role="group" aria-label={t('lang.label')}>
       <Segmented
         size="small"
         value={lang}

@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import type { TimelineBucket } from '../api/types';
 import { sparklineGeometry } from '../lib/sparkline';
+import { useI18n } from '../i18n';
 
 export function ThroughputSparkline({
   items,
@@ -11,13 +12,15 @@ export function ThroughputSparkline({
   width?: number;
   height?: number;
 }) {
+  const { t } = useI18n();
   const geometry = useMemo(() => sparklineGeometry(items, width, height), [items, width, height]);
+  const ariaLabel = t('workspace.sparklineAria');
   if (items.length === 0 || geometry.points === '') {
     return (
       <span
         className="throughput-sparkline throughput-sparkline-empty"
         role="img"
-        aria-label="吞吐缩略时间轴"
+        aria-label={ariaLabel}
       >
         —
       </span>
@@ -30,7 +33,7 @@ export function ThroughputSparkline({
       height={height}
       viewBox={`0 0 ${width} ${height}`}
       role="img"
-      aria-label="吞吐缩略时间轴"
+      aria-label={ariaLabel}
     >
       <polygon points={geometry.area} fill="rgba(59, 130, 246, 0.18)" />
       <polyline

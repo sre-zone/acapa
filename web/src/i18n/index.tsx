@@ -15,8 +15,15 @@ const I18nContext = createContext<I18nValue>({
   t: (key, vars) => translate('zh', key, vars),
 });
 
-function browserStorage(): Pick<Storage, 'getItem' | 'setItem'> | null {
-  return typeof window === 'undefined' ? null : window.localStorage;
+export function browserStorage(
+  win: Pick<Window, 'localStorage'> | null | undefined = typeof window === 'undefined' ? null : window,
+): Pick<Storage, 'getItem' | 'setItem'> | null {
+  if (!win) return null;
+  try {
+    return win.localStorage;
+  } catch {
+    return null;
+  }
 }
 
 export function I18nProvider({ children }: { children: ReactNode }) {
