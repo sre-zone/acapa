@@ -14,6 +14,7 @@ const NAV_SECTIONS: Array<{ title: string; items: Array<{ path: string; label: s
       { path: 'packets', label: '数据包' },
       { path: 'layers', label: '协议分层' },
       { path: 'conversations', label: '会话 / 端点' },
+      { path: 'flows', label: '流分析' },
       { path: 'charts', label: '图表' },
       { path: 'topology', label: '拓扑' },
     ],

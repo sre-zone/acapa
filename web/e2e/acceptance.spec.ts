@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
-import { buildCredsPcap, buildDemoPcap, buildTLSPcap } from './fixtures';
+import { buildCredsPcap, buildDemoPcap, buildFlowsPcap, buildTLSPcap } from './fixtures';
 
 test('upload, browse, link tree and hex, and delete a capture', async ({ page }) => {
   await page.goto('/');
@@ -370,4 +370,58 @@ test('extract plaintext credentials and files', async ({ page }) => {
   expect(download.suggestedFilename()).toMatch(/^capture-\d+-file-[0-9a-f]{64}-secret\.txt$/);
   const bytes = await readFile((await download.path()) as string, 'utf8');
   expect(bytes).toBe('hello world');
+});
+
+test('analyze flows and follow stream', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'flows.pcap',
+    mimeType: 'application/vnd.tcpdump.pcap',
+    buffer: buildFlowsPcap(),
+  });
+  const row = page.locator('tr', { hasText: 'flows.pcap' });
+  await expect(row).toBeVisible();
+  await expect(row).toContainText('7', { timeout: 15_000 });
+  await row.getByRole('button', { name: '打开' }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/overview$/);
+
+  const nav = page.locator('.workspace-view-switch');
+  await nav.getByText('流分析', { exact: true }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/flows$/);
+  const flowCard = page.locator('.ant-card', { hasText: 'TCP/UDP 流' });
+  await expect(flowCard.locator('.ant-card-head-title', { hasText: 'TCP/UDP 流' })).toBeVisible();
+  await expect(flowCard.locator('.kpi-grid')).toContainText('流总数');
+  await expect(flowCard.locator('.kpi-grid')).toContainText('重传包');
+  await expect(flowCard.locator('.kpi-grid')).toContainText('平均 RTT');
+  const rows = flowCard.locator('.packet-table tbody tr.ant-table-row');
+  await expect(rows).toHaveCount(2);
+  await expect(flowCard.locator('.packet-table')).toContainText('ESTABLISHED');
+  await expect(flowCard.locator('.packet-table')).toContainText('10.0.0.1:40000');
+  await expect(flowCard.locator('.packet-table')).toContainText('10.0.0.2:80');
+  await expect(flowCard.locator('.packet-table')).toContainText('5.0 ms');
+  await expect(flowCard.locator('.packet-table')).toContainText('UDP');
+
+  await rows.filter({ hasText: 'ESTABLISHED' }).click();
+  await expect(page).toHaveURL(/\/packets\?filter=/);
+  await expect(page.getByText('共 6 个包')).toBeVisible();
+
+  await nav.getByText('流分析', { exact: true }).click();
+  await expect(rows).toHaveCount(2);
+  await rows.filter({ hasText: 'ESTABLISHED' }).getByRole('button', { name: '追踪流' }).click();
+  const drawer = page.getByRole('dialog');
+  await expect(drawer).toBeVisible();
+  await expect(drawer).toContainText('追踪流');
+  await expect(drawer).toContainText('hello');
+  await expect(drawer).toContainText('world');
+  await expect(drawer).toContainText('6 B');
+  await expect(drawer).toContainText('5 B');
+  await drawer.getByRole('tab', { name: 'B → A' }).click();
+  await expect(drawer.getByRole('tabpanel')).toContainText('world');
+  await expect(drawer.getByRole('tabpanel')).not.toContainText('hello');
+  await drawer.getByRole('button', { name: '关闭' }).click();
+  await expect(drawer).toHaveCount(0);
+
+  await rows.filter({ hasText: 'UDP' }).getByRole('button', { name: '追踪流' }).click();
+  await expect(drawer).toBeVisible();
+  await expect(drawer).toContainText('datagram');
 });

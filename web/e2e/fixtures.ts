@@ -270,3 +270,56 @@ export function buildCredsPcap(): Buffer {
   });
   return Buffer.concat(records);
 }
+
+export function buildFlowsPcap(): Buffer {
+  const baseSeconds = Math.floor(Date.UTC(2026, 6, 29, 11, 58, 42) / 1000);
+  const globalHeader = Buffer.alloc(24);
+  globalHeader.writeUInt32LE(0xa1b2c3d4, 0);
+  globalHeader.writeUInt16LE(2, 4);
+  globalHeader.writeUInt16LE(4, 6);
+  globalHeader.writeUInt32LE(0, 12);
+  globalHeader.writeUInt32LE(65535, 16);
+  globalHeader.writeUInt32LE(1, 20);
+
+  const client = ipv4(10, 0, 0, 1);
+  const server = ipv4(10, 0, 0, 2);
+  const external = ipv4(8, 8, 8, 8);
+  const tcpFrame = (
+    src: Buffer,
+    dst: Buffer,
+    sport: number,
+    dport: number,
+    seq: number,
+    flags: number,
+    payload: Buffer,
+    id: number,
+  ) => {
+    const tcp = tcpHeader(sport, dport, seq, flags);
+    const ip = ipv4Header(6, src, dst, 20 + tcp.length + payload.length, id);
+    return ethernet(Buffer.concat([ip, tcp, payload]));
+  };
+  const hello = Buffer.from('hello ', 'ascii');
+  const world = Buffer.from('world', 'ascii');
+  const datagram = Buffer.from('datagram', 'ascii');
+  const udp = udpHeader(53000, 9999, 8 + datagram.length);
+  const udpIP = ipv4Header(17, client, external, 20 + udp.length + datagram.length, 7);
+  const frames: Array<{ usec: number; data: Buffer }> = [
+    { usec: 0, data: tcpFrame(client, server, 40000, 80, 1000, 0x02, Buffer.alloc(0), 1) },
+    { usec: 5000, data: tcpFrame(server, client, 80, 40000, 5000, 0x12, Buffer.alloc(0), 2) },
+    { usec: 6000, data: tcpFrame(client, server, 40000, 80, 1001, 0x10, Buffer.alloc(0), 3) },
+    { usec: 10000, data: tcpFrame(client, server, 40000, 80, 1001, 0x18, hello, 4) },
+    { usec: 11000, data: tcpFrame(server, client, 80, 40000, 5001, 0x18, world, 5) },
+    { usec: 12000, data: tcpFrame(client, server, 40000, 80, 1001, 0x18, hello, 6) },
+    { usec: 13000, data: ethernet(Buffer.concat([udpIP, udp, datagram])) },
+  ];
+  const records: Buffer[] = [globalHeader];
+  frames.forEach(({ usec, data }) => {
+    const header = Buffer.alloc(16);
+    header.writeUInt32LE(baseSeconds, 0);
+    header.writeUInt32LE(usec, 4);
+    header.writeUInt32LE(data.length, 8);
+    header.writeUInt32LE(data.length, 12);
+    records.push(header, data);
+  });
+  return Buffer.concat(records);
+}

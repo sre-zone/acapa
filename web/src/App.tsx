@@ -11,6 +11,7 @@ import AppHTTP from './pages/workspace/AppHTTP';
 import AppTLS from './pages/workspace/AppTLS';
 import Charts from './pages/workspace/Charts';
 import Conversations from './pages/workspace/Conversations';
+import Flows from './pages/workspace/Flows';
 import Layers from './pages/workspace/Layers';
 import Overview from './pages/workspace/Overview';
 import Packets from './pages/workspace/Packets';
@@ -55,6 +56,7 @@ export function App() {
                 <Route path="packets" element={<Packets />} />
                 <Route path="layers" element={<Layers />} />
                 <Route path="conversations" element={<Conversations />} />
+                <Route path="flows" element={<Flows />} />
                 <Route path="charts" element={<Charts />} />
                 <Route path="topology" element={<Topology />} />
                 <Route path="app/dns" element={<AppDNS />} />
