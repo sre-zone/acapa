@@ -134,7 +134,7 @@ func (a *API) securityAlertTriage(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, triage)
 }
 
-func validateSuppression(ruleID, matchType, value, note string) (string, string, string, string, *Error) {
+func validateSuppression(ruleID, matchType, value, note string, expiresAt *time.Time) (string, string, string, string, *Error) {
 	ruleID = strings.TrimSpace(ruleID)
 	if ruleID == "" || !security.ValidRuleID(ruleID) {
 		return "", "", "", "", badRequest("invalid rule_id %q", ruleID)
@@ -146,6 +146,9 @@ func validateSuppression(ruleID, matchType, value, note string) (string, string,
 	note = strings.TrimSpace(note)
 	if len(note) > 1000 {
 		return "", "", "", "", badRequest("note is too long (max 1000 bytes)")
+	}
+	if err := security.ValidateSuppressionExpiry(expiresAt); err != nil {
+		return "", "", "", "", badRequest("%v", err)
 	}
 	return ruleID, mt, normalized, note, nil
 }
@@ -177,15 +180,15 @@ func (a *API) createSecuritySuppression(w http.ResponseWriter, r *http.Request) 
 		writeError(w, r, apiErr)
 		return
 	}
-	ruleID, matchType, value, note, apiErr := validateSuppression(req.RuleID, req.MatchType, req.Value, req.Note)
-	if apiErr != nil {
-		writeError(w, r, apiErr)
-		return
-	}
 	var expiresAt *time.Time
 	if req.ExpiresAt != nil && !req.ExpiresAt.IsZero() {
 		t := req.ExpiresAt.Time
 		expiresAt = &t
+	}
+	ruleID, matchType, value, note, apiErr := validateSuppression(req.RuleID, req.MatchType, req.Value, req.Note, expiresAt)
+	if apiErr != nil {
+		writeError(w, r, apiErr)
+		return
 	}
 	sup, err := a.store.CreateSuppressionRule(r.Context(), captureID, ruleID, matchType, value, note, expiresAt)
 	if err != nil {

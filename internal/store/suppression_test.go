@@ -84,6 +84,10 @@ func TestAdvancedSuppressionStore(t *testing.T) {
 	if _, err := s.CreateSuppressionRule(ctx, c.ID, "port_scan", "cidr", "bad", "", nil); err == nil {
 		t.Errorf("invalid cidr succeeded")
 	}
+	pastDate := time.Date(1969, 1, 1, 0, 0, 0, 0, time.UTC)
+	if _, err := s.CreateSuppressionRule(ctx, c.ID, "port_scan", "entity", "x", "", &pastDate); err == nil {
+		t.Errorf("out-of-range expiry succeeded")
+	}
 	clear, err := s.CreateSuppressionRule(ctx, c.ID, "cleartext_credentials", "domain_suffix", "example.com", "", nil)
 	if err != nil {
 		t.Fatal(err)

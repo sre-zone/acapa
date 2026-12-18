@@ -52,15 +52,11 @@ func NormalizeSuppression(matchType, value string) (string, string, error) {
 			return "", "", fmt.Errorf("value is too long (max 512 bytes)")
 		}
 	case model.SuppressionMatchCIDR:
-		raw := strings.TrimSpace(value)
-		if p, err := netip.ParsePrefix(raw); err == nil {
-			value = p.Masked().String()
-		} else if addr, err := netip.ParseAddr(raw); err == nil {
-			addr = addr.Unmap()
-			value = netip.PrefixFrom(addr, addr.BitLen()).Masked().String()
-		} else {
-			return "", "", fmt.Errorf("invalid CIDR %q", value)
+		prefix, err := parseSuppressionCIDR(value)
+		if err != nil {
+			return "", "", err
 		}
+		value = prefix.String()
 	case model.SuppressionMatchDomainSuffix:
 		v := strings.ToLower(strings.TrimSpace(value))
 		v = strings.TrimPrefix(v, "*.")
@@ -90,6 +86,38 @@ func NormalizeSuppression(matchType, value string) (string, string, error) {
 		return "", "", fmt.Errorf("invalid match_type %q: want entity, cidr, domain_suffix, port or protocol", matchType)
 	}
 	return mt, value, nil
+}
+
+func parseSuppressionCIDR(value string) (netip.Prefix, error) {
+	raw := strings.TrimSpace(value)
+	var prefix netip.Prefix
+	if p, err := netip.ParsePrefix(raw); err == nil {
+		prefix = p
+	} else if addr, err := netip.ParseAddr(raw); err == nil {
+		addr = addr.Unmap()
+		prefix = netip.PrefixFrom(addr, addr.BitLen())
+	} else {
+		return netip.Prefix{}, fmt.Errorf("invalid CIDR %q", value)
+	}
+	if prefix.Addr().Is4In6() {
+		if prefix.Bits() < 96 {
+			return netip.Prefix{}, fmt.Errorf("invalid CIDR %q", value)
+		}
+		prefix = netip.PrefixFrom(prefix.Addr().Unmap(), prefix.Bits()-96)
+	}
+	return prefix.Masked(), nil
+}
+
+// ValidateSuppressionExpiry rejects timestamps that cannot be represented as positive Unix nanoseconds.
+func ValidateSuppressionExpiry(expiresAt *time.Time) error {
+	if expiresAt == nil || expiresAt.IsZero() {
+		return nil
+	}
+	t := expiresAt.UTC()
+	if !t.After(time.Unix(0, 0).UTC()) || t.After(time.Date(2262, 4, 11, 23, 47, 16, 0, time.UTC)) {
+		return fmt.Errorf("expires_at is out of range")
+	}
+	return nil
 }
 
 func parseSuppressionPort(value string) (int, int, error) {
@@ -138,7 +166,7 @@ func matchesSuppression(alert model.Alert, s model.Suppression, now time.Time) b
 			}
 		}
 	case model.SuppressionMatchCIDR:
-		prefix, err := netip.ParsePrefix(s.Value)
+		prefix, err := parseSuppressionCIDR(s.Value)
 		if err != nil {
 			return false
 		}
@@ -154,6 +182,9 @@ func matchesSuppression(alert model.Alert, s model.Suppression, now time.Time) b
 			return false
 		}
 		for _, e := range alert.Entities {
+			if !strings.EqualFold(e.Kind, model.EntityDomain) {
+				continue
+			}
 			v := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(e.Value), "."))
 			if v == suffix || strings.HasSuffix(v, "."+suffix) {
 				return true

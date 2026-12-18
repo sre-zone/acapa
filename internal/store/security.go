@@ -406,6 +406,9 @@ func (s *Store) CreateSuppressionRule(ctx context.Context, captureID int64, rule
 	if len(note) > 1000 {
 		return nil, fmt.Errorf("note is too long (max 1000 bytes)")
 	}
+	if err := security.ValidateSuppressionExpiry(expiresAt); err != nil {
+		return nil, err
+	}
 	var expiresNS int64
 	if expiresAt != nil && !expiresAt.IsZero() {
 		expiresNS = expiresAt.UTC().UnixNano()

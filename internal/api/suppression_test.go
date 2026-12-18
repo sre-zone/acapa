@@ -77,4 +77,8 @@ func TestAdvancedSuppressionEndpoint(t *testing.T) {
 		`{"rule_id":"port_scan","match_type":"domain_suffix","value":"bad domain"}`), http.StatusBadRequest, "bad_request")
 	wantError(t, callBody(t, h, http.MethodPost, base+"/suppressions",
 		`{"rule_id":"port_scan","match_type":"entity","value":"x","expires_at":"not-a-time"}`), http.StatusBadRequest, "bad_request")
+	wantError(t, callBody(t, h, http.MethodPost, base+"/suppressions",
+		`{"rule_id":"port_scan","match_type":"entity","value":"x","expires_at":"1969-01-01T00:00:00Z"}`), http.StatusBadRequest, "bad_request")
+	wantError(t, callBody(t, h, http.MethodPost, base+"/suppressions",
+		`{"rule_id":"port_scan","match_type":"entity","value":"x","expires_at":"2300-01-01T00:00:00Z"}`), http.StatusBadRequest, "bad_request")
 }

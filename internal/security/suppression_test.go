@@ -95,8 +95,10 @@ func TestAdvancedSuppressionMatching(t *testing.T) {
 		{name: "entity case-insensitive", sup: model.Suppression{RuleID: "port_scan", MatchType: "entity", Value: "EVIL.EXAMPLE.COM"}, want: true},
 		{name: "cidr match", sup: model.Suppression{RuleID: "port_scan", MatchType: "cidr", Value: "10.0.0.0/8"}, want: true},
 		{name: "cidr miss", sup: model.Suppression{RuleID: "port_scan", MatchType: "cidr", Value: "192.168.0.0/16"}, want: false},
+		{name: "mapped cidr", sup: model.Suppression{RuleID: "port_scan", MatchType: "cidr", Value: "::ffff:10.0.0.0/104"}, want: true},
 		{name: "domain suffix", sup: model.Suppression{RuleID: "port_scan", MatchType: "domain_suffix", Value: "example.com"}, want: true},
 		{name: "domain suffix boundary", sup: model.Suppression{RuleID: "port_scan", MatchType: "domain_suffix", Value: "ample.com"}, want: false},
+		{name: "domain suffix ignores non-domain entities", sup: model.Suppression{RuleID: "port_scan", MatchType: "domain_suffix", Value: "100"}, want: false},
 		{name: "port exact", sup: model.Suppression{RuleID: "port_scan", MatchType: "port", Value: "22"}, want: true},
 		{name: "port range", sup: model.Suppression{RuleID: "port_scan", MatchType: "port", Value: "20-25"}, want: true},
 		{name: "port miss", sup: model.Suppression{RuleID: "port_scan", MatchType: "port", Value: "23"}, want: false},
@@ -115,5 +117,26 @@ func TestAdvancedSuppressionMatching(t *testing.T) {
 	}
 	if suppressedBy(alert, []model.Suppression{{RuleID: "port_scan", MatchType: "cidr", Value: "10.0.0.8/32"}}, now) {
 		t.Errorf("suppressedBy cidr miss = true, want false")
+	}
+}
+
+func TestSuppressionExpiryRange(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		t       time.Time
+		wantErr bool
+	}{
+		{"valid", time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC), false},
+		{"before epoch", time.Date(1969, 12, 31, 0, 0, 0, 0, time.UTC), true},
+		{"exact epoch", time.Unix(0, 0).UTC(), true},
+		{"after max", time.Date(2300, 1, 1, 0, 0, 0, 0, time.UTC), true},
+	} {
+		err := ValidateSuppressionExpiry(&tc.t)
+		if (err != nil) != tc.wantErr {
+			t.Errorf("%s: ValidateSuppressionExpiry = %v, wantErr %v", tc.name, err, tc.wantErr)
+		}
+	}
+	if err := ValidateSuppressionExpiry(nil); err != nil {
+		t.Errorf("nil expiry error = %v", err)
 	}
 }
