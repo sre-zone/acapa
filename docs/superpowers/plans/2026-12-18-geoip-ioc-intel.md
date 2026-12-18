@@ -86,7 +86,11 @@ THE SOFTWARE.
 
 package intel
 
-import "testing"
+import (
+	"testing"
+
+	"net/netip"
+)
 
 func TestDetectKind(t *testing.T) {
 	cases := map[string]string{
@@ -178,6 +182,75 @@ bad-line
 		t.Error("public IP classified internal")
 	}
 }
+
+func TestParseGeoIPQuotedAndEmptyFields(t *testing.T) {
+	text := `cidr,country,country_code,asn,org
+8.8.8.0/24,United States,,AS15169,Google LLC
+1.1.1.0/24,,AU,AS13335,"Cloudflare, Inc."
+9.9.9.0/24;Germany;DE;AS19281;Quad9;9
+2001:db8::/32	Testland	TL	AS64500	Test Org
+`
+	entries, skipped := ParseGeoIP(text)
+	if len(entries) != 4 || skipped != 1 {
+		t.Fatalf("ParseGeoIP entries=%+v skipped=%d", entries, skipped)
+	}
+	if e := entries[0]; e.Country != "United States" || e.CountryCode != "" || e.ASN != "AS15169" || e.Org != "Google LLC" {
+		t.Errorf("empty middle field shifted = %+v", e)
+	}
+	if e := entries[1]; e.Country != "" || e.CountryCode != "AU" || e.ASN != "AS13335" || e.Org != "Cloudflare, Inc." {
+		t.Errorf("quoted org = %+v", e)
+	}
+	if e := entries[2]; e.Country != "Germany" || e.CountryCode != "DE" || e.Org != "Quad9;9" {
+		t.Errorf("semicolon record = %+v", e)
+	}
+	if e := entries[3]; e.Country != "Testland" || e.CountryCode != "TL" || e.Org != "Test Org" {
+		t.Errorf("tab record = %+v", e)
+	}
+}
+
+func TestMatcherAndGeoDBIndexes(t *testing.T) {
+	m := NewMatcher([]IoCInput{
+		{Kind: KindIP, Value: "10.0.0.0/8"},
+		{Kind: KindIP, Value: "10.20.0.0/16"},
+		{Kind: KindIP, Value: "8.8.8.8"},
+		{Kind: KindDomain, Value: "evil.example"},
+		{Kind: KindHash, Value: "abc"},
+	})
+	if ok, why := m.Match(KindIP, "10.20.1.5"); !ok || why != "cidr:10.20.0.0/16" {
+		t.Errorf("longest cidr match = %v %q", ok, why)
+	}
+	if ok, why := m.Match(KindIP, "8.8.8.8"); !ok || why != "ip:8.8.8.8" {
+		t.Errorf("exact ip match = %v %q", ok, why)
+	}
+	if ok, why := m.Match(KindDomain, "a.b.evil.example"); !ok || why != "domain:evil.example" {
+		t.Errorf("domain suffix match = %v %q", ok, why)
+	}
+	if ok, _ := m.Match(KindHash, "ABC"); !ok {
+		t.Error("hash match should be case-insensitive")
+	}
+	if ok, _ := m.Match(KindDomain, "notexample.com"); ok {
+		t.Error("domain suffix matched unrelated domain")
+	}
+	db := NewGeoDB([]GeoEntry{
+		{Prefix: mustPrefix(t, "2001:db8::/32"), Country: "Testland", CountryCode: "TL"},
+		{Prefix: mustPrefix(t, "2001:db8:1::/48"), Country: "Innerland", CountryCode: "IN"},
+	})
+	if info, ok := db.Lookup("2001:db8:1::5"); !ok || info.CountryCode != "IN" {
+		t.Errorf("ipv6 longest prefix = %+v %v", info, ok)
+	}
+	if info, ok := db.Lookup("2001:db8:2::5"); !ok || info.CountryCode != "TL" {
+		t.Errorf("ipv6 outer prefix = %+v %v", info, ok)
+	}
+}
+
+func mustPrefix(t *testing.T, raw string) netip.Prefix {
+	t.Helper()
+	p, err := netip.ParsePrefix(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
 ```
 - [ ] **Step 2: 运行测试确认 RED**
 
@@ -218,7 +291,6 @@ import (
 	"net/netip"
 	"path/filepath"
 	"regexp"
-	"sort"
 	"strings"
 )
 
@@ -337,10 +409,7 @@ func ParseGeoIP(text string) ([]GeoEntry, int) {
 		if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, "//") {
 			continue
 		}
-		fields := splitRe.Split(line, -1)
-		for i := range fields {
-			fields[i] = strings.Trim(strings.TrimSpace(fields[i]), `"'`)
-		}
+		fields, delim := splitGeoRecord(line)
 		if len(fields) < 2 || strings.EqualFold(fields[0], "cidr") || strings.EqualFold(fields[0], "network") {
 			skipped++
 			continue
@@ -369,7 +438,11 @@ func ParseGeoIP(text string) ([]GeoEntry, int) {
 			entry.ASN = fields[3]
 		}
 		if len(fields) > 4 {
-			entry.Org = strings.TrimSpace(strings.Join(fields[4:], ","))
+			sep := ","
+			if delim != 0 {
+				sep = string(delim)
+			}
+			entry.Org = strings.TrimSpace(strings.Join(fields[4:], sep))
 		}
 		if entry.Country == "" && entry.CountryCode == "" && entry.ASN == "" && entry.Org == "" {
 			skipped++
@@ -380,6 +453,84 @@ func ParseGeoIP(text string) ([]GeoEntry, int) {
 	return out, skipped
 }
 
+// splitGeoRecord splits one GeoIP line on its first top-level delimiter among comma, semicolon, tab or pipe.
+// It keeps empty fields and honours double-quoted fields (including commas and "" escapes).
+func splitGeoRecord(line string) ([]string, rune) {
+	delim := rune(0)
+	inQuote := false
+	for i := 0; i < len(line); i++ {
+		r := rune(line[i])
+		if r == '"' {
+			if inQuote && i+1 < len(line) && line[i+1] == '"' {
+				i++
+				continue
+			}
+			inQuote = !inQuote
+			continue
+		}
+		if inQuote {
+			continue
+		}
+		if r == ',' || r == ';' || r == '\t' || r == '|' {
+			delim = r
+			break
+		}
+	}
+	if delim == 0 {
+		return []string{strings.Trim(strings.TrimSpace(line), `"'`)}, 0
+	}
+	var fields []string
+	var b strings.Builder
+	inQuote = false
+	atFieldStart := true
+	quoted := false
+	flush := func() {
+		value := b.String()
+		if quoted {
+			value = strings.TrimSpace(value)
+		} else {
+			value = strings.Trim(strings.TrimSpace(value), `"'`)
+		}
+		fields = append(fields, value)
+		b.Reset()
+		quoted = false
+		atFieldStart = true
+	}
+	for i := 0; i < len(line); i++ {
+		r := rune(line[i])
+		if inQuote {
+			if r == '"' {
+				if i+1 < len(line) && line[i+1] == '"' {
+					b.WriteByte('"')
+					i++
+					continue
+				}
+				inQuote = false
+				continue
+			}
+			b.WriteByte(line[i])
+			continue
+		}
+		switch {
+		case r == '"' && atFieldStart:
+			inQuote = true
+			quoted = true
+			atFieldStart = false
+		case r == delim:
+			flush()
+		default:
+			if atFieldStart && r != ' ' && r != '\t' {
+				atFieldStart = false
+			}
+			if !atFieldStart || r == ' ' || r == '\t' {
+				b.WriteByte(line[i])
+			}
+		}
+	}
+	flush()
+	return fields, delim
+}
+
 func normalizeAddress(value string) (netip.Addr, bool) {
 	addr, err := netip.ParseAddr(strings.TrimSpace(value))
 	if err != nil {
@@ -388,72 +539,132 @@ func normalizeAddress(value string) (netip.Addr, bool) {
 	return addr.Unmap(), true
 }
 
-// MatchList returns whether value matches any entry of a local IoC or allowlist list.
-func MatchList(entries []IoCInput, kind, value string) (bool, string) {
+// Matcher is an indexed view of a local IoC or allowlist for repeated lookups.
+type Matcher struct {
+	ipExact  map[netip.Addr]string
+	ipPrefix map[netip.Prefix]string
+	domains  map[string]string
+	exact    map[string]string
+}
+
+// NewMatcher builds lookup indexes for a local list.
+func NewMatcher(entries []IoCInput) Matcher {
+	m := Matcher{
+		ipExact:  map[netip.Addr]string{},
+		ipPrefix: map[netip.Prefix]string{},
+		domains:  map[string]string{},
+		exact:    map[string]string{},
+	}
+	for _, e := range entries {
+		value := strings.TrimSpace(e.Value)
+		if value == "" {
+			continue
+		}
+		switch e.Kind {
+		case KindIP:
+			if strings.Contains(value, "/") {
+				if prefix, err := netip.ParsePrefix(value); err == nil {
+					prefix = prefix.Masked()
+					if _, exists := m.ipPrefix[prefix]; !exists {
+						m.ipPrefix[prefix] = "cidr:" + prefix.String()
+					}
+				}
+				continue
+			}
+			if addr, ok := normalizeAddress(value); ok {
+				if _, exists := m.ipExact[addr]; !exists {
+					m.ipExact[addr] = "ip:" + addr.String()
+				}
+			}
+		case KindDomain:
+			ev := strings.ToLower(strings.TrimSuffix(value, "."))
+			if ev != "" {
+				if _, exists := m.domains[ev]; !exists {
+					m.domains[ev] = "domain:" + ev
+				}
+			}
+		default:
+			key := e.Kind + "\x00" + strings.ToLower(value)
+			if _, exists := m.exact[key]; !exists {
+				m.exact[key] = e.Kind + ":" + value
+			}
+		}
+	}
+	return m
+}
+
+// Match reports whether value matches the indexed list for kind.
+func (m Matcher) Match(kind, value string) (bool, string) {
 	value = strings.TrimSpace(value)
 	if value == "" {
 		return false, ""
 	}
-	addr, addrOK := normalizeAddress(value)
-	lowValue := strings.ToLower(strings.TrimSuffix(value, "."))
-	for _, e := range entries {
-		switch kind {
-		case KindIP:
-			if e.Kind != KindIP {
-				continue
+	switch kind {
+	case KindIP:
+		addr, ok := normalizeAddress(value)
+		if !ok {
+			return false, ""
+		}
+		if why, found := m.ipExact[addr]; found {
+			return true, why
+		}
+		for bits := addr.BitLen(); bits >= 0; bits-- {
+			if why, found := m.ipPrefix[netip.PrefixFrom(addr, bits).Masked()]; found {
+				return true, why
 			}
-			if strings.Contains(e.Value, "/") {
-				if prefix, err := netip.ParsePrefix(e.Value); err == nil && addrOK && prefix.Contains(addr) {
-					return true, "cidr:" + prefix.String()
-				}
-				continue
+		}
+	case KindDomain:
+		low := strings.ToLower(strings.TrimSuffix(value, "."))
+		for {
+			if why, found := m.domains[low]; found {
+				return true, why
 			}
-			if eAddr, ok := normalizeAddress(e.Value); ok && addrOK && eAddr == addr {
-				return true, "ip:" + eAddr.String()
+			idx := strings.IndexByte(low, '.')
+			if idx < 0 {
+				break
 			}
-		case KindDomain:
-			if e.Kind != KindDomain {
-				continue
-			}
-			ev := strings.ToLower(strings.TrimSuffix(e.Value, "."))
-			if lowValue == ev || strings.HasSuffix(lowValue, "."+ev) {
-				return true, "domain:" + ev
-			}
-		default:
-			if strings.EqualFold(strings.TrimSpace(e.Value), value) {
-				return true, e.Kind + ":" + value
-			}
+			low = low[idx+1:]
+		}
+	default:
+		if why, found := m.exact[kind+"\x00"+strings.ToLower(value)]; found {
+			return true, why
 		}
 	}
 	return false, ""
 }
 
-// GeoDB is a longest-prefix-first collection of GeoIP entries.
-type GeoDB struct {
-	entries []GeoEntry
+// MatchList returns whether value matches any entry of a local IoC or allowlist list.
+func MatchList(entries []IoCInput, kind, value string) (bool, string) {
+	return NewMatcher(entries).Match(kind, value)
 }
 
-// NewGeoDB sorts entries so lookups prefer the most specific CIDR.
+// GeoDB is a longest-prefix-first collection of GeoIP entries.
+type GeoDB struct {
+	byPrefix map[netip.Prefix]GeoInfo
+}
+
+// NewGeoDB indexes entries by masked prefix for longest-prefix lookups.
 func NewGeoDB(entries []GeoEntry) GeoDB {
-	copied := append([]GeoEntry(nil), entries...)
-	sort.SliceStable(copied, func(i, j int) bool {
-		if copied[i].Prefix.Bits() != copied[j].Prefix.Bits() {
-			return copied[i].Prefix.Bits() > copied[j].Prefix.Bits()
+	byPrefix := make(map[netip.Prefix]GeoInfo, len(entries))
+	for _, e := range entries {
+		prefix := e.Prefix.Masked()
+		if _, exists := byPrefix[prefix]; exists {
+			continue
 		}
-		return copied[i].Prefix.String() < copied[j].Prefix.String()
-	})
-	return GeoDB{entries: copied}
+		byPrefix[prefix] = GeoInfo{Country: e.Country, CountryCode: e.CountryCode, ASN: e.ASN, Org: e.Org}
+	}
+	return GeoDB{byPrefix: byPrefix}
 }
 
 // Lookup resolves the most specific country/ASN entry containing ip.
 func (g GeoDB) Lookup(ip string) (GeoInfo, bool) {
 	addr, ok := normalizeAddress(ip)
-	if !ok {
+	if !ok || len(g.byPrefix) == 0 {
 		return GeoInfo{}, false
 	}
-	for _, e := range g.entries {
-		if e.Prefix.Contains(addr) {
-			return GeoInfo{Country: e.Country, CountryCode: e.CountryCode, ASN: e.ASN, Org: e.Org}, true
+	for bits := addr.BitLen(); bits >= 0; bits-- {
+		if info, found := g.byPrefix[netip.PrefixFrom(addr, bits).Masked()]; found {
+			return info, true
 		}
 	}
 	return GeoInfo{}, false
@@ -1224,6 +1435,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"net"
 	"net/netip"
@@ -1359,47 +1571,37 @@ func (s *Store) ClearGeoIP(ctx context.Context) error {
 	return nil
 }
 
-func (s *Store) loadIntelLists(ctx context.Context) ([]intel.IoCInput, []intel.IoCInput, intel.GeoDB, model.IntelLibraries, error) {
-	var libs model.IntelLibraries
-	load := func(table string) ([]intel.IoCInput, error) {
-		rows, err := s.db.QueryContext(ctx, `SELECT kind, value FROM `+table+` ORDER BY id`)
-		if err != nil {
-			return nil, fmt.Errorf("query %s: %w", table, err)
-		}
-		defer rows.Close()
-		var out []intel.IoCInput
-		for rows.Next() {
-			var e intel.IoCInput
-			if err := rows.Scan(&e.Kind, &e.Value); err != nil {
-				return nil, fmt.Errorf("scan %s: %w", table, err)
-			}
-			out = append(out, e)
-		}
-		if err := rows.Err(); err != nil {
-			return nil, fmt.Errorf("query %s: %w", table, err)
-		}
-		return out, nil
-	}
-	iocs, err := load("intel_iocs")
+func (s *Store) loadIoCList(ctx context.Context, table string) ([]intel.IoCInput, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT kind, value FROM `+table+` ORDER BY id`)
 	if err != nil {
-		return nil, nil, intel.GeoDB{}, libs, err
+		return nil, fmt.Errorf("query %s: %w", table, err)
 	}
-	allow, err := load("intel_allowlist")
-	if err != nil {
-		return nil, nil, intel.GeoDB{}, libs, err
+	defer rows.Close()
+	var out []intel.IoCInput
+	for rows.Next() {
+		var e intel.IoCInput
+		if err := rows.Scan(&e.Kind, &e.Value); err != nil {
+			return nil, fmt.Errorf("scan %s: %w", table, err)
+		}
+		out = append(out, e)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("query %s: %w", table, err)
+	}
+	return out, nil
+}
+
+func (s *Store) loadGeoEntries(ctx context.Context) ([]intel.GeoEntry, error) {
 	geoRows, err := s.db.QueryContext(ctx, `SELECT cidr, country, country_code, asn, org FROM intel_geo ORDER BY id`)
 	if err != nil {
-		return nil, nil, intel.GeoDB{}, libs, fmt.Errorf("query intel_geo: %w", err)
+		return nil, fmt.Errorf("query intel_geo: %w", err)
 	}
 	defer geoRows.Close()
 	var geoEntries []intel.GeoEntry
 	for geoRows.Next() {
-		var (
-			cidr, country, code, asn, org string
-		)
+		var cidr, country, code, asn, org string
 		if err := geoRows.Scan(&cidr, &country, &code, &asn, &org); err != nil {
-			return nil, nil, intel.GeoDB{}, libs, fmt.Errorf("scan intel_geo: %w", err)
+			return nil, fmt.Errorf("scan intel_geo: %w", err)
 		}
 		prefix, err := parsePrefixText(cidr)
 		if err != nil {
@@ -1408,15 +1610,35 @@ func (s *Store) loadIntelLists(ctx context.Context) ([]intel.IoCInput, []intel.I
 		geoEntries = append(geoEntries, intel.GeoEntry{Prefix: prefix, Country: country, CountryCode: code, ASN: asn, Org: org})
 	}
 	if err := geoRows.Err(); err != nil {
-		return nil, nil, intel.GeoDB{}, libs, fmt.Errorf("query intel_geo: %w", err)
+		return nil, fmt.Errorf("query intel_geo: %w", err)
+	}
+	return geoEntries, nil
+}
+
+func (s *Store) loadIntelLists(ctx context.Context) ([]intel.IoCInput, []intel.IoCInput, intel.GeoDB, model.IntelLibraries, error) {
+	var libs model.IntelLibraries
+	iocs, err := s.loadIoCList(ctx, "intel_iocs")
+	if err != nil {
+		return nil, nil, intel.GeoDB{}, libs, err
+	}
+	allow, err := s.loadIoCList(ctx, "intel_allowlist")
+	if err != nil {
+		return nil, nil, intel.GeoDB{}, libs, err
+	}
+	geoEntries, err := s.loadGeoEntries(ctx)
+	if err != nil {
+		return nil, nil, intel.GeoDB{}, libs, err
 	}
 	libs = model.IntelLibraries{IoCs: int64(len(iocs)), Allowlist: int64(len(allow)), GeoIP: int64(len(geoEntries))}
 	return iocs, allow, intel.NewGeoDB(geoEntries), libs, nil
 }
 
 func (s *Store) geoDB(ctx context.Context) (intel.GeoDB, error) {
-	_, _, geo, _, err := s.loadIntelLists(ctx)
-	return geo, err
+	geoEntries, err := s.loadGeoEntries(ctx)
+	if err != nil {
+		return intel.GeoDB{}, err
+	}
+	return intel.NewGeoDB(geoEntries), nil
 }
 
 func parsePrefixText(raw string) (netip.Prefix, error) {
@@ -1528,7 +1750,13 @@ func (s *Store) IntelReport(ctx context.Context, captureID int64, kind, level, q
 		return out, err
 	}
 	out.Libraries = libs
-	security, err := s.SecurityReport(ctx, captureID, "", "", 1, 0)
+	iocMatcher := intel.NewMatcher(iocs)
+	allowMatcher := intel.NewMatcher(allow)
+	dec, err := s.captureAnalysis(ctx, captureID)
+	if err != nil {
+		return out, err
+	}
+	security, err := s.securityReportWithAnalysis(ctx, captureID, "", "", 1, 0, dec)
 	if err != nil {
 		return out, err
 	}
@@ -1574,33 +1802,11 @@ func (s *Store) IntelReport(ctx context.Context, captureID int64, kind, level, q
 	}
 	dnsRows.Close()
 
-	httpRows, err := s.db.QueryContext(ctx, `SELECT DISTINCT host, uri FROM capture_http_messages WHERE capture_id = ? AND host <> '' ORDER BY host, uri LIMIT 5000`, captureID)
-	if err != nil {
-		return out, fmt.Errorf("query HTTP for intel of capture %d: %w", captureID, err)
+	if err := s.addIntelHTTPIndicators(ctx, captureID, entries); err != nil {
+		return out, err
 	}
-	for httpRows.Next() {
-		var host, uri string
-		if err := httpRows.Scan(&host, &uri); err != nil {
-			httpRows.Close()
-			return out, fmt.Errorf("scan HTTP for intel of capture %d: %w", captureID, err)
-		}
-		host = strings.TrimSpace(host)
-		if h, _, err := net.SplitHostPort(host); err == nil {
-			host = h
-		}
-		host = strings.Trim(host, "[]")
-		addIntelEntry(entries, "", host, "http")
-		if uri != "" && strings.HasPrefix(uri, "/") {
-			addIntelEntry(entries, intel.KindURL, "http://"+host+uri, "http")
-		}
-	}
-	if err := httpRows.Err(); err != nil {
-		httpRows.Close()
-		return out, fmt.Errorf("query HTTP for intel of capture %d: %w", captureID, err)
-	}
-	httpRows.Close()
 
-	tlsRows, err := s.db.QueryContext(ctx, `SELECT DISTINCT sni, ja3, ja4 FROM capture_tls_messages WHERE capture_id = ?`, captureID)
+	tlsRows, err := s.db.QueryContext(ctx, `SELECT DISTINCT sni, ja3, ja4 FROM capture_tls_messages WHERE capture_id = ? ORDER BY seq, sni, ja3, ja4 LIMIT 5000`, captureID)
 	if err != nil {
 		return out, fmt.Errorf("query TLS for intel of capture %d: %w", captureID, err)
 	}
@@ -1620,7 +1826,7 @@ func (s *Store) IntelReport(ctx context.Context, captureID int64, kind, level, q
 	}
 	tlsRows.Close()
 
-	certRows, err := s.db.QueryContext(ctx, `SELECT sha256, subject_cn FROM capture_certs WHERE capture_id = ?`, captureID)
+	certRows, err := s.db.QueryContext(ctx, `SELECT sha256, subject_cn FROM capture_certs WHERE capture_id = ? ORDER BY seq, sha256 LIMIT 5000`, captureID)
 	if err != nil {
 		return out, fmt.Errorf("query certs for intel of capture %d: %w", captureID, err)
 	}
@@ -1640,7 +1846,7 @@ func (s *Store) IntelReport(ctx context.Context, captureID int64, kind, level, q
 	}
 	certRows.Close()
 
-	files, err := s.FileReport(ctx, captureID, 1000, 0)
+	files, err := s.fileReportWithAnalysis(ctx, captureID, 1000, 0, dec)
 	if err != nil {
 		return out, err
 	}
@@ -1676,7 +1882,7 @@ func (s *Store) IntelReport(ctx context.Context, captureID int64, kind, level, q
 				ind.Org = info.Org
 			}
 		}
-		if matched, why := intel.MatchList(iocs, e.kind, e.value); matched {
+		if matched, why := iocMatcher.Match(e.kind, e.value); matched {
 			ind.LocalMatch = true
 			ind.LocalNote = why
 			ind.Level = "critical"
@@ -1684,7 +1890,7 @@ func (s *Store) IntelReport(ctx context.Context, captureID int64, kind, level, q
 			ind.Confidence = 95
 			ind.Signals = appendUnique(ind.Signals, "local_ioc")
 		}
-		if matched, _ := intel.MatchList(allow, e.kind, e.value); matched {
+		if matched, _ := allowMatcher.Match(e.kind, e.value); matched {
 			ind.Allowlisted = true
 			ind.Level = "allow"
 			ind.Score = 0
@@ -1759,6 +1965,120 @@ func (s *Store) IntelReport(ctx context.Context, captureID int64, kind, level, q
 	start, end := paginate(len(filtered), limit, offset)
 	out.Items = append(out.Items, filtered[start:end]...)
 	return out, nil
+}
+
+const intelHTTPIndicatorLimit = 5000
+
+func cleanIntelHTTPHost(raw string) string {
+	host := strings.TrimSpace(raw)
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	return strings.Trim(host, "[]")
+}
+
+func addHTTPIntelIndicator(entries map[string]*intelEntry, host, uri, scheme, source string) {
+	host = cleanIntelHTTPHost(host)
+	if host == "" {
+		return
+	}
+	addIntelEntry(entries, "", host, source)
+	uri = strings.TrimSpace(uri)
+	if uri == "" {
+		return
+	}
+	lower := strings.ToLower(uri)
+	if strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://") {
+		addIntelEntry(entries, intel.KindURL, uri, source)
+		return
+	}
+	if strings.HasPrefix(uri, "/") {
+		addIntelEntry(entries, intel.KindURL, scheme+"://"+host+uri, source)
+	}
+}
+
+func intelHTTPScheme(encrypted bool, port *uint16) string {
+	if encrypted || (port != nil && *port == 443) {
+		return "https"
+	}
+	return "http"
+}
+
+func (s *Store) addIntelHTTPIndicators(ctx context.Context, captureID int64, entries map[string]*intelEntry) error {
+	hostRows, err := s.db.QueryContext(ctx, `SELECT DISTINCT host FROM capture_http_messages WHERE capture_id = ? AND host <> '' ORDER BY host LIMIT ?`, captureID, intelHTTPIndicatorLimit)
+	if err != nil {
+		return fmt.Errorf("query HTTP hosts for intel of capture %d: %w", captureID, err)
+	}
+	hostCount := 0
+	for hostRows.Next() {
+		var host string
+		if err := hostRows.Scan(&host); err != nil {
+			hostRows.Close()
+			return fmt.Errorf("scan HTTP host for intel of capture %d: %w", captureID, err)
+		}
+		addIntelEntry(entries, "", cleanIntelHTTPHost(host), "http")
+		hostCount++
+		if hostCount >= intelHTTPIndicatorLimit {
+			break
+		}
+	}
+	if err := hostRows.Err(); err != nil {
+		hostRows.Close()
+		return fmt.Errorf("query HTTP hosts for intel of capture %d: %w", captureID, err)
+	}
+	hostRows.Close()
+
+	uriRows, err := s.db.QueryContext(ctx, `SELECT host, uri, dst_port FROM capture_http_messages WHERE capture_id = ? AND host <> '' AND uri <> '' ORDER BY host, uri LIMIT ?`, captureID, intelHTTPIndicatorLimit)
+	if err != nil {
+		return fmt.Errorf("query HTTP URIs for intel of capture %d: %w", captureID, err)
+	}
+	uriCount := 0
+	for uriRows.Next() {
+		var host, uri string
+		var dstPort sql.NullInt64
+		if err := uriRows.Scan(&host, &uri, &dstPort); err != nil {
+			uriRows.Close()
+			return fmt.Errorf("scan HTTP URI for intel of capture %d: %w", captureID, err)
+		}
+		var port *uint16
+		if dstPort.Valid && dstPort.Int64 >= 0 && dstPort.Int64 <= 65535 {
+			p := uint16(dstPort.Int64)
+			port = &p
+		}
+		addHTTPIntelIndicator(entries, host, uri, intelHTTPScheme(false, port), "http")
+		uriCount++
+		if uriCount >= intelHTTPIndicatorLimit {
+			break
+		}
+	}
+	if err := uriRows.Err(); err != nil {
+		uriRows.Close()
+		return fmt.Errorf("query HTTP URIs for intel of capture %d: %w", captureID, err)
+	}
+	uriRows.Close()
+
+	txItems, _, _, err := s.httpReportFromFlows(ctx, captureID)
+	if err != nil {
+		return err
+	}
+	for i, tx := range txItems {
+		if i >= intelHTTPIndicatorLimit {
+			break
+		}
+		addHTTPIntelIndicator(entries, tx.Host, tx.URI, intelHTTPScheme(tx.Encrypted, tx.ServerPort), "http")
+	}
+	h2, err := s.HTTP2Report(ctx, captureID, intelHTTPIndicatorLimit, 0)
+	if err != nil {
+		return err
+	}
+	for _, tx := range h2.Items {
+		scheme := strings.ToLower(strings.TrimSpace(tx.Scheme))
+		if scheme != "http" && scheme != "https" {
+			scheme = intelHTTPScheme(tx.Encrypted, tx.ServerPort)
+		}
+		addHTTPIntelIndicator(entries, tx.Authority, tx.Path, scheme, "http2")
+	}
+	return nil
 }
 ```
 `internal/store/facts.go`（完整文件）：
@@ -2954,14 +3274,28 @@ describe('host helpers', () => {
     expect(dhcpFilter(dhcp)).toBe('dhcp && eth.addr==b8:27:eb:11:22:33');
   });
 
-  it('filters hosts by IP, hostname, OS, vendor, MAC and port terms', () => {
-    const hosts = [linuxHost, windowsHost];
+  it('filters hosts by IP, hostname, OS, vendor, MAC, geo/ASN and port terms', () => {
+    const publicHost: HostStat = {
+      ...windowsHost,
+      ip: '8.8.8.8',
+      hostname: 'dns.google',
+      os_guess: 'Network Device',
+      country: 'United States',
+      country_code: 'US',
+      asn: 'AS15169',
+      org: 'Google LLC',
+      internal: false,
+    };
+    const hosts = [linuxHost, windowsHost, publicHost];
     expect(filterHosts(hosts, '')).toEqual(hosts);
     expect(filterHosts(hosts, '   ')).toEqual(hosts);
     expect(filterHosts(hosts, 'alice')).toEqual([linuxHost]);
     expect(filterHosts(hosts, '10.0.0.2')).toEqual([windowsHost]);
     expect(filterHosts(hosts, 'windows')).toEqual([windowsHost]);
     expect(filterHosts(hosts, 'RASPBERRY')).toEqual([linuxHost]);
+    expect(filterHosts(hosts, 'united states')).toEqual([publicHost]);
+    expect(filterHosts(hosts, 'as15169')).toEqual([publicHost]);
+    expect(filterHosts(hosts, 'google llc')).toEqual([publicHost]);
     expect(filterHosts(hosts, 'b8:27:eb')).toEqual([linuxHost]);
     expect(filterHosts(hosts, 'udp/9000')).toEqual([linuxHost]);
     expect(filterHosts(hosts, 'raspberry 80')).toEqual([linuxHost]);
@@ -6598,9 +6932,9 @@ const zh = {
   'intel.import.title.iocs': '导入本地 IoC 库',
   'intel.import.title.allowlist': '导入本地白名单',
   'intel.import.title.geoip': '导入本地 GeoIP/ASN',
-  'intel.import.placeholder.iocs': '每行一条，支持 IP / CIDR / 域名 / URL / MD5/SHA1/SHA256 / JA3，可带 # 注释或用逗号、分号、Tab 分隔',
-  'intel.import.placeholder.allowlist': '每行一条，支持 IP / CIDR / 域名 / URL / 哈希（自动识别）',
-  'intel.import.placeholder.geoip': '每行：cidr,国家,国家代码,ASN,组织，例如 8.8.8.0/24,United States,US,AS15169,Google LLC',
+  'intel.import.placeholder.iocs': '每行一条，支持 IP / CIDR / 域名 / URL / 40 或 64 位十六进制哈希 / 32 位 JA3 / 文件名；# 或 // 开头为注释，可用逗号、分号或 Tab 分隔',
+  'intel.import.placeholder.allowlist': '每行一条，支持 IP / CIDR / 域名 / URL / 哈希或文件名（自动识别）；# 或 // 开头为注释',
+  'intel.import.placeholder.geoip': '每行：cidr,国家,国家代码,ASN,组织（支持引号与空列），例如 8.8.8.0/24,United States,US,AS15169,Google LLC',
   'intel.import.mode': '导入模式',
   'intel.import.mode.append': '追加',
   'intel.import.mode.replace': '替换',
@@ -7407,9 +7741,9 @@ const en: Record<MessageKey, string> = {
   'intel.import.title.iocs': 'Import Local IoC Library',
   'intel.import.title.allowlist': 'Import Local Allowlist',
   'intel.import.title.geoip': 'Import Local GeoIP / ASN',
-  'intel.import.placeholder.iocs': 'One per line: IP / CIDR / domain / URL / MD5/SHA1/SHA256 / JA3; supports # comments and comma, semicolon or tab separators',
-  'intel.import.placeholder.allowlist': 'One per line: IP / CIDR / domain / URL / hash (auto-detected)',
-  'intel.import.placeholder.geoip': 'One per line: cidr,country,country_code,asn,org e.g. 8.8.8.0/24,United States,US,AS15169,Google LLC',
+  'intel.import.placeholder.iocs': 'One per line: IP / CIDR / domain / URL / 40- or 64-hex hash / 32-hex JA3 / filename; lines starting with # or // are comments; comma, semicolon or tab separators allowed',
+  'intel.import.placeholder.allowlist': 'One per line: IP / CIDR / domain / URL / hash or filename (auto-detected); lines starting with # or // are comments',
+  'intel.import.placeholder.geoip': 'One per line: cidr,country,country_code,asn,org (quoted fields and empty columns allowed) e.g. 8.8.8.0/24,United States,US,AS15169,Google LLC',
   'intel.import.mode': 'Import Mode',
   'intel.import.mode.append': 'Append',
   'intel.import.mode.replace': 'Replace',
@@ -7479,14 +7813,15 @@ export function translate(lang: Lang, key: MessageKey, vars?: Record<string, str
 `web/src/pages/workspace/Intel/index.tsx`（完整文件）：
 
 ```tsx
-import { useState } from 'react';
-import { Alert, App, Button, Card, Empty, Input, Modal, Select, Spin, Table, Tag } from 'antd';
+import { useEffect, useState } from 'react';
+import { Alert, App, Button, Card, Empty, Input, Modal, Popconfirm, Select, Spin, Table, Tag } from 'antd';
 import type { TableProps } from 'antd';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useOutletContext } from 'react-router';
 import { errorMessage } from '../../../api/client';
 import { isActiveStatus } from '../../../api/hooks';
 import {
+  clearIntelLibrary,
   getIntelReport,
   importIntelLibrary,
   type IntelKindFilter,
@@ -7520,6 +7855,12 @@ const IMPORT_PLACEHOLDER_KEYS: Record<IntelLibraryKind, MessageKey> = {
   geoip: 'intel.import.placeholder.geoip',
 };
 
+const CLEAR_LABEL_KEYS: Record<IntelLibraryKind, MessageKey> = {
+  iocs: 'intel.clear.iocs',
+  allowlist: 'intel.clear.allowlist',
+  geoip: 'intel.clear.geoip',
+};
+
 export default function Intel() {
   const capture = useOutletContext<Capture>();
   const { t, lang } = useI18n();
@@ -7528,6 +7869,7 @@ export default function Intel() {
   const [kind, setKind] = useState<IntelKindFilter>('all');
   const [level, setLevel] = useState<IntelLevelFilter>('all');
   const [q, setQ] = useState('');
+  const [debouncedQ, setDebouncedQ] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(100);
   const [importKind, setImportKind] = useState<IntelLibraryKind | null>(null);
@@ -7535,9 +7877,14 @@ export default function Intel() {
   const [importMode, setImportMode] = useState<IntelImportMode>('append');
   const [submitting, setSubmitting] = useState(false);
 
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedQ(q.trim()), 250);
+    return () => window.clearTimeout(timer);
+  }, [q]);
+
   const query = useQuery({
-    queryKey: ['intel', capture.id, kind, level, q, page, pageSize],
-    queryFn: () => getIntelReport(capture.id, { kind, level, q, limit: pageSize, offset: (page - 1) * pageSize }),
+    queryKey: ['intel', capture.id, kind, level, debouncedQ, page, pageSize],
+    queryFn: () => getIntelReport(capture.id, { kind, level, q: debouncedQ, limit: pageSize, offset: (page - 1) * pageSize }),
     refetchInterval: isActiveStatus(capture.status) ? 1000 : false,
   });
   const data = query.data;
@@ -7561,6 +7908,17 @@ export default function Intel() {
       message.error(`${t('intel.import.error')}: ${errorMessage(err)}`);
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const clearLibrary = async (which: IntelLibraryKind) => {
+    try {
+      await clearIntelLibrary(which);
+      message.success(t('intel.clear.success'));
+      await queryClient.invalidateQueries({ queryKey: ['intel', capture.id] });
+      await queryClient.invalidateQueries({ queryKey: ['hosts', capture.id] });
+    } catch (err) {
+      message.error(`${t('intel.clear.error')}: ${errorMessage(err)}`);
     }
   };
 
@@ -7691,9 +8049,18 @@ export default function Intel() {
           <Button type="primary" onClick={() => openImport('iocs')}>{t('intel.import.iocs')}</Button>
           <Button onClick={() => openImport('allowlist')}>{t('intel.import.allowlist')}</Button>
           <Button onClick={() => openImport('geoip')}>{t('intel.import.geoip')}</Button>
+          {(['iocs', 'allowlist', 'geoip'] as IntelLibraryKind[]).map((which) => (
+            <Popconfirm
+              key={which}
+              title={t(CLEAR_LABEL_KEYS[which])}
+              onConfirm={() => clearLibrary(which)}
+            >
+              <Button danger size="small">{t(CLEAR_LABEL_KEYS[which])}</Button>
+            </Popconfirm>
+          ))}
         </div>
         <div className="page-subtitle" style={{ marginBottom: 12 }}>
-          {t('intel.libraries.iocs')}: {formatCount(data.libraries.iocs)} · {t('intel.libraries.allowlist')}: {formatCount(data.libraries.allowlist)} · {t('intel.libraries.geoip')}: {formatCount(data.libraries.geoip)}
+          {t('intel.libraries.iocs')}: {t('intel.libraries.count', { count: formatCount(data.libraries.iocs) })} · {t('intel.libraries.allowlist')}: {t('intel.libraries.count', { count: formatCount(data.libraries.allowlist) })} · {t('intel.libraries.geoip')}: {t('intel.libraries.count', { count: formatCount(data.libraries.geoip) })}
         </div>
         <div className="kpi-grid">
           <div className="kpi-card"><div className="kpi-label">{t('intel.kpi.total')}</div><div className="kpi-value mono">{formatCount(data.summary.total)}</div></div>
@@ -8461,3 +8828,29 @@ Expected: PASS（TypeScript 无错误；Vitest 25 个文件 98 个通过；构�
 git add web/src/api/types.ts web/src/api/intel.ts web/src/lib/hosts.ts web/src/lib/hosts.test.ts web/src/lib/intel.ts web/src/lib/intel.test.ts web/src/i18n/messages.ts web/src/i18n/messages.test.ts web/src/pages/workspace/Intel/index.tsx web/src/pages/workspace/Hosts/index.tsx web/src/pages/workspace/index.tsx web/src/App.tsx web/e2e/acceptance.spec.ts
 git commit -m "feat: add threat intel page, host geo columns and e2e"
 ```
+
+---
+
+## 执行后修订（2026-12-18）
+
+按 Subagent-driven 方式在 worktree `intel-geoip` 执行 4 个任务并 fast-forward 合并到本地 `main`。实现提交：`50377a4`（Task 1 `internal/intel` 解析/匹配与 GeoDB）、`8bad325`（Task 2 迁移 010、模型、本地库/store Intel 报告与主机 GeoIP 富化）、`e23dd82`（Task 3 Intel 报告与库导入/清空 API）、`898589b`（Task 4 前端威胁情报页、主机 Geo/ASN 列与第 23 个 Playwright 验收）、`aad76af`（终审修复：GeoIP 引号/空列解析、HTTP 解密/HTTP2 指标来源、TLS/证书采集上限、索引化匹配与 GeoDB、复用 captureAnalysis、搜索防抖与清空库 UI、占位提示与测试）。任务评审 Task 1/2/3/4 均 Approved；整分支终审 With fixes（1 Critical：`ParseGeoIP` 以正则折叠连续分隔符导致空列错位且不识别带逗号引号字段；4 Important：HTTP 指标仅取单包表遗漏重组/解密 HTTP/1.1 与 HTTP/2、TLS/证书查询无上限、每次请求全表加载/线性匹配/重复 captureAnalysis 且搜索无防抖、页面缺少清空本地库入口；另有 9 项 Minor）→ 修复 `aad76af` 经定向复审全部 ADDRESSED、无新增 Critical/Important。合并后 `main` 代码提交为 `aad76af`；本计划修改文件的代码块已与合并后实现同步，spec §17.26 与路线图状态同步更新。
+
+### 最终验证（合并后 main，`aad76af`）
+
+- Go：`gofmt -l internal cmd` 无输出，`go vet ./...` 无输出，`go test -count=1 -v ./...` 全通过，顶层 `--- PASS` 411 行、`--- FAIL` 0 行（起点 408；本计划修复轮新增 3 个测试函数：intel 2、store 1，另扩展既有 filter/i18n/API 断言）；`go.mod`、`go.sum`、`web/package.json`、`web/pnpm-lock.yaml` 未变化；新增迁移 010（仅三张全局表）。
+- 前端：`npx tsc --noEmit` 通过；`pnpm test` 25 个文件 98 个测试通过；`pnpm build` 成功；`pnpm e2e` 23 个 Playwright 验收通过（约 1.3 分钟，含既有 22 个与第 23 个 `score indicators with local IoC, allowlist and GeoIP`）。
+- 任务评审：Task 1/2/3/4 Approved；终审 With fixes；修复轮定向复审 All findings addressed, no new Critical/Important breakage。
+
+### 裁决与修复记录
+
+1. **终审 Critical/Important 修复（`aad76af`）**：
+   - `ParseGeoIP` 改为 `splitGeoRecord`：按首个引号外语义分隔符（逗号/分号/Tab/竖线）切分，保留空列并支持双引号字段（含逗号与 `""` 转义）；末尾多余列按实际分隔符拼回 `org`；新增空列、引号组织名、分号/Tab 记录测试。
+   - `IntelReport` HTTP 指标同时采集 `capture_http_messages`（host 与 URI 分别限量 5000）、`httpReportFromFlows`（含 TLS 解密 HTTP/1.1）与 `HTTP2Report`（含解密 h2），按加密标志或 443 端口推导 `https`，支持 `http://`/`https://` 绝对形式 URI并去重来源；新增 `TestIntelReportDecryptedFlowHTTP` 覆盖解密 `/secret` 与绝对 URI。
+   - TLS/证书指标查询增加 `ORDER BY ... LIMIT 5000` 上限；`HostStats` 的 `geoDB` 仅查询 `intel_geo`；`intel.NewMatcher` 以 IP 精确/前缀、域名后缀与按 kind 精确映射索引本地库，`GeoDB` 用前缀映射实现最长前缀查找；`IntelReport` 仅执行一次 `captureAnalysis` 并通过 `securityReportWithAnalysis`/`fileReportWithAnalysis` 共享结果。
+   - Intel 页面搜索框 250ms 防抖；新增三个本地库清空按钮（Popconfirm 确认）调用 `clearIntelLibrary`，成功/失败提示并刷新 `intel`/`hosts` 查询；导入占位提示与 `DetectKind`/解析规则对齐；`filterHosts` 增加国家/ASN/组织断言，库计数使用 `intel.libraries.count`。
+2. **接受的非阻塞限制**：GeoIP 为本地 CSV/TSV/分隔符规则而非 MMDB；外部情报仅生成查询链接不联网；HTTP/TLS/证书/文件指标采集上限 5000/5000/5000/1000，hosts 20000，DNS 5000；流式 HTTP/HTTP2 指标每轮报告重新收集（实时计算无缓存）；本地库为全局共享表（跨捕获）；白名单只影响情报评分不改安全告警；不做手动裁决/评分持久化；`ParseList` 以 `, ; Tab |` 分隔每行字段，行内注释不支持（仅整行 `#`/`//` 注释）；无鉴权。
+3. **产物与清理**：worktree 的 `web/node_modules` 符号链接与构建/e2e 产物未入库，合并前已清理（恢复受跟踪的 `internal/webui/dist/.gitkeep`）；合并后清理 worktree、分支、SDD 工作区与 `/tmp/acapa-plan32`。
+
+### 下一阶段交接
+
+阶段 6d-3 已交付：本地 IoC/白名单/GeoIP 库导入/替换/清空、离线威胁指标评分报告、主机 Geo/ASN 富化、前端威胁情报页与第 23 个 e2e。路线图第 7 阶段后续计划：6d-4 40+ 安全规则扩充；6d-5 容器格式、正则过滤、报告导出补齐。
