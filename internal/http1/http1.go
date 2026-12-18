@@ -68,6 +68,7 @@ type Message struct {
 	BodyLen         int
 	Preview         string
 	Decoded         bool
+	Truncated       bool
 }
 
 // StartsWithRequest reports whether stream begins with an HTTP/1.x request line.
@@ -140,12 +141,12 @@ func appendLimited(dst, src []byte, limit int) []byte {
 	return append(dst, src...)
 }
 
-func parseChunked(data []byte) (body []byte, consumed int, complete bool) {
+func parseChunked(data []byte) (body []byte, consumed int, complete bool, truncated bool) {
 	off := 0
 	for {
 		lineEnd := bytes.Index(data[off:], []byte("\r\n"))
 		if lineEnd < 0 {
-			return body, off, false
+			return body, off, false, truncated
 		}
 		line := strings.TrimSpace(string(data[off : off+lineEnd]))
 		if semi := strings.IndexByte(line, ';'); semi >= 0 {
@@ -153,71 +154,80 @@ func parseChunked(data []byte) (body []byte, consumed int, complete bool) {
 		}
 		size, err := strconv.ParseInt(line, 16, 64)
 		if err != nil || size < 0 {
-			return body, off, false
+			return body, off, false, truncated
 		}
 		off += lineEnd + 2
 		if size == 0 {
 			if bytes.HasPrefix(data[off:], []byte("\r\n")) {
-				return body, off + 2, true
+				return body, off + 2, true, truncated
 			}
 			if idx := bytes.Index(data[off:], []byte("\r\n\r\n")); idx >= 0 {
-				return body, off + idx + 4, true
+				return body, off + idx + 4, true, truncated
 			}
-			return body, len(data), false
+			return body, len(data), false, truncated
 		}
 		if size > int64(len(data)-off) {
+			if len(body)+len(data[off:]) > maxBodyBytes {
+				truncated = true
+			}
 			body = appendLimited(body, data[off:], maxBodyBytes)
-			return body, len(data), false
+			return body, len(data), false, truncated
+		}
+		if len(body)+int(size) > maxBodyBytes {
+			truncated = true
 		}
 		body = appendLimited(body, data[off:off+int(size)], maxBodyBytes)
 		off += int(size)
 		if off+2 > len(data) || data[off] != '\r' || data[off+1] != '\n' {
-			return body, off, false
+			return body, off, false, truncated
 		}
 		off += 2
 	}
 }
 
-func readLimited(r io.Reader) ([]byte, bool) {
+func readLimited(r io.Reader) ([]byte, bool, bool) {
 	defer func() {
 		if closer, ok := r.(io.Closer); ok {
 			_ = closer.Close()
 		}
 	}()
-	data, err := io.ReadAll(io.LimitReader(r, maxBodyBytes))
+	data, err := io.ReadAll(io.LimitReader(r, maxBodyBytes+1))
 	if err != nil {
-		return nil, false
+		return nil, false, false
 	}
-	return data, true
+	if len(data) > maxBodyBytes {
+		return data[:maxBodyBytes], true, true
+	}
+	return data, true, false
 }
 
-func decodeBody(raw []byte, contentEncoding string) ([]byte, bool) {
+func decodeBody(raw []byte, contentEncoding string) ([]byte, bool, bool) {
 	enc := strings.ToLower(strings.TrimSpace(contentEncoding))
 	if enc == "" || enc == "identity" {
-		return raw, false
+		return raw, false, false
 	}
 	if strings.Contains(enc, "gzip") {
 		if zr, err := gzip.NewReader(bytes.NewReader(raw)); err == nil {
-			if body, ok := readLimited(zr); ok {
-				return body, true
+			if body, ok, truncated := readLimited(zr); ok {
+				return body, true, truncated
 			}
 		}
-		return raw, false
+		return raw, false, false
 	}
 	if strings.Contains(enc, "deflate") {
 		if zr, err := zlib.NewReader(bytes.NewReader(raw)); err == nil {
-			if body, ok := readLimited(zr); ok {
-				return body, true
+			if body, ok, truncated := readLimited(zr); ok {
+				return body, true, truncated
 			}
 		}
 		if fr := flate.NewReader(bytes.NewReader(raw)); fr != nil {
-			if body, ok := readLimited(fr); ok {
-				return body, true
+			if body, ok, truncated := readLimited(fr); ok {
+				return body, true, truncated
 			}
 		}
-		return raw, false
+		return raw, false, false
 	}
-	return raw, false
+	return raw, false, false
 }
 
 // ParseStream parses consecutive HTTP/1.x messages from one direction of a reassembled TCP stream.
@@ -286,9 +296,10 @@ func ParseStreamWithOptions(data []byte, isRequest bool, opts ParseOptions) []Me
 		noBody := !isRequest && (method == "HEAD" || msg.StatusCode == 204 || msg.StatusCode == 205 || msg.StatusCode == 304)
 		remaining := data[bodyStart:]
 		var (
-			body     []byte
-			next     int
-			complete = true
+			body      []byte
+			next      int
+			complete  = true
+			truncated = false
 		)
 		chunked := strings.Contains(strings.ToLower(headers["transfer-encoding"]), "chunked")
 		switch {
@@ -296,10 +307,13 @@ func ParseStreamWithOptions(data []byte, isRequest bool, opts ParseOptions) []Me
 			next = bodyStart
 		case chunked:
 			var consumed int
-			body, consumed, complete = parseChunked(remaining)
+			body, consumed, complete, truncated = parseChunked(remaining)
 			next = bodyStart + consumed
 		case hasContentLength:
 			if msg.ContentLength <= len(remaining) {
+				if msg.ContentLength > maxBodyBytes {
+					truncated = true
+				}
 				body = remaining[:msg.ContentLength]
 				next = bodyStart + msg.ContentLength
 			} else {
@@ -309,20 +323,30 @@ func ParseStreamWithOptions(data []byte, isRequest bool, opts ParseOptions) []Me
 			}
 			body = appendLimited(nil, body, maxBodyBytes)
 		case !isRequest:
+			if len(remaining) > maxBodyBytes {
+				truncated = true
+			}
 			body = appendLimited(nil, remaining, maxBodyBytes)
 			next = len(data)
 		default:
 			next = bodyStart
 		}
 		if len(body) > 0 && !isRequest {
-			if decoded, ok := decodeBody(body, msg.ContentEncoding); ok {
+			if decoded, ok, decTruncated := decodeBody(body, msg.ContentEncoding); ok {
 				body = decoded
 				msg.Decoded = true
+				if decTruncated {
+					truncated = true
+				}
 			}
 		}
 		if len(body) > maxBodyBytes {
 			body = body[:maxBodyBytes]
 		}
+		if !complete {
+			truncated = true
+		}
+		msg.Truncated = truncated
 		if decodedBytes+len(body) > maxDecoded {
 			break
 		}

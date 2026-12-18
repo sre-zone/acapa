@@ -298,3 +298,61 @@ func TestExtractHTTPResponseSensitiveTokens(t *testing.T) {
 		t.Errorf("response sensitive credentials = %+v", creds)
 	}
 }
+
+func TestExtractHTTPSensitiveTokensAllMatches(t *testing.T) {
+	body := "phones 13800138000,13900139000,13900139000 113800138000 " +
+		"ids 110105199001011234,11010519900101123X " +
+		"aks LTAI1234567890abcdef,LTAIabcdef1234567890 " +
+		"jwts eyJhbGciOiJub25lIn0.e30.sig1,eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIyIn0.dupjwt,eyJhbGciOiJub25lIn0.e30.sig1"
+	raw := "HTTP/1.1 200 OK\r\nContent-Length: " + strconv.Itoa(len(body)) + "\r\n\r\n" + body
+	creds, _ := ExtractHTTP([]byte(raw), ParseHTTP([]byte(raw), false))
+	countSource := func(source string) int {
+		n := 0
+		for _, c := range creds {
+			if c.Source == source {
+				n++
+			}
+		}
+		return n
+	}
+	for source, want := range map[string]int{
+		"token_jwt": 2, "token_accesskey": 2, "sensitive_phone": 2, "sensitive_idcard": 2,
+	} {
+		if got := countSource(source); got != want {
+			t.Errorf("%s count = %d, want %d (%+v)", source, got, want, creds)
+		}
+	}
+	if findCred(creds, "sensitive_phone", "113800138000", "") != nil {
+		t.Errorf("digit-run false positive credential present in %+v", creds)
+	}
+	for _, c := range creds {
+		if c.Source == "sensitive_phone" && c.Token != "13800138000" && c.Token != "13900139000" {
+			t.Errorf("unexpected sensitive_phone credential = %+v", c)
+		}
+	}
+	for _, token := range []string{"eyJhbGciOiJub25lIn0.e30.sig1", "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIyIn0.dupjwt"} {
+		if findCred(creds, "token_jwt", token, "") == nil {
+			t.Errorf("jwt token %q missing in %+v", token, creds)
+		}
+	}
+	for _, token := range []string{"LTAI1234567890abcdef", "LTAIabcdef1234567890"} {
+		if findCred(creds, "token_accesskey", token, "") == nil {
+			t.Errorf("access key %q missing in %+v", token, creds)
+		}
+	}
+	for _, token := range []string{"13800138000", "13900139000"} {
+		if findCred(creds, "sensitive_phone", token, "") == nil {
+			t.Errorf("phone %q missing in %+v", token, creds)
+		}
+	}
+	for _, token := range []string{"110105199001011234", "11010519900101123X"} {
+		if findCred(creds, "sensitive_idcard", token, "") == nil {
+			t.Errorf("id card %q missing in %+v", token, creds)
+		}
+	}
+	falsePositive := []byte("HTTP/1.1 200 OK\r\nContent-Length: 12\r\n\r\n113800138000")
+	fpCreds, _ := ExtractHTTP(falsePositive, ParseHTTP(falsePositive, false))
+	if findCred(fpCreds, "sensitive_phone", "", "") != nil {
+		t.Errorf("digit-run false positive extracted phone credential: %+v", fpCreds)
+	}
+}

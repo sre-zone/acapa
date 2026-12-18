@@ -51,10 +51,10 @@ const (
 
 var (
 	digestUsernameRe = regexp.MustCompile(`(?i)username\s*=\s*"?([^",\s]+)"?`)
-	jwtTokenRe       = regexp.MustCompile(`eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+`)
+	jwtTokenRe       = regexp.MustCompile(`eyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+`)
 	aliyunKeyRe      = regexp.MustCompile(`LTAI[0-9a-zA-Z]{16,}`)
-	phoneRe          = regexp.MustCompile(`(?:^|[^0-9])(1[3-9][0-9]{9})(?:[^0-9]|$)`)
-	idCardRe         = regexp.MustCompile(`(?:^|[^0-9])([1-9][0-9]{5}(?:18|19|20)[0-9]{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[1-2][0-9]|3[0-1])[0-9]{3}[0-9Xx])(?:[^0-9]|$)`)
+	phoneRe          = regexp.MustCompile(`1[3-9][0-9]{9}`)
+	idCardRe         = regexp.MustCompile(`[1-9][0-9]{5}(?:18|19|20)[0-9]{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[1-2][0-9]|3[0-1])[0-9]{3}[0-9Xx]`)
 )
 
 func sanitizeText(s string, limit int) string {
@@ -298,21 +298,31 @@ func appendSensitiveTokens(creds *[]model.Credential, body []byte) {
 		*creds = append(*creds, model.Credential{Source: source, Token: token, Detail: detail})
 	}
 	if strings.Contains(text, "eyJ") {
-		if match := jwtTokenRe.FindString(text); match != "" {
+		for _, match := range jwtTokenRe.FindAllString(text, -1) {
 			add("token_jwt", match, "JWT Token")
 		}
 	}
 	if strings.Contains(text, "LTAI") {
-		if match := aliyunKeyRe.FindString(text); match != "" {
+		for _, match := range aliyunKeyRe.FindAllString(text, -1) {
 			add("token_accesskey", match, "Alibaba Cloud AccessKey")
 		}
 	}
-	if match := phoneRe.FindStringSubmatch(text); len(match) > 1 {
-		add("sensitive_phone", match[1], "Phone Number")
+	for _, loc := range phoneRe.FindAllStringIndex(text, -1) {
+		if isDigitAt(text, loc[0]-1) || isDigitAt(text, loc[1]) {
+			continue
+		}
+		add("sensitive_phone", text[loc[0]:loc[1]], "Phone Number")
 	}
-	if match := idCardRe.FindStringSubmatch(text); len(match) > 1 {
-		add("sensitive_idcard", match[1], "ID Card")
+	for _, loc := range idCardRe.FindAllStringIndex(text, -1) {
+		if isDigitAt(text, loc[0]-1) || isDigitAt(text, loc[1]) {
+			continue
+		}
+		add("sensitive_idcard", text[loc[0]:loc[1]], "ID Card")
 	}
+}
+
+func isDigitAt(s string, i int) bool {
+	return i >= 0 && i < len(s) && s[i] >= '0' && s[i] <= '9'
 }
 
 // ExtractHTTPParts extracts credentials/tokens and, for responses, an extracted file body from parsed HTTP parts.

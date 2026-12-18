@@ -157,6 +157,30 @@ func TestDecryptedCredentialFileAndSecurityReports(t *testing.T) {
 	}
 }
 
+func TestDecryptedAnalysisSkipsTruncatedResponseFiles(t *testing.T) {
+	bigBody := bytes.Repeat([]byte("A"), (1<<20)+1)
+	resp := append([]byte(fmt.Sprintf("HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Disposition: attachment; filename=\"big.bin\"\r\nContent-Length: %d\r\n\r\n", len(bigBody))), bigBody...)
+	msgs := http1.ParseStream(resp, false)
+	if len(msgs) != 1 || !msgs[0].Truncated {
+		t.Fatalf("oversized response = %+v", msgs)
+	}
+	out := &decryptedAnalysis{fileData: map[string][]byte{}}
+	addDecryptedMessage(out, msgs[0], false, 1, 1000, "10.0.0.2", 443, "10.0.0.1", 40000)
+	if len(out.files) != 0 || len(out.fileData) != 0 || out.fileBytes != 0 {
+		t.Errorf("oversized truncated response stored files: files=%d data=%d bytes=%d", len(out.files), len(out.fileData), out.fileBytes)
+	}
+
+	partialResp := append([]byte("HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Disposition: attachment; filename=\"partial.exe\"\r\nContent-Length: 10\r\n\r\n"), []byte("MZ\x90\x00")...)
+	msgs = http1.ParseStream(partialResp, false)
+	if len(msgs) != 1 || !msgs[0].Truncated {
+		t.Fatalf("partial response = %+v", msgs)
+	}
+	addDecryptedMessage(out, msgs[0], false, 2, 1000, "10.0.0.2", 443, "10.0.0.1", 40000)
+	if len(out.files) != 0 || len(out.fileData) != 0 || out.fileBytes != 0 {
+		t.Errorf("partial truncated response stored files: files=%d data=%d bytes=%d", len(out.files), len(out.fileData), out.fileBytes)
+	}
+}
+
 func TestAddDecryptedMessageEnforcesFileByteBudget(t *testing.T) {
 	old := maxDecryptedFileBytes
 	maxDecryptedFileBytes = 10

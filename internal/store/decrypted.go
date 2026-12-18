@@ -56,6 +56,9 @@ func nanoFromNS(tsNS int64) model.NanoTime {
 
 func addDecryptedMessage(out *decryptedAnalysis, msg http1.Message, isRequest bool, seq, tsNS int64, srcIP string, srcPort uint16, dstIP string, dstPort uint16) {
 	creds, file := app.ExtractHTTPParts(msg.Headers, msg.Body, msg.URI, isRequest)
+	if msg.Truncated {
+		file = nil
+	}
 	for _, c := range creds {
 		if len(out.credentials) >= maxDecryptedCredentials {
 			break

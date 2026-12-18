@@ -173,6 +173,48 @@ func TestParseStreamCaps(t *testing.T) {
 	}
 }
 
+func TestParseMarksTruncatedBodies(t *testing.T) {
+	complete := []byte("HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello")
+	resps := ParseStream(complete, false)
+	if len(resps) != 1 || resps[0].Truncated {
+		t.Errorf("complete response = %+v, want Truncated false", resps)
+	}
+
+	big := bytes.Repeat([]byte("A"), maxBodyBytes+1)
+	resp := append([]byte("HTTP/1.1 200 OK\r\nContent-Length: "+strconv.Itoa(len(big))+"\r\n\r\n"), big...)
+	resps = ParseStream(resp, false)
+	if len(resps) != 1 || !resps[0].Truncated || resps[0].BodyLen != maxBodyBytes {
+		t.Errorf("oversized content-length response = %+v", resps)
+	}
+
+	partial := []byte("HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\nabc")
+	resps = ParseStream(partial, false)
+	if len(resps) != 1 || !resps[0].Truncated {
+		t.Errorf("incomplete content-length response = %+v, want Truncated true", resps)
+	}
+
+	var chunked bytes.Buffer
+	chunked.WriteString("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n")
+	chunked.WriteString(strconv.FormatInt(int64(len(big)), 16))
+	chunked.WriteString("\r\n")
+	chunked.Write(big)
+	chunked.WriteString("\r\n0\r\n\r\n")
+	resps = ParseStream(chunked.Bytes(), false)
+	if len(resps) != 1 || !resps[0].Truncated || resps[0].BodyLen != maxBodyBytes {
+		t.Errorf("oversized chunked response = %+v", resps)
+	}
+
+	var gz bytes.Buffer
+	zw := gzip.NewWriter(&gz)
+	_, _ = zw.Write(big)
+	_ = zw.Close()
+	resp = append([]byte("HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nContent-Length: "+strconv.Itoa(gz.Len())+"\r\n\r\n"), gz.Bytes()...)
+	resps = ParseStream(resp, false)
+	if len(resps) != 1 || !resps[0].Truncated || !resps[0].Decoded || resps[0].BodyLen != maxBodyBytes {
+		t.Errorf("oversized gzip response = %+v", resps)
+	}
+}
+
 func TestHelpersAndPreview(t *testing.T) {
 	if !StartsWithRequest([]byte("GET / HTTP/1.1\r\n")) || !StartsWithResponse([]byte("HTTP/1.1 200")) {
 		t.Error("HTTP start detection failed")
