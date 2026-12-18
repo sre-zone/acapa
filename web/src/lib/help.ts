@@ -25,6 +25,7 @@ const HELP_FILTER_DEFS: Array<{ expression: string; descriptionKey: MessageKey }
   { expression: 'dns.qry.name contains example', descriptionKey: 'help.filter.dns' },
   { expression: 'tls.sni == example.com', descriptionKey: 'help.filter.tls' },
   { expression: '(icmp || icmpv6) && ip.addr==10.0.0.1', descriptionKey: 'help.filter.icmp' },
+  { expression: 'http.request.uri matches "^/api/"', descriptionKey: 'help.filter.regex' },
 ];
 
 const HELP_SHORTCUT_DEFS: Array<{ keys: string; descriptionKey: MessageKey }> = [

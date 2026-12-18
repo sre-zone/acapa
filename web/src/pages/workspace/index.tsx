@@ -222,7 +222,7 @@ export default function Workspace() {
                 <input
                   ref={fileInputRef}
                   type="file"
-                  accept=".pcap,.pcapng"
+                  accept=".pcap,.pcapng,.cap,.snoop"
                   aria-label={t('workspace.uploadNew')}
                   style={{ display: 'none' }}
                   onChange={handleUpload}

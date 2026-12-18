@@ -19,6 +19,8 @@ const REPORT_FORMAT_DEFS: Array<{ format: ReportFormat; labelKey: MessageKey; de
   { format: 'csv', labelKey: 'report.format.csv.label', descriptionKey: 'report.format.csv.description' },
   { format: 'pcap', labelKey: 'report.format.pcap.label', descriptionKey: 'report.format.pcap.description' },
   { format: 'ioc', labelKey: 'report.format.ioc.label', descriptionKey: 'report.format.ioc.description' },
+  { format: 'ioccsv', labelKey: 'report.format.ioccsv.label', descriptionKey: 'report.format.ioccsv.description' },
+  { format: 'assets', labelKey: 'report.format.assets.label', descriptionKey: 'report.format.assets.description' },
 ];
 
 export function reportFormats(lang: Lang = 'zh'): ReportFormatOption[] {

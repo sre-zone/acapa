@@ -10,9 +10,10 @@ import {
 
 describe('help content', () => {
   it('provides unique filter examples, shortcuts and API endpoints', () => {
-    expect(HELP_FILTER_EXAMPLES).toHaveLength(7);
-    expect(new Set(HELP_FILTER_EXAMPLES.map((item) => item.expression)).size).toBe(7);
+    expect(HELP_FILTER_EXAMPLES).toHaveLength(8);
+    expect(new Set(HELP_FILTER_EXAMPLES.map((item) => item.expression)).size).toBe(8);
     expect(HELP_FILTER_EXAMPLES.some((item) => item.expression === 'tcp.port==443')).toBe(true);
+    expect(HELP_FILTER_EXAMPLES[7].expression).toBe('http.request.uri matches "^/api/"');
     expect(HELP_SHORTCUTS).toHaveLength(3);
     expect(HELP_SHORTCUTS.map((item) => item.keys)).toEqual(['↑ / ↓', 'Enter', 'Esc']);
     expect(HELP_API_ENDPOINTS).toHaveLength(7);
@@ -24,9 +25,10 @@ describe('help content', () => {
 
   it('localizes help descriptions in English', () => {
     const filters = helpFilterExamples('en');
-    expect(filters).toHaveLength(7);
+    expect(filters).toHaveLength(8);
     expect(filters[0].description).toBe('All TCP packets');
     expect(filters[6].expression).toBe('(icmp || icmpv6) && ip.addr==10.0.0.1');
+    expect(filters[7].expression).toBe('http.request.uri matches "^/api/"');
     const shortcuts = helpShortcuts('en');
     expect(shortcuts).toHaveLength(3);
     expect(shortcuts.map((item) => item.keys)).toEqual(['↑ / ↓', 'Enter', 'Esc']);

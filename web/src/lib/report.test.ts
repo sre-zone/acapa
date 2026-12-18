@@ -11,6 +11,8 @@ describe('report helpers', () => {
       'csv',
       'pcap',
       'ioc',
+      'ioccsv',
+      'assets',
     ]);
     expect(REPORT_FORMATS.map((item) => item.label)).toEqual([
       '导出 Markdown',
@@ -19,6 +21,8 @@ describe('report helpers', () => {
       '导出 CSV',
       '导出 PCAP',
       '导出 IoC',
+      '导出 IoC CSV',
+      '导出资产 CSV',
     ]);
     for (const item of REPORT_FORMATS) {
       expect(item.description.length).toBeGreaterThan(0);
@@ -28,6 +32,8 @@ describe('report helpers', () => {
   it('returns labels and falls back for unknown formats', () => {
     expect(reportFormatLabel('markdown')).toBe('导出 Markdown');
     expect(reportFormatLabel('ioc')).toBe('导出 IoC');
+    expect(reportFormatLabel('ioccsv')).toBe('导出 IoC CSV');
+    expect(reportFormatLabel('assets')).toBe('导出资产 CSV');
     expect(reportFormatLabel('pdf' as never)).toBe('pdf');
   });
 
@@ -40,6 +46,8 @@ describe('report helpers', () => {
       'Export CSV',
       'Export PCAP',
       'Export IoC',
+      'Export IoC CSV',
+      'Export Assets CSV',
     ]);
     for (const item of en) {
       expect(item.description.length).toBeGreaterThan(0);
@@ -47,10 +55,14 @@ describe('report helpers', () => {
     }
     expect(reportFormatLabel('markdown', 'en')).toBe('Export Markdown');
     expect(reportFormatLabel('ioc', 'en')).toBe('Export IoC');
+    expect(reportFormatLabel('ioccsv', 'en')).toBe('Export IoC CSV');
+    expect(reportFormatLabel('assets', 'en')).toBe('Export Assets CSV');
   });
 
   it('builds export URLs with the format query parameter', () => {
     expect(reportExportURL(12, 'markdown')).toBe('/api/v1/captures/12/report/export?format=markdown');
     expect(reportExportURL(3, 'pcap')).toBe('/api/v1/captures/3/report/export?format=pcap');
+    expect(reportExportURL(5, 'ioccsv')).toBe('/api/v1/captures/5/report/export?format=ioccsv');
+    expect(reportExportURL(5, 'assets')).toBe('/api/v1/captures/5/report/export?format=assets');
   });
 });

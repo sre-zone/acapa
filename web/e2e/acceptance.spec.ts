@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
-import { buildCredsPcap, buildDemoPcap, buildDSBChaChaPcapng, buildExtendedPcap, buildFlowsPcap, buildHostsPcap, buildHTTP2Pcap, buildProtocolsPcap, buildSecurityPcap, buildTLSDecryptPcap, buildTLSHTTP1ForensicsPcap, buildTLSHTTP1GzipPcap, buildTLSPcap, HTTP2_KEYLOG, TLS_DECRYPT_KEYLOG, TLS_HTTP1_FORENSICS_KEYLOG, TLS_HTTP1_GZIP_KEYLOG } from './fixtures';
+import { buildCredsPcap, buildDemoPcap, buildSnoopPcap, buildDSBChaChaPcapng, buildExtendedPcap, buildFlowsPcap, buildHostsPcap, buildHTTP2Pcap, buildProtocolsPcap, buildSecurityPcap, buildTLSDecryptPcap, buildTLSHTTP1ForensicsPcap, buildTLSHTTP1GzipPcap, buildTLSPcap, HTTP2_KEYLOG, TLS_DECRYPT_KEYLOG, TLS_HTTP1_FORENSICS_KEYLOG, TLS_HTTP1_GZIP_KEYLOG } from './fixtures';
 
 test('upload, browse, link tree and hex, and delete a capture', async ({ page }) => {
   await page.goto('/');
@@ -802,7 +802,7 @@ test('export analysis report in all formats', async ({ page }) => {
   const download = async (label: string) => {
     const [item] = await Promise.all([
       page.waitForEvent('download'),
-      page.getByRole('link', { name: label }).click(),
+      page.getByRole('link', { name: label, exact: true }).click(),
     ]);
     return item;
   };
@@ -845,6 +845,18 @@ test('export analysis report in all formats', async ({ page }) => {
   expect(iocText).toContain('report.pcap');
   expect(iocText).toContain('10.0.0.1');
   expect(iocText).toContain('payload.exe');
+
+  const iocCsv = await download('导出 IoC CSV');
+  expect(iocCsv.suggestedFilename()).toMatch(/^capture-\d+-iocs\.csv$/);
+  const iocCsvText = await readFile((await iocCsv.path()) as string, 'utf8');
+  expect(iocCsvText).toContain('value,kind,level,score,confidence,alerts,techniques');
+  expect(iocCsvText).toContain('10.0.0.1,ip');
+
+  const assetsCsv = await download('导出资产 CSV');
+  expect(assetsCsv.suggestedFilename()).toMatch(/^capture-\d+-assets\.csv$/);
+  const assetsCsvText = await readFile((await assetsCsv.path()) as string, 'utf8');
+  expect(assetsCsvText).toContain('ip,hostname,os_guess,country,country_code,asn,org,internal,packets,bytes,risk_score,risk_level,risk_confidence,risk_alerts,risk_techniques,macs');
+  expect(assetsCsvText).toContain('10.0.0.1');
 
   const pcap = await download('导出 PCAP');
   expect(pcap.suggestedFilename()).toMatch(/^capture-\d+-report\.pcap$/);
@@ -919,7 +931,7 @@ test('switch interface language between Chinese and English', async ({ page }) =
 
   await page.locator('.language-switch').getByText('EN', { exact: true }).click();
   await expect(page.getByText('pcap analysis platform')).toBeVisible();
-  await expect(page.getByText('Click or drag pcap / pcapng files here to upload')).toBeVisible();
+  await expect(page.getByText('Click or drag pcap / pcapng / snoop files here to upload')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Help' })).toBeVisible();
 
   await page.locator('input[type="file"]').setInputFiles({
@@ -1676,4 +1688,51 @@ test('score indicators with local IoC, allowlist and GeoIP', async ({ page }) =>
   const hostCard = page.locator('.ant-card', { hasText: '主机清单与取证' });
   await expect(hostCard.locator('.packet-table')).toContainText('United States');
   await expect(hostCard.locator('.packet-table')).toContainText('AS15169');
+});
+
+test('read snoop captures, filter with regex and export CSV reports', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'snoop-demo.snoop',
+    mimeType: 'application/x-snoop',
+    buffer: buildSnoopPcap(),
+  });
+  const row = page.locator('tr', { hasText: 'snoop-demo.snoop' }).first();
+  await expect(row).toBeVisible();
+  await expect(row.locator('td').nth(2)).toHaveText('5', { timeout: 15_000 });
+  await row.getByRole('button', { name: '打开' }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/overview$/);
+
+  const nav = page.locator('.workspace-view-switch');
+  await nav.getByText('数据包', { exact: true }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/packets$/);
+  await expect(page.getByText('共 5 个包')).toBeVisible();
+  const filterInput = page.getByPlaceholder('显示过滤器，例如 tcp.port==443 && ip.addr==192.168.1.0/24');
+  await filterInput.fill('http.request.uri matches "^/api/v1/"');
+  await filterInput.press('Enter');
+  await expect.poll(() => new URL(page.url()).searchParams.get('filter')).toBe('http.request.uri matches "^/api/v1/"');
+  await expect(page.getByText('共 1 个包')).toBeVisible();
+  await expect(page.locator('.packet-table')).toContainText('/api/v1/secret');
+
+  await nav.getByText('分析报告', { exact: true }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/report$/);
+  const download = async (label: string) => {
+    const [item] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('link', { name: label, exact: true }).click(),
+    ]);
+    return item;
+  };
+
+  const iocCsv = await download('导出 IoC CSV');
+  expect(iocCsv.suggestedFilename()).toMatch(/^capture-\d+-iocs\.csv$/);
+  const iocCsvText = await readFile((await iocCsv.path()) as string, 'utf8');
+  expect(iocCsvText).toContain('value,kind,level,score,confidence,alerts,techniques');
+  expect(iocCsvText).toContain('10.0.0.1,ip');
+
+  const assetsCsv = await download('导出资产 CSV');
+  expect(assetsCsv.suggestedFilename()).toMatch(/^capture-\d+-assets\.csv$/);
+  const assetsCsvText = await readFile((await assetsCsv.path()) as string, 'utf8');
+  expect(assetsCsvText).toContain('ip,hostname,os_guess,country,country_code,asn,org,internal,packets,bytes,risk_score,risk_level,risk_confidence,risk_alerts,risk_techniques,macs');
+  expect(assetsCsvText).toContain('10.0.0.1');
 });

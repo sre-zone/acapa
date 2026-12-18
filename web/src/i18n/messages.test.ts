@@ -37,6 +37,8 @@ describe('i18n messages', () => {
     expect(translate('en', 'topology.kind.internal')).toBe('Internal');
     expect(translate('zh', 'packets.chip.httpRequest')).toBe('HTTP 请求');
     expect(translate('en', 'security.rule.icmp_sweep')).toBe('ICMP Sweep Suspicion');
+    expect(translate('zh', 'help.filter.regex')).toBe('HTTP 请求 URI 匹配正则 ^/api/');
+    expect(translate('en', 'report.format.ioccsv.label')).toBe('Export IoC CSV');
     expect(translate('zh', 'security.rule.http_sql_injection')).toBe('HTTP SQL 注入尝试');
     expect(translate('en', 'security.rule.http_sql_injection')).toBe('HTTP SQL Injection Attempt');
     expect(translate('en', 'report.format.markdown.label')).toBe('Export Markdown');

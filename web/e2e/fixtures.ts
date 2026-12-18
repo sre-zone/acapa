@@ -1216,6 +1216,49 @@ export function buildTLSHTTP1ForensicsPcap(): Buffer {
 }
 
 
+function plainSnoop(frames: Buffer[]): Buffer {
+  const baseSeconds = Math.floor(Date.UTC(2026, 6, 29, 11, 58, 42) / 1000);
+  const header = Buffer.alloc(16);
+  Buffer.from([0x73, 0x6e, 0x6f, 0x6f, 0x70, 0, 0, 0]).copy(header, 0);
+  header.writeUInt32BE(2, 8);
+  header.writeUInt32BE(4, 12);
+  const records: Buffer[] = [header];
+  frames.forEach((frame, index) => {
+    const rec = Buffer.alloc(24);
+    rec.writeUInt32BE(frame.length, 0);
+    rec.writeUInt32BE(frame.length, 4);
+    rec.writeUInt32BE(24 + frame.length, 8);
+    rec.writeUInt32BE(baseSeconds + index + 1, 12);
+    rec.writeUInt32BE(0, 16);
+    rec.writeUInt32BE(0, 20);
+    records.push(rec, frame);
+  });
+  return Buffer.concat(records);
+}
+
+export function buildSnoopPcap(): Buffer {
+  const client = ipv4(10, 0, 0, 1);
+  const server = ipv4(10, 0, 0, 2);
+  const dns = ipv4(8, 8, 8, 8);
+  const broadcast = 'ff:ff:ff:ff:ff:ff';
+  const zeroMac = '00:00:00:00:00:00';
+  const arp1 = ethernetFrame('aa:aa:aa:aa:aa:01', broadcast, 0x0806, arpPayload(1, 'aa:aa:aa:aa:aa:01', client, zeroMac, server));
+  const arp2 = ethernetFrame('aa:aa:aa:aa:aa:02', broadcast, 0x0806, arpPayload(2, 'aa:aa:aa:aa:aa:02', client, zeroMac, server));
+  const req = Buffer.from('GET /api/v1/secret HTTP/1.1\r\nHost: snoop.example\r\n\r\n', 'ascii');
+  const tcp = tcpHeader(40000, 80, 1000, 0x18);
+  const reqIp = ipv4Header(6, client, server, 20 + tcp.length + req.length, 10);
+  const http = ethernet(Buffer.concat([reqIp, tcp, req]));
+  const health = Buffer.from('GET /health HTTP/1.1\r\nHost: snoop.example\r\n\r\n', 'ascii');
+  const tcp2 = tcpHeader(40001, 80, 1100, 0x18);
+  const healthIp = ipv4Header(6, client, server, 20 + tcp2.length + health.length, 11);
+  const healthFrame = ethernet(Buffer.concat([healthIp, tcp2, health]));
+  const query = dnsQuery(9, 'snoop.example');
+  const udp = udpHeader(53000, 53, 8 + query.length);
+  const dnsIp = ipv4Header(17, client, dns, 20 + udp.length + query.length, 12);
+  const dnsFrame = ethernet(Buffer.concat([dnsIp, udp, query]));
+  return plainSnoop([arp1, arp2, http, healthFrame, dnsFrame]);
+}
+
 export function buildProtocolsPcap(): Buffer {
   const snmpPayload = Buffer.from([0x30, 0x0b, 0x02, 0x01, 0x01, 0x04, 0x06, ...Buffer.from('public', 'ascii')]);
   const snmpUdp = udpHeader(53000, 161, 8 + snmpPayload.length);

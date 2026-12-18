@@ -13,7 +13,7 @@ export function UploadArea() {
   const props: UploadProps = {
     name: 'file',
     multiple: true,
-    accept: '.pcap,.pcapng',
+    accept: '.pcap,.pcapng,.cap,.snoop',
     showUploadList: { showRemoveIcon: true },
     customRequest: async (options) => {
       const file = options.file as File;
