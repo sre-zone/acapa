@@ -125,6 +125,51 @@ func TestParseZeroContentLengthResponses(t *testing.T) {
 	}
 }
 
+func TestParseResponsesRequestAware(t *testing.T) {
+	stream := []byte("HTTP/1.1 200 OK\r\nContent-Length: 123\r\n\r\nHTTP/1.1 201 Created\r\nContent-Length: 2\r\n\r\nok")
+	resps := ParseStreamWithOptions(stream, false, ParseOptions{KeepBody: true, RequestMethods: []string{"HEAD", "GET"}})
+	if len(resps) != 2 {
+		t.Fatalf("responses = %d, want 2", len(resps))
+	}
+	if resps[0].StatusCode != 200 || resps[0].BodyLen != 0 || resps[0].Preview != "" || len(resps[0].Body) != 0 {
+		t.Errorf("HEAD response = %+v", resps[0])
+	}
+	if resps[1].StatusCode != 201 || resps[1].BodyLen != 2 || string(resps[1].Body) != "ok" {
+		t.Errorf("GET response = %+v", resps[1])
+	}
+
+	stream205 := []byte("HTTP/1.1 205 Reset Content\r\nContent-Length: 10\r\n\r\nHTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")
+	resps = ParseStreamWithOptions(stream205, false, ParseOptions{KeepBody: true, RequestMethods: []string{"GET", "GET"}})
+	if len(resps) != 2 {
+		t.Fatalf("responses after 205 = %d, want 2", len(resps))
+	}
+	if resps[0].StatusCode != 205 || resps[0].BodyLen != 0 || string(resps[1].Body) != "ok" {
+		t.Errorf("205 responses = %+v", resps)
+	}
+}
+
+func TestParseStreamCaps(t *testing.T) {
+	stream := []byte("GET /1 HTTP/1.1\r\nHost: x\r\n\r\nGET /2 HTTP/1.1\r\nHost: x\r\n\r\nGET /3 HTTP/1.1\r\nHost: x\r\n\r\n")
+	reqs := ParseStreamWithOptions(stream, true, ParseOptions{KeepBody: true, MaxMessages: 2})
+	if len(reqs) != 2 || reqs[0].URI != "/1" || reqs[1].URI != "/2" {
+		t.Fatalf("capped messages = %+v, want 2", reqs)
+	}
+
+	var gz bytes.Buffer
+	zw := gzip.NewWriter(&gz)
+	_, _ = zw.Write([]byte(strings.Repeat("A", 100)))
+	_ = zw.Close()
+	one := append([]byte("HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nContent-Length: "+strconv.Itoa(gz.Len())+"\r\n\r\n"), gz.Bytes()...)
+	stream = append(append([]byte{}, one...), one...)
+	resps := ParseStreamWithOptions(stream, false, ParseOptions{KeepBody: false, MaxDecodedBytes: 150})
+	if len(resps) != 1 {
+		t.Fatalf("decoded byte capped responses = %d, want 1", len(resps))
+	}
+	if resps[0].Body != nil || resps[0].BodyLen != 100 || resps[0].Preview != strings.Repeat("A", 100) || !resps[0].Decoded {
+		t.Errorf("capped response = %+v", resps[0])
+	}
+}
+
 func TestHelpersAndPreview(t *testing.T) {
 	if !StartsWithRequest([]byte("GET / HTTP/1.1\r\n")) || !StartsWithResponse([]byte("HTTP/1.1 200")) {
 		t.Error("HTTP start detection failed")

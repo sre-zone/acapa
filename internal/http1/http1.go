@@ -33,10 +33,20 @@ import (
 )
 
 const (
-	maxHeaderBytes = 64 << 10
-	maxBodyBytes   = 1 << 20
-	previewLimit   = 256
+	maxHeaderBytes        = 64 << 10
+	maxBodyBytes          = 1 << 20
+	previewLimit          = 256
+	maxMessagesPerStream  = 4096
+	maxStreamDecodedBytes = 8 << 20
 )
+
+// ParseOptions controls memory bounds and request-aware response framing.
+type ParseOptions struct {
+	KeepBody        bool
+	RequestMethods  []string
+	MaxMessages     int
+	MaxDecodedBytes int
+}
 
 var requestMethods = []string{"GET ", "POST ", "PUT ", "DELETE ", "HEAD ", "PATCH ", "OPTIONS ", "CONNECT ", "TRACE "}
 
@@ -55,6 +65,7 @@ type Message struct {
 	UserAgent       string
 	Body            []byte
 	BodyLen         int
+	Preview         string
 	Decoded         bool
 }
 
@@ -209,10 +220,29 @@ func decodeBody(raw []byte, contentEncoding string) ([]byte, bool) {
 }
 
 // ParseStream parses consecutive HTTP/1.x messages from one direction of a reassembled TCP stream.
+// It retains decoded bodies for each message.
 func ParseStream(data []byte, isRequest bool) []Message {
+	return ParseStreamWithOptions(data, isRequest, ParseOptions{KeepBody: true})
+}
+
+// ParseStreamWithOptions parses consecutive HTTP/1.x messages with memory caps and optional
+// request-aware response framing.
+func ParseStreamWithOptions(data []byte, isRequest bool, opts ParseOptions) []Message {
+	maxMessages := opts.MaxMessages
+	if maxMessages <= 0 {
+		maxMessages = maxMessagesPerStream
+	}
+	maxDecoded := opts.MaxDecodedBytes
+	if maxDecoded <= 0 {
+		maxDecoded = maxStreamDecodedBytes
+	}
 	var out []Message
+	decodedBytes := 0
 	off := 0
 	for off < len(data) {
+		if len(out) >= maxMessages {
+			break
+		}
 		for off+2 <= len(data) && data[off] == '\r' && data[off+1] == '\n' {
 			off += 2
 		}
@@ -247,6 +277,11 @@ func ParseStream(data []byte, isRequest bool) []Message {
 			off = bodyStart
 			continue
 		}
+		method := ""
+		if !isRequest && len(opts.RequestMethods) > len(out) {
+			method = strings.ToUpper(opts.RequestMethods[len(out)])
+		}
+		noBody := !isRequest && (method == "HEAD" || msg.StatusCode == 204 || msg.StatusCode == 205 || msg.StatusCode == 304)
 		remaining := data[bodyStart:]
 		var (
 			body     []byte
@@ -255,12 +290,12 @@ func ParseStream(data []byte, isRequest bool) []Message {
 		)
 		chunked := strings.Contains(strings.ToLower(headers["transfer-encoding"]), "chunked")
 		switch {
+		case noBody:
+			next = bodyStart
 		case chunked:
 			var consumed int
 			body, consumed, complete = parseChunked(remaining)
 			next = bodyStart + consumed
-		case !isRequest && (msg.StatusCode == 204 || msg.StatusCode == 304):
-			next = bodyStart
 		case hasContentLength:
 			if msg.ContentLength <= len(remaining) {
 				body = remaining[:msg.ContentLength]
@@ -277,7 +312,7 @@ func ParseStream(data []byte, isRequest bool) []Message {
 		default:
 			next = bodyStart
 		}
-		if len(body) > 0 {
+		if len(body) > 0 && !isRequest {
 			if decoded, ok := decodeBody(body, msg.ContentEncoding); ok {
 				body = decoded
 				msg.Decoded = true
@@ -286,8 +321,15 @@ func ParseStream(data []byte, isRequest bool) []Message {
 		if len(body) > maxBodyBytes {
 			body = body[:maxBodyBytes]
 		}
-		msg.Body = append([]byte(nil), body...)
-		msg.BodyLen = len(msg.Body)
+		if decodedBytes+len(body) > maxDecoded {
+			break
+		}
+		decodedBytes += len(body)
+		msg.BodyLen = len(body)
+		msg.Preview = Preview(body)
+		if opts.KeepBody {
+			msg.Body = append([]byte(nil), body...)
+		}
 		out = append(out, msg)
 		if !complete {
 			break

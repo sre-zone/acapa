@@ -32,6 +32,8 @@ import (
 	"github.com/sre-zone/acapa/internal/tlsdec"
 )
 
+var maxHTTP1Transactions = 65536
+
 type flowHTTPTx struct {
 	firstSeq int64
 	index    int
@@ -86,17 +88,27 @@ func (s *Store) httpReportFromFlows(ctx context.Context, captureID int64) ([]mod
 	var items []flowHTTPTx
 	var durationSum float64
 	for _, f := range flows {
+		if len(items) >= maxHTTP1Transactions {
+			break
+		}
 		client, server, clientIP, clientPort, serverIP, serverPort, encrypted, ok := http1Orient(f, keyStore)
 		if !ok {
 			continue
 		}
-		reqs := http1.ParseStream(client, true)
-		resps := http1.ParseStream(server, false)
+		reqs := http1.ParseStreamWithOptions(client, true, http1.ParseOptions{KeepBody: false})
+		methods := make([]string, len(reqs))
+		for i, req := range reqs {
+			methods[i] = req.Method
+		}
+		resps := http1.ParseStreamWithOptions(server, false, http1.ParseOptions{KeepBody: false, RequestMethods: methods})
 		count := len(reqs)
 		if len(resps) > count {
 			count = len(resps)
 		}
 		for i := 0; i < count; i++ {
+			if len(items) >= maxHTTP1Transactions {
+				break
+			}
 			tx := model.HTTPTransaction{
 				ClientIP: clientIP, ClientPort: tlsPortPtr(clientPort),
 				ServerIP: serverIP, ServerPort: tlsPortPtr(serverPort),
@@ -121,7 +133,7 @@ func (s *Store) httpReportFromFlows(ctx context.Context, captureID int64) ([]mod
 				tx.ResponseSeq = seq
 				tx.StatusCode, tx.Reason, tx.ContentType = resp.StatusCode, resp.Reason, resp.ContentType
 				tx.ContentLength, tx.ResponseBodyLen = resp.ContentLength, resp.BodyLen
-				tx.ResponsePreview = http1.Preview(resp.Body)
+				tx.ResponsePreview = resp.Preview
 				if f.lastTSNs > 0 {
 					tx.ResponseTS = nanoPtr(f.lastTSNs)
 				}

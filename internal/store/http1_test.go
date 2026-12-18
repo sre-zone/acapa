@@ -119,3 +119,34 @@ func TestHTTPReportFlows(t *testing.T) {
 		t.Errorf("missing capture error = %v, want ErrNotFound", err)
 	}
 }
+
+func TestHTTPReportTransactionCap(t *testing.T) {
+	prev := maxHTTP1Transactions
+	t.Cleanup(func() { maxHTTP1Transactions = prev })
+	maxHTTP1Transactions = 1
+
+	s := newTestStore(t)
+	ctx := context.Background()
+	c := createCapture(t, s, "http1cap")
+	if err := s.StartCapture(ctx, c.ID, "pcap", 1, "Ethernet"); err != nil {
+		t.Fatal(err)
+	}
+	var rows []PacketRow
+	reqA := []byte("GET /first HTTP/1.1\r\nHost: a.example\r\n\r\n")
+	reqB := []byte("GET /second HTTP/1.1\r\nHost: b.example\r\n\r\n")
+	rows = append(rows, tlsStreamRows("10.0.0.1", "10.0.0.2", 40000, 80, 1000, reqA, 1, t)...)
+	rows = append(rows, tlsStreamRows("10.0.0.3", "10.0.0.4", 40001, 80, 2000, reqB, 2, t)...)
+	if err := s.InsertBatch(ctx, c.ID, rows, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.FinishCapture(ctx, c.ID, model.StatusCompleted, ""); err != nil {
+		t.Fatal(err)
+	}
+	report, err := s.HTTPReport(ctx, c.ID, 10, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.Total != 1 || len(report.Items) != 1 || report.Summary.Requests != 1 || report.Summary.Incomplete != 1 {
+		t.Fatalf("capped HTTP report = %+v", report)
+	}
+}
