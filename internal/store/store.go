@@ -32,13 +32,62 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
+	"sync"
 
 	"modernc.org/sqlite"
 )
 
 func init() {
 	sqlite.MustRegisterDeterministicScalarFunction("acapa_ip_in_cidr", 2, ipInCIDR)
+	sqlite.MustRegisterDeterministicScalarFunction("acapa_regexp", 2, regexMatches)
+}
+
+var (
+	regexCacheMu sync.RWMutex
+	regexCache   = map[string]*regexp.Regexp{}
+)
+
+const maxRegexCacheEntries = 256
+
+func compiledRegex(pattern string) *regexp.Regexp {
+	regexCacheMu.RLock()
+	re := regexCache[pattern]
+	regexCacheMu.RUnlock()
+	if re != nil {
+		return re
+	}
+	re, err := regexp.Compile("(?i)" + pattern)
+	if err != nil {
+		return nil
+	}
+	regexCacheMu.Lock()
+	if len(regexCache) >= maxRegexCacheEntries {
+		regexCache = map[string]*regexp.Regexp{}
+	}
+	regexCache[pattern] = re
+	regexCacheMu.Unlock()
+	return re
+}
+
+func regexMatches(_ *sqlite.FunctionContext, args []driver.Value) (driver.Value, error) {
+	text, ok := args[0].(string)
+	if !ok {
+		return int64(0), nil
+	}
+	pattern, ok := args[1].(string)
+	if !ok {
+		return int64(0), nil
+	}
+	re := compiledRegex(pattern)
+	if re == nil {
+		return int64(0), nil
+	}
+	if re.MatchString(text) {
+		return int64(1), nil
+	}
+	return int64(0), nil
 }
 
 func ipInCIDR(_ *sqlite.FunctionContext, args []driver.Value) (driver.Value, error) {

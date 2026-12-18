@@ -25,6 +25,7 @@ package filter
 import (
 	"fmt"
 	"net/netip"
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -32,10 +33,14 @@ import (
 // CIDRFunc is the SQLite function that tests an IP address column against a CIDR literal.
 const CIDRFunc = "acapa_ip_in_cidr"
 
+// RegexFunc is the SQLite function that tests a text column against a regular expression.
+const RegexFunc = "acapa_regexp"
+
 const (
-	maxFilterLength = 512
-	maxFilterTokens = 128
-	maxFilterDepth  = 16
+	maxFilterLength       = 512
+	maxFilterTokens       = 128
+	maxFilterDepth        = 16
+	maxRegexPatternLength = 256
 )
 
 // Compile translates a display filter expression into a SQLite WHERE condition and its bind arguments.
@@ -304,6 +309,14 @@ func (p *parser) parsePrimary() (condition, error) {
 			}
 			return compileComparison(t.text, "contains", val, quoted)
 		}
+		if isWord(next, "matches") {
+			p.next()
+			val, quoted, err := p.readValue("matches")
+			if err != nil {
+				return condition{}, err
+			}
+			return compileComparison(t.text, "matches", val, quoted)
+		}
 		return compilePredicate(t.text)
 	}
 	return condition{}, fmt.Errorf("invalid filter: unexpected %q", t.text)
@@ -348,9 +361,9 @@ func compileComparison(field, op string, value string, quoted bool) (condition, 
 	case "ip.dst", "ipv4.dst", "ipv6.dst":
 		return compileIPComparison([]string{"dst_ip"}, op, value)
 	case "eth.src":
-		return compileStringComparison("src_mac", op, strings.ToLower(value), false, true)
+		return compileStringComparison("src_mac", op, macComparisonValue(op, value), false, true, quoted)
 	case "eth.dst":
-		return compileStringComparison("dst_mac", op, strings.ToLower(value), false, true)
+		return compileStringComparison("dst_mac", op, macComparisonValue(op, value), false, true, quoted)
 	case "eth.addr":
 		return compileMultiString([]string{"src_mac", "dst_mac"}, op, strings.ToLower(value), true)
 	case "tcp.port", "udp.port", "port":
@@ -370,7 +383,7 @@ func compileComparison(field, op string, value string, quoted bool) (condition, 
 		return compileIntComparison(field.column, op, value, quoted)
 	}
 	if field, ok := stringFields[name]; ok {
-		return compileStringComparison(field.column, op, value, field.nocase, field.contains)
+		return compileStringComparison(field.column, op, value, field.nocase, field.contains, quoted)
 	}
 	return condition{}, fmt.Errorf("invalid filter: unknown field %q", field)
 }
@@ -443,7 +456,14 @@ type stringField struct {
 	contains bool
 }
 
-func compileStringComparison(column, op, value string, nocase, allowContains bool) (condition, error) {
+func macComparisonValue(op, value string) string {
+	if op == "matches" {
+		return value
+	}
+	return strings.ToLower(value)
+}
+
+func compileStringComparison(column, op, value string, nocase, allowContains, quoted bool) (condition, error) {
 	col := column
 	if nocase {
 		col += " COLLATE NOCASE"
@@ -458,6 +478,20 @@ func compileStringComparison(column, op, value string, nocase, allowContains boo
 			return condition{}, fmt.Errorf("invalid filter: operator %q is not supported for %s", op, column)
 		}
 		return condition{sql: column + ` LIKE ? ESCAPE '\'`, args: []any{"%" + escapeLike(value) + "%"}}, nil
+	case "matches":
+		if !quoted {
+			return condition{}, fmt.Errorf("invalid filter: matches pattern must be quoted")
+		}
+		if value == "" {
+			return condition{}, fmt.Errorf("invalid filter: matches pattern must not be empty")
+		}
+		if len(value) > maxRegexPatternLength {
+			return condition{}, fmt.Errorf("invalid filter: regex pattern is longer than %d bytes", maxRegexPatternLength)
+		}
+		if _, err := regexp.Compile("(?i)" + value); err != nil {
+			return condition{}, fmt.Errorf("invalid filter: invalid regular expression %q: %v", value, err)
+		}
+		return condition{sql: RegexFunc + "(" + column + ", ?)", args: []any{value}}, nil
 	default:
 		return condition{}, fmt.Errorf("invalid filter: operator %q is not supported for %s", op, column)
 	}

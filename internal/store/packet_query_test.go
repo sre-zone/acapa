@@ -145,6 +145,10 @@ func TestListPacketsFilterExpressions(t *testing.T) {
 		{"protocol == http", []int64{1, 2}},
 		{"service == dns", []int64{3}},
 		{"info contains \"GET\"", []int64{1}},
+		{"info matches \"^get /\"", []int64{1}},
+		{"info matches \"http/1\\.1 200\"", []int64{2}},
+		{"dns.qry.name matches \"^example\\.com$\" || info matches \"client hello\"", []int64{4}},
+		{"not (info matches \"^GET\")", []int64{2, 3, 4}},
 		{"eth.addr == AA:BB:CC:DD:EE:FF", []int64{2}},
 		{"(tcp && tcp.port==80) || dns", []int64{1, 2, 3}},
 		{"ip.addr==10.0.0.0/24 && !tcp.port==80", []int64{4}},
@@ -284,5 +288,18 @@ func TestStreamPackets(t *testing.T) {
 	}
 	if err := s.StreamPackets(ctx, 999, model.PacketFilter{}, func(model.Packet, []byte) error { return nil }); !errors.Is(err, ErrNotFound) {
 		t.Errorf("stream missing capture error = %v, want ErrNotFound", err)
+	}
+}
+
+func TestRegexSQLFunction(t *testing.T) {
+	s := newTestStore(t)
+	var invalid, nullText, matched, missed int64
+	err := s.db.QueryRow(`SELECT acapa_regexp('abc', '['), acapa_regexp(NULL, 'a'), acapa_regexp('ABC', '^abc$'), acapa_regexp('xyz', '^abc$')`).
+		Scan(&invalid, &nullText, &matched, &missed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if invalid != 0 || nullText != 0 || matched != 1 || missed != 0 {
+		t.Errorf("acapa_regexp results = invalid %d null %d matched %d missed %d; want 0 0 1 0", invalid, nullText, matched, missed)
 	}
 }
