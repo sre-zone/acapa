@@ -115,7 +115,17 @@ func TestMoreRulesTriggerIndividually(t *testing.T) {
 			return out
 		}()}},
 		{"http_suspicious_method", SeverityLow, CategoryRecon, Facts{Packets: morePackets(base, "10.2.6.1", "10.2.6.2", 1, func(_ int, p *PacketFact) { p.HTTPMethod = "TRACE"; p.HTTPURI = "/" })}},
-		{"http_large_upload", SeverityHigh, CategoryExfiltration, Facts{Packets: morePackets(base, "10.2.7.1", "10.2.7.2", 50, func(_ int, p *PacketFact) { p.HTTPMethod = "POST"; p.HTTPURI = "/upload"; p.PayloadLen = 1500 })}},
+		{"http_large_upload", SeverityHigh, CategoryExfiltration, Facts{Packets: func() []PacketFact {
+			pkts := morePackets(base, "10.2.7.1", "10.2.7.2", 50, nil)
+			sport, dport := 50000, 80
+			for i := range pkts {
+				pkts[i].SrcPort, pkts[i].DstPort, pkts[i].PayloadLen = &sport, &dport, 1500
+				if i == 0 {
+					pkts[i].HTTPMethod, pkts[i].HTTPURI = "POST", "/upload"
+				}
+			}
+			return pkts
+		}()}},
 		{"cert_weak_key", SeverityHigh, CategoryTLS, Facts{Certs: []CertFact{{SHA256: "weak-key-cert", Seq: 1, TSNs: ns(1), SubjectCN: "old.example", PublicKeyAlgorithm: "RSA", KeyBits: 1024, SignatureAlgorithm: "SHA256-RSA"}}}},
 		{"cert_sha1_signature", SeverityHigh, CategoryTLS, Facts{Certs: []CertFact{{SHA256: "sha1-cert", Seq: 1, TSNs: ns(1), SubjectCN: "sha1.example", PublicKeyAlgorithm: "RSA", KeyBits: 2048, SignatureAlgorithm: "SHA1-RSA"}}}},
 		{"tls_ja3_known_bad", SeverityHigh, CategoryTLS, Facts{TLS: []TLSFact{{Seq: 1, TSNs: ns(1), SrcIP: "10.3.0.1", DstIP: "10.3.0.2", SNI: "c2.example", JA3: "2f4d6b1c3a5e7f9012345678abcdef01"}}}},
@@ -218,7 +228,27 @@ func TestMoreRuleBoundaries(t *testing.T) {
 			}
 			return out
 		}()},
-		"http_large_upload": {Packets: morePackets(base, "10.2.7.1", "10.2.7.2", 40, func(_ int, p *PacketFact) { p.HTTPMethod = "POST"; p.HTTPURI = "/upload"; p.PayloadLen = 1500 })},
+		"http_large_upload": {Packets: func() []PacketFact {
+			var all []PacketFact
+			for _, flow := range []struct {
+				src, dst     string
+				sport, dport int
+			}{
+				{"10.2.7.1", "10.2.7.2", 50000, 80},
+				{"10.2.7.1", "10.2.7.3", 50001, 80},
+			} {
+				pkts := morePackets(base, flow.src, flow.dst, 40, nil)
+				sport, dport := flow.sport, flow.dport
+				for i := range pkts {
+					pkts[i].SrcPort, pkts[i].DstPort, pkts[i].PayloadLen = &sport, &dport, 1500
+					if i == 0 {
+						pkts[i].HTTPMethod, pkts[i].HTTPURI = "POST", "/upload"
+					}
+				}
+				all = append(all, pkts...)
+			}
+			return all
+		}()},
 	}
 	for rule, facts := range below {
 		if hasRule(facts, rule) {

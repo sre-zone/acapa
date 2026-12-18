@@ -690,48 +690,62 @@ func httpSuspiciousMethod(facts Facts, b *alertBuilder, out *[]model.Alert) {
 	}
 }
 
+func factPort(p *int) int {
+	if p == nil {
+		return -1
+	}
+	return *p
+}
+
 func httpLargeUpload(facts Facts, b *alertBuilder, out *[]model.Alert) {
 	type state struct {
 		bytes             int64
 		count             int64
 		firstSeq, firstTS int64
 		lastTS            int64
-		uri               string
-		dstIP             string
+		src, dst, uri     string
 	}
-	bySrc := map[string]*state{}
+	states := map[string]*state{}
 	for _, p := range facts.Packets {
 		method := strings.ToUpper(strings.TrimSpace(p.HTTPMethod))
-		if p.SrcIP == "" || p.PayloadLen <= 0 || (method != "POST" && method != "PUT" && method != "PATCH") {
-			continue
-		}
-		st := bySrc[p.SrcIP]
+		key := fmt.Sprintf("%s|%d|%s|%d", p.SrcIP, factPort(p.SrcPort), p.DstIP, factPort(p.DstPort))
+		st := states[key]
 		if st == nil {
-			st = &state{uri: p.HTTPURI, dstIP: p.DstIP}
-			bySrc[p.SrcIP] = st
+			if p.SrcIP == "" || method != "POST" && method != "PUT" && method != "PATCH" {
+				continue
+			}
+			st = &state{src: p.SrcIP, dst: p.DstIP, uri: p.HTTPURI}
+			states[key] = st
+		}
+		if p.PayloadLen <= 0 {
+			continue
 		}
 		st.bytes += p.PayloadLen
 		st.count++
 		updateRange(p.Seq, p.TSNs, &st.firstSeq, &st.firstTS, &st.lastTS)
 	}
-	for _, src := range sortedStringKeys(bySrc) {
-		st := bySrc[src]
+	for _, key := range sortedStringKeys(states) {
+		st := states[key]
 		if st.bytes < httpLargeUploadBytes {
 			continue
 		}
 		seen := map[entityKey]bool{}
 		var entities []model.SecurityEntity
-		appendEntity(&entities, seen, model.EntityIP, src)
-		appendEntity(&entities, seen, model.EntityIP, st.dstIP)
+		appendEntity(&entities, seen, model.EntityIP, st.src)
+		appendEntity(&entities, seen, model.EntityIP, st.dst)
+		filter := "http && ip.addr==" + st.src
+		if st.dst != "" && st.dst != st.src {
+			filter += " && ip.addr==" + st.dst
+		}
 		alert := model.Alert{
 			RuleID: "http_large_upload", Title: "HTTP 大流量上传", Severity: SeverityHigh, Category: CategoryExfiltration,
-			Description: fmt.Sprintf("源 IP %s 通过 %s 向 %s 上传了 %d 字节数据，疑似数据外传", src, st.uri, st.dstIP, st.bytes),
+			Description: fmt.Sprintf("源 IP %s 通过 %s 向 %s 上传了 %d 字节数据（%d 个包），疑似数据外传", st.src, st.uri, st.dst, st.bytes, st.count),
 			Remediation: "核实上传接口与目的主机，检查是否存在敏感数据外泄并限制异常大文件上传",
 			Technique:   "T1041", TechniqueName: "Exfiltration Over C2 Channel", Tactic: "Exfiltration", KillChain: KillChainExfiltration,
-			Entities: entities, EvidenceSeq: st.firstSeq, Filter: "http && ip.addr==" + src,
+			Entities: entities, EvidenceSeq: st.firstSeq, Filter: filter,
 			Count: st.count, FirstTS: nanoPtr(st.firstTS), LastTS: nanoPtr(st.lastTS),
 		}
-		b.add(out, alert, src)
+		b.add(out, alert, key)
 	}
 }
 
