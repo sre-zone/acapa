@@ -166,7 +166,17 @@ func TestMoreRulesTriggerIndividually(t *testing.T) {
 			return out
 		}()}},
 		{"http_suspicious_method", SeverityLow, CategoryRecon, Facts{Packets: morePackets(base, "10.2.6.1", "10.2.6.2", 1, func(_ int, p *PacketFact) { p.HTTPMethod = "TRACE"; p.HTTPURI = "/" })}},
-		{"http_large_upload", SeverityHigh, CategoryExfiltration, Facts{Packets: morePackets(base, "10.2.7.1", "10.2.7.2", 1, func(_ int, p *PacketFact) { p.HTTPMethod = "POST"; p.HTTPURI = "/upload"; p.PayloadLen = 70000 })}},
+		{"http_large_upload", SeverityHigh, CategoryExfiltration, Facts{Packets: func() []PacketFact {
+			pkts := morePackets(base, "10.2.7.1", "10.2.7.2", 50, nil)
+			sport, dport := 50000, 80
+			for i := range pkts {
+				pkts[i].SrcPort, pkts[i].DstPort, pkts[i].PayloadLen = &sport, &dport, 1500
+				if i == 0 {
+					pkts[i].HTTPMethod, pkts[i].HTTPURI = "POST", "/upload"
+				}
+			}
+			return pkts
+		}()}},
 		{"cert_weak_key", SeverityHigh, CategoryTLS, Facts{Certs: []CertFact{{SHA256: "weak-key-cert", Seq: 1, TSNs: ns(1), SubjectCN: "old.example", PublicKeyAlgorithm: "RSA", KeyBits: 1024, SignatureAlgorithm: "SHA256-RSA"}}}},
 		{"cert_sha1_signature", SeverityHigh, CategoryTLS, Facts{Certs: []CertFact{{SHA256: "sha1-cert", Seq: 1, TSNs: ns(1), SubjectCN: "sha1.example", PublicKeyAlgorithm: "RSA", KeyBits: 2048, SignatureAlgorithm: "SHA1-RSA"}}}},
 		{"tls_ja3_known_bad", SeverityHigh, CategoryTLS, Facts{TLS: []TLSFact{{Seq: 1, TSNs: ns(1), SrcIP: "10.3.0.1", DstIP: "10.3.0.2", SNI: "c2.example", JA3: "2f4d6b1c3a5e7f9012345678abcdef01"}}}},
@@ -269,6 +279,27 @@ func TestMoreRuleBoundaries(t *testing.T) {
 			}
 			return out
 		}()},
+		"http_large_upload": {Packets: func() []PacketFact {
+			var all []PacketFact
+			for _, flow := range []struct {
+				src, dst     string
+				sport, dport int
+			}{
+				{"10.2.7.1", "10.2.7.2", 50000, 80},
+				{"10.2.7.1", "10.2.7.3", 50001, 80},
+			} {
+				pkts := morePackets(base, flow.src, flow.dst, 40, nil)
+				sport, dport := flow.sport, flow.dport
+				for i := range pkts {
+					pkts[i].SrcPort, pkts[i].DstPort, pkts[i].PayloadLen = &sport, &dport, 1500
+					if i == 0 {
+						pkts[i].HTTPMethod, pkts[i].HTTPURI = "POST", "/upload"
+					}
+				}
+				all = append(all, pkts...)
+			}
+			return all
+		}()},
 	}
 	for rule, facts := range below {
 		if hasRule(facts, rule) {
@@ -307,7 +338,10 @@ func TestMoreRulesEmptyAndHostileInputs(t *testing.T) {
 			{Seq: 1, TSNs: moreFactsNS(base, 1), QName: "", QType: "", RCode: "NXDOMAIN"},
 			{Seq: 2, TSNs: moreFactsNS(base, 2), SrcIP: "10.9.9.7", QName: "example.com", QType: "TXT"},
 		},
-		TLS: []TLSFact{{Seq: 1, TSNs: moreFactsNS(base, 1), SrcIP: "10.9.9.6", SNI: "", JA3: ""}},
+		TLS: []TLSFact{
+			{Seq: 1, TSNs: moreFactsNS(base, 1), SrcIP: "10.9.9.6", SNI: "", JA3: ""},
+			{Seq: 2, TSNs: moreFactsNS(base, 2), SrcIP: "", SNI: "xq7v9k2m4z8b1n6p3.bad", JA3: "2f4d6b1c3a5e7f9012345678abcdef01"},
+		},
 		Certs: []CertFact{
 			{Seq: 1, TSNs: moreFactsNS(base, 1), PublicKeyAlgorithm: "ECDSA", KeyBits: 0, SignatureAlgorithm: ""},
 			{Seq: 2, TSNs: moreFactsNS(base, 2), PublicKeyAlgorithm: "Ed25519", KeyBits: 256, SignatureAlgorithm: "PureEd25519"},
@@ -321,7 +355,7 @@ func TestMoreRulesEmptyAndHostileInputs(t *testing.T) {
 	for _, a := range Report(facts, Options{Limit: 200}).Items {
 		if a.RuleID == "cert_weak_key" || a.RuleID == "file_script_transfer" || a.RuleID == "dns_nxdomain_burst" ||
 			a.RuleID == "http_large_upload" || a.RuleID == "http_suspicious_method" || a.RuleID == "snmp_default_community" ||
-			a.RuleID == "telnet_plaintext" {
+			a.RuleID == "telnet_plaintext" || a.RuleID == "tls_ja3_known_bad" || a.RuleID == "tls_sni_suspicious" {
 			t.Errorf("degenerate input triggered %s: %+v", a.RuleID, a)
 		}
 	}
@@ -633,6 +667,7 @@ type CredFact struct {
 	Source    string
 	Username  string
 	Password  string
+	Token     string
 	Detail    string
 	Encrypted bool
 }
@@ -2224,6 +2259,9 @@ func dnsSuspiciousTLD(facts Facts, b *alertBuilder, out *[]model.Alert) {
 	}
 	states := map[string]*state{}
 	for _, d := range facts.DNS {
+		if d.IsResponse {
+			continue
+		}
 		q := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(d.QName), "."))
 		if q == "" {
 			continue
@@ -2273,6 +2311,9 @@ func dnsExcessiveQueryLength(facts Facts, b *alertBuilder, out *[]model.Alert) {
 	}
 	states := map[string]*state{}
 	for _, d := range facts.DNS {
+		if d.IsResponse {
+			continue
+		}
 		q := strings.TrimSpace(d.QName)
 		if len(q) <= dnsLongQueryLen {
 			continue
@@ -2523,45 +2564,62 @@ func httpSuspiciousMethod(facts Facts, b *alertBuilder, out *[]model.Alert) {
 	}
 }
 
+func factPort(p *int) int {
+	if p == nil {
+		return -1
+	}
+	return *p
+}
+
 func httpLargeUpload(facts Facts, b *alertBuilder, out *[]model.Alert) {
 	type state struct {
 		bytes             int64
 		count             int64
 		firstSeq, firstTS int64
 		lastTS            int64
-		uri               string
-		dstIP             string
+		src, dst, uri     string
 	}
-	bySrc := map[string]*state{}
+	states := map[string]*state{}
 	for _, p := range facts.Packets {
 		method := strings.ToUpper(strings.TrimSpace(p.HTTPMethod))
-		if p.SrcIP == "" || p.PayloadLen < httpLargeUploadBytes || (method != "POST" && method != "PUT" && method != "PATCH") {
-			continue
-		}
-		st := bySrc[p.SrcIP]
+		key := fmt.Sprintf("%s|%d|%s|%d", p.SrcIP, factPort(p.SrcPort), p.DstIP, factPort(p.DstPort))
+		st := states[key]
 		if st == nil {
-			st = &state{uri: p.HTTPURI, dstIP: p.DstIP}
-			bySrc[p.SrcIP] = st
+			if p.SrcIP == "" || method != "POST" && method != "PUT" && method != "PATCH" {
+				continue
+			}
+			st = &state{src: p.SrcIP, dst: p.DstIP, uri: p.HTTPURI}
+			states[key] = st
+		}
+		if p.PayloadLen <= 0 {
+			continue
 		}
 		st.bytes += p.PayloadLen
 		st.count++
 		updateRange(p.Seq, p.TSNs, &st.firstSeq, &st.firstTS, &st.lastTS)
 	}
-	for _, src := range sortedStringKeys(bySrc) {
-		st := bySrc[src]
+	for _, key := range sortedStringKeys(states) {
+		st := states[key]
+		if st.bytes < httpLargeUploadBytes {
+			continue
+		}
 		seen := map[entityKey]bool{}
 		var entities []model.SecurityEntity
-		appendEntity(&entities, seen, model.EntityIP, src)
-		appendEntity(&entities, seen, model.EntityIP, st.dstIP)
+		appendEntity(&entities, seen, model.EntityIP, st.src)
+		appendEntity(&entities, seen, model.EntityIP, st.dst)
+		filter := "http && ip.addr==" + st.src
+		if st.dst != "" && st.dst != st.src {
+			filter += " && ip.addr==" + st.dst
+		}
 		alert := model.Alert{
 			RuleID: "http_large_upload", Title: "HTTP 大流量上传", Severity: SeverityHigh, Category: CategoryExfiltration,
-			Description: fmt.Sprintf("源 IP %s 通过 %s 向 %s 上传了 %d 字节数据，疑似数据外传", src, st.uri, st.dstIP, st.bytes),
+			Description: fmt.Sprintf("源 IP %s 通过 %s 向 %s 上传了 %d 字节数据（%d 个包），疑似数据外传", st.src, st.uri, st.dst, st.bytes, st.count),
 			Remediation: "核实上传接口与目的主机，检查是否存在敏感数据外泄并限制异常大文件上传",
 			Technique:   "T1041", TechniqueName: "Exfiltration Over C2 Channel", Tactic: "Exfiltration", KillChain: KillChainExfiltration,
-			Entities: entities, EvidenceSeq: st.firstSeq, Filter: "http && ip.addr==" + src,
-			Count: st.bytes, FirstTS: nanoPtr(st.firstTS), LastTS: nanoPtr(st.lastTS),
+			Entities: entities, EvidenceSeq: st.firstSeq, Filter: filter,
+			Count: st.count, FirstTS: nanoPtr(st.firstTS), LastTS: nanoPtr(st.lastTS),
 		}
-		b.add(out, alert, src)
+		b.add(out, alert, key)
 	}
 }
 
@@ -2628,7 +2686,7 @@ func tlsJa3KnownBad(facts Facts, b *alertBuilder, out *[]model.Alert) {
 	states := map[string]*state{}
 	for _, t := range facts.TLS {
 		ja3 := strings.ToLower(strings.TrimSpace(t.JA3))
-		if !knownBadJA3[ja3] {
+		if t.SrcIP == "" || !knownBadJA3[ja3] {
 			continue
 		}
 		st := states[ja3]
@@ -2669,7 +2727,7 @@ func tlsSuspiciousSNI(facts Facts, b *alertBuilder, out *[]model.Alert) {
 	states := map[string]*state{}
 	for _, t := range facts.TLS {
 		sni := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(t.SNI), "."))
-		if sni == "" {
+		if t.SrcIP == "" || sni == "" {
 			continue
 		}
 		if _, ok := isDGAqname(sni); !ok {
@@ -3172,14 +3230,14 @@ func loadSecurityFacts(ctx context.Context, tx *sql.Tx, captureID int64) (securi
 	}
 	certRows.Close()
 
-	credRows, err := tx.QueryContext(ctx, `SELECT seq, ts_ns, src_ip, dst_ip, source, username, password, detail
+	credRows, err := tx.QueryContext(ctx, `SELECT seq, ts_ns, src_ip, dst_ip, source, username, password, token, detail
 		FROM capture_credentials WHERE capture_id = ? ORDER BY seq, id`, captureID)
 	if err != nil {
 		return facts, fmt.Errorf("query credentials for security report of capture %d: %w", captureID, err)
 	}
 	for credRows.Next() {
 		var c security.CredFact
-		if err := credRows.Scan(&c.Seq, &c.TSNs, &c.SrcIP, &c.DstIP, &c.Source, &c.Username, &c.Password, &c.Detail); err != nil {
+		if err := credRows.Scan(&c.Seq, &c.TSNs, &c.SrcIP, &c.DstIP, &c.Source, &c.Username, &c.Password, &c.Token, &c.Detail); err != nil {
 			credRows.Close()
 			return facts, fmt.Errorf("scan credential for security report of capture %d: %w", captureID, err)
 		}
@@ -7391,3 +7449,28 @@ Expected: PASS（TypeScript 无错误；Vitest 25 个文件 98 个测试通过�
 git add web/src/lib/security.ts web/src/lib/securityWorkflow.test.ts web/src/i18n/messages.ts web/src/i18n/messages.test.ts web/e2e/acceptance.spec.ts
 git commit -m "feat: label extended security rules and extend help e2e"
 ```
+
+---
+
+## 执行后修订（2026-12-18）
+
+按 Subagent-driven 方式在 worktree `security-rules` 执行 2 个任务并 fast-forward 合并到本地 `main`。实现提交：`14276fb`（Task 1 30 条扩展规则、`Facts` 字段与事实加载）、`651371a`（Task 2 前端 42 条规则标签与帮助页 e2e）、`0efbce3`（终审修复 1：分析合并路径传递 Password/Token、SNMP 协议测试；TLS 空源 IP 跳过；DNS 规则仅统计请求）、`68eaf35`（终审修复 2：`http_large_upload` 按 5 元组流聚合上传负载并在 POST/PUT/PATCH 请求行包起始，逐流告警/过滤/归因与测试）。任务评审 Task 1/2 均 Approved；整分支终审 With fixes（2 Important：`mergeAnalysisSecurityFacts` 丢弃 `Password/Token` 导致 SNMP 默认 community 规则在真实捕获上无法触发；`http_large_upload` 单包 64 KiB 阈值在真实报文上不可达）→ 修复 `0efbce3` 经定向复审发现 `http_large_upload` 仍漏计无 `HTTPMethod` 的请求体分段且按源 IP 跨目的/URI 过聚合 → 修复 `68eaf35` 经定向复审全部 ADDRESSED、verdict READY，无新增 Critical/Important。合并后 `main` 代码提交为 `68eaf35`；本计划修改文件的代码块已与合并后实现同步，spec §17.27 与路线图状态同步更新。
+
+### 最终验证（合并后 main，`68eaf35`）
+
+- Go：`gofmt -l internal cmd` 无输出，`go vet ./...` 无输出，`go test -count=1 -v ./...` 全通过，顶层 `--- PASS` 416 行、`--- FAIL` 0 行（起点 411；本计划新增 5 个测试函数：security 4 个含 30 条规则子用例与退化输入、store 1 个真实 DB 加载测试）；`go.mod`、`go.sum`、`web/package.json`、`web/pnpm-lock.yaml` 未变化；无数据库迁移。
+- 前端：`npx tsc --noEmit` 通过；`pnpm test` 25 个文件 98 个测试通过；`pnpm build` 成功；`pnpm e2e` 23 个 Playwright 验收通过（约 1.3 分钟；既有 22 个与第 23 个，含帮助页新规则标签断言）。
+- 任务评审：Task 1/2 Approved；终审 With fixes；修复轮定向复审（2 轮）All Important ADDRESSED、READY。
+
+### 裁决与修复记录
+
+1. **终审 Important 修复（`0efbce3`、`68eaf35`）**：
+   - `internal/store/analysis.go` 的 `mergeAnalysisSecurityFacts` 传递 `Password/Token`，`security.CredFact` 增加 `Token`，`loadSecurityFacts` 查询/扫描 `token` 列；`protocol_test.go` 断言真实 SNMP 分析路径产生 `snmp_default_community` 告警且过滤谓词含 `snmp`。
+   - `httpLargeUpload` 改为按 5 元组（srcIP/srcPort/dstIP/dstPort）维护上传流状态：仅在遇到 POST/PUT/PATCH 请求行包时建立流（记录 src/dst/uri），累计同流所有 `PayloadLen>0` 包的字节与包数；仅 `bytes >= 64 KiB` 触发，告警按流生成，`Count` 为包数，`Filter` 同时限定源/目的 IP，描述含流 URI/字节/包数；测试仅首包带 `HTTPMethod`，并用同源两条各 60 KiB 的流验证不跨流累计。
+   - `tls_ja3_known_bad`/`tls_sni_suspicious` 跳过空 `SrcIP`；`dns_suspicious_tld`/`dns_excessive_query_length` 跳过 `IsResponse` 响应包。
+2. **接受的非阻塞限制**：每条告警聚合键仍以源 IP/指标为主（TLS JA3/SNI 与 DNS 域名跨源合并、证书按 SHA-256 不额外去重）；`http_path_probe` 与 `many_destinations` 为启发式阈值规则（未限制方法/方向）；内置 JA3 可疑指纹为示例值；HTTP/CERT 规则基于包/证书事实单点或流聚合，不做跨事务建模；`http_large_upload` 以 5 元组近似流，keep-alive 连接上多请求可能合并统计；只扩充规则与展示，不新增阈值持久化/手动规则配置；无鉴权。
+3. **产物与清理**：worktree 的 `web/node_modules` 符号链接与构建/e2e 产物未入库，合并前已清理（恢复受跟踪的 `internal/webui/dist/.gitkeep`）；合并后清理 worktree、分支、SDD 工作区与 `/tmp/acapa-plan33`。
+
+### 下一阶段交接
+
+阶段 6d-4 已交付：42 条安全诊断规则（TCP/通用、DNS、HTTP、TLS/证书、凭据/文件）、`Facts` 新字段与真实事实加载、前端 42 条规则中英标签与帮助页展示。路线图第 7 阶段后续仅剩 6d-5（第 34 份计划，已编写待执行）：Snoop 容器、正则显示过滤器与 IoC/资产 CSV 导出。
