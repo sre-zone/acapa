@@ -519,7 +519,7 @@ func TestParseMMDBInvalidInputs(t *testing.T) {
 }
 
 func TestMMDBPointerDecode(t *testing.T) {
-	d := mmdbDecoder{data: []byte{0x20, 0x02, 0x42, 'o', 'k', 0, 0, 0}, base: 0, dataStart: 0, dataEnd: 8}
+	d := mmdbDecoder{data: []byte{0x20, 0x02, 0x42, 'o', 'k', 0, 0, 0}, base: 0, dataStart: 0, dataEnd: 8, budget: mmdbMaxDecodeSteps}
 	v, next, err := d.decode(0, 0)
 	if err != nil || v != "ok" || next != 2 {
 		t.Errorf("pointer size 0 decode = %v next=%d err=%v", v, next, err)
@@ -527,12 +527,12 @@ func TestMMDBPointerDecode(t *testing.T) {
 	big := make([]byte, 2052)
 	big[0], big[1], big[2] = 0x28, 0x00, 0x00
 	big[2048], big[2049], big[2050], big[2051] = 0x43, 'a', 'b', 'c'
-	d = mmdbDecoder{data: big, base: 0, dataStart: 0, dataEnd: len(big)}
+	d = mmdbDecoder{data: big, base: 0, dataStart: 0, dataEnd: len(big), budget: mmdbMaxDecodeSteps}
 	v, next, err = d.decode(0, 0)
 	if err != nil || v != "abc" || next != 3 {
 		t.Errorf("pointer size 1 decode = %v next=%d err=%v", v, next, err)
 	}
-	cycle := mmdbDecoder{data: []byte{0x20, 0x00}, base: 0, dataStart: 0, dataEnd: 2}
+	cycle := mmdbDecoder{data: []byte{0x20, 0x00}, base: 0, dataStart: 0, dataEnd: 2, budget: 1000}
 	if _, _, err := cycle.decode(0, 0); err == nil {
 		t.Errorf("cyclic pointer decode succeeded")
 	}
@@ -556,6 +556,25 @@ func TestMMDBRecordSizes(t *testing.T) {
 	right, err = m32.readRecord(0, 1)
 	if err != nil || right != 0x05060708 {
 		t.Errorf("32-bit right record = %#x, %v", right, err)
+	}
+}
+
+func TestMMDBDecodeBudget(t *testing.T) {
+	d := mmdbDecoder{data: []byte{0xE2, 0x42, 'k', '1', 0x42, 'v', '1', 0x42, 'k', '2', 0x42, 'v', '2'}, base: 0, dataStart: 0, dataEnd: 13, budget: 3}
+	if _, _, err := d.decode(0, 0); err == nil {
+		t.Fatalf("decode with exhausted budget succeeded")
+	}
+}
+
+func TestMMDBShortUint128(t *testing.T) {
+	// Extended type 10 (uint128) with a 4-byte payload.
+	d := mmdbDecoder{data: []byte{0x04, 0x03, 1, 2, 3, 4, 0x42, 'o', 'k'}, base: 0, dataStart: 0, dataEnd: 9, budget: 100}
+	v, next, err := d.decode(0, 0)
+	if err != nil || next != 6 {
+		t.Fatalf("short uint128 = %v next=%d err=%v", v, next, err)
+	}
+	if b, ok := v.([]byte); !ok || len(b) != 4 || b[0] != 1 || b[3] != 4 {
+		t.Fatalf("short uint128 value = %#v", v)
 	}
 }
 ```
@@ -890,6 +909,7 @@ import (
 	"fmt"
 	"math"
 	"strings"
+	"sync"
 )
 
 const (
@@ -897,6 +917,8 @@ const (
 	mmdbMetadataWindow = 128 << 10
 	mmdbMaxDepth       = 32
 	mmdbMaxItems       = 100000
+	mmdbMaxDecodeSteps = 100000
+	mmdbMaxLookupSteps = 4096
 )
 
 // MMDBMetadata is the decoded MaxMind DB metadata block.
@@ -909,12 +931,19 @@ type MMDBMetadata struct {
 }
 
 // MMDB is a parsed MaxMind DB binary file supporting country and ASN lookups.
+type mmdbLeaf struct {
+	info GeoInfo
+	ok   bool
+}
+
 type MMDB struct {
 	data       []byte
 	meta       MMDBMetadata
 	nodeBytes  int
 	dataStart  int
 	metadataAt int
+	mu         sync.Mutex
+	leaves     map[int]mmdbLeaf
 }
 
 // ParseMMDB validates a MaxMind DB binary and prepares it for IP lookups.
@@ -932,7 +961,7 @@ func ParseMMDB(data []byte) (*MMDB, error) {
 	}
 	markerStart := windowStart + rel
 	metaStart := markerStart + len(mmdbMetadataMarker)
-	d := mmdbDecoder{data: data, base: metaStart, dataStart: 0, dataEnd: len(data)}
+	d := mmdbDecoder{data: data, base: metaStart, dataStart: 0, dataEnd: len(data), budget: mmdbMaxDecodeSteps}
 	value, _, err := d.decode(metaStart, 0)
 	if err != nil {
 		return nil, fmt.Errorf("decode MMDB metadata: %w", err)
@@ -958,11 +987,11 @@ func ParseMMDB(data []byte) (*MMDB, error) {
 		return nil, fmt.Errorf("invalid MMDB node count %d", meta.NodeCount)
 	}
 	nodeBytes := meta.RecordSize / 4
-	treeBytes := meta.NodeCount * nodeBytes
-	dataStart := treeBytes + 16
-	if treeBytes < 0 || dataStart > markerStart {
+	if markerStart < 16 || meta.NodeCount > (markerStart-16)/nodeBytes {
 		return nil, fmt.Errorf("MMDB search tree exceeds file size")
 	}
+	treeBytes := meta.NodeCount * nodeBytes
+	dataStart := treeBytes + 16
 	return &MMDB{data: data, meta: meta, nodeBytes: nodeBytes, dataStart: dataStart, metadataAt: markerStart}, nil
 }
 
@@ -1025,16 +1054,29 @@ func (m *MMDB) Lookup(ip string) (GeoInfo, bool) {
 		if offset < 0 || start >= m.metadataAt {
 			return GeoInfo{}, false
 		}
-		d := mmdbDecoder{data: m.data, base: m.dataStart, dataStart: m.dataStart, dataEnd: m.metadataAt}
+		m.mu.Lock()
+		if leaf, ok := m.leaves[start]; ok {
+			m.mu.Unlock()
+			return leaf.info, leaf.ok
+		}
+		m.mu.Unlock()
+		d := mmdbDecoder{data: m.data, base: m.dataStart, dataStart: m.dataStart, dataEnd: m.metadataAt, budget: mmdbMaxLookupSteps}
 		value, _, err := d.decode(start, 0)
-		if err != nil {
-			return GeoInfo{}, false
+		leaf := mmdbLeaf{}
+		if err == nil {
+			if rec, ok := value.(map[string]any); ok {
+				leaf.info, leaf.ok = mmdbGeoInfo(rec)
+			}
 		}
-		rec, ok := value.(map[string]any)
-		if !ok {
-			return GeoInfo{}, false
+		m.mu.Lock()
+		if m.leaves == nil {
+			m.leaves = map[int]mmdbLeaf{}
 		}
-		return mmdbGeoInfo(rec)
+		if len(m.leaves) < mmdbMaxItems {
+			m.leaves[start] = leaf
+		}
+		m.mu.Unlock()
+		return leaf.info, leaf.ok
 	}
 	return GeoInfo{}, false
 }
@@ -1145,12 +1187,17 @@ type mmdbDecoder struct {
 	base      int
 	dataStart int
 	dataEnd   int
+	budget    int
 }
 
 func (d *mmdbDecoder) decode(pos, depth int) (any, int, error) {
 	if depth > mmdbMaxDepth {
 		return nil, pos, fmt.Errorf("MMDB nesting too deep")
 	}
+	if d.budget <= 0 {
+		return nil, pos, fmt.Errorf("MMDB decode budget exceeded")
+	}
+	d.budget--
 	if pos < 0 || pos >= d.dataEnd {
 		return nil, pos, fmt.Errorf("MMDB data out of bounds at %d", pos)
 	}
@@ -1237,10 +1284,10 @@ func (d *mmdbDecoder) decode(pos, depth int) (any, int, error) {
 		}
 		return int64(n), pos + size, nil
 	case 10:
-		if pos+16 > d.dataEnd {
+		if size > 16 || pos+size > d.dataEnd {
 			return nil, pos, fmt.Errorf("MMDB uint128 out of bounds")
 		}
-		return append([]byte(nil), d.data[pos:pos+16]...), pos + 16, nil
+		return append([]byte(nil), d.data[pos:pos+size]...), pos + size, nil
 	case 11, 12:
 		if size > mmdbMaxItems {
 			return nil, pos, fmt.Errorf("MMDB array too large")
@@ -2219,16 +2266,16 @@ func (s *Store) loadMMDBs(ctx context.Context) (*intel.MMDB, *intel.MMDB, int64,
 	return country, asn, count, nil
 }
 
-func (s *Store) loadGeoDB(ctx context.Context) (intel.GeoDB, int64, error) {
+func (s *Store) loadGeoDB(ctx context.Context) (intel.GeoDB, int64, int64, error) {
 	geoEntries, err := s.loadGeoEntries(ctx)
 	if err != nil {
-		return intel.GeoDB{}, 0, err
+		return intel.GeoDB{}, 0, 0, err
 	}
 	country, asn, count, err := s.loadMMDBs(ctx)
 	if err != nil {
-		return intel.GeoDB{}, 0, err
+		return intel.GeoDB{}, 0, 0, err
 	}
-	return intel.NewGeoDB(geoEntries).WithMMDB(country, asn), count, nil
+	return intel.NewGeoDB(geoEntries).WithMMDB(country, asn), int64(len(geoEntries)), count, nil
 }
 
 func (s *Store) loadIntelLists(ctx context.Context) ([]intel.IoCInput, []intel.IoCInput, intel.GeoDB, model.IntelLibraries, error) {
@@ -2241,20 +2288,16 @@ func (s *Store) loadIntelLists(ctx context.Context) ([]intel.IoCInput, []intel.I
 	if err != nil {
 		return nil, nil, intel.GeoDB{}, libs, err
 	}
-	geoEntries, err := s.loadGeoEntries(ctx)
+	geo, geoCount, mmdbCount, err := s.loadGeoDB(ctx)
 	if err != nil {
 		return nil, nil, intel.GeoDB{}, libs, err
 	}
-	geo, mmdbCount, err := s.loadGeoDB(ctx)
-	if err != nil {
-		return nil, nil, intel.GeoDB{}, libs, err
-	}
-	libs = model.IntelLibraries{IoCs: int64(len(iocs)), Allowlist: int64(len(allow)), GeoIP: int64(len(geoEntries)), MMDB: mmdbCount}
+	libs = model.IntelLibraries{IoCs: int64(len(iocs)), Allowlist: int64(len(allow)), GeoIP: geoCount, MMDB: mmdbCount}
 	return iocs, allow, geo, libs, nil
 }
 
 func (s *Store) geoDB(ctx context.Context) (intel.GeoDB, error) {
-	geo, _, err := s.loadGeoDB(ctx)
+	geo, _, _, err := s.loadGeoDB(ctx)
 	return geo, err
 }
 
@@ -3166,7 +3209,7 @@ func (a *API) importIntelMMDB(w http.ResponseWriter, r *http.Request) {
 	}
 	filename := strings.TrimSpace(queryText(r, "filename"))
 	if filename == "" {
-		filename = "database.mmdb"
+		filename = "import.mmdb"
 	}
 	if len(filename) > 255 {
 		writeError(w, r, badRequest("filename is longer than 255 bytes"))
@@ -9974,3 +10017,12 @@ Expected: PASS（Vitest 25/98；Playwright 25 个验收全部通过，情报页�
 git add web/src/api/client.ts web/src/api/intel.ts web/src/api/types.ts web/src/pages/workspace/Intel/index.tsx web/src/i18n/messages.ts web/src/i18n/messages.test.ts web/e2e/fixtures.ts web/e2e/acceptance.spec.ts
 git commit -m "feat: upload MMDB databases from intel page and e2e"
 ```
+
+### 执行后修订
+
+按 Subagent-driven 方式在 worktree `native-mmdb-geoip` 执行 2 个任务并 fast-forward 合并到本地 `main`。实现提交：`fe13ef2`（Task 1 MMDB 解析/存储/Geo 合并/上传 API 与测试）、`0f74156`（Task 1 评审修复：每次解码节点预算与溢出安全节点数校验）、`3c466d3`（Task 2 情报页 MMDB 上传/i18n/e2e）、`5aacaa7`（终审修复：uint128 按声明长度消费、Lookup 叶子缓存并把单次查找预算降至 4096、API 默认文件名 `import.mmdb`、移除重复 CSV 加载）。任务评审 Task 1 Spec PASS / Quality PASS（Important 指针展开无工作预算 → 修复并定向复审 ADDRESSED/READY）、Task 2 Spec PASS / Quality PASS；整分支终审 With fixes（2 Important：短 uint128 解码错位；Lookup 预算每次重置可被放大）→ `5aacaa7` 修复并经定向复审 ADDRESSED / READY。合并后 `main` 代码提交 `5aacaa7`；本计划文件代码块已同步最终实现（含上述修复），spec §17.33 与路线图同步更新。
+
+### 最终验证（合并后 main，`5aacaa7`）
+
+- 后端：`gofmt -l internal cmd` 无输出，`go vet ./...` 通过，`go test ./...` 全部包通过（顶层 450 个测试 PASS；新增 intel 8 个 MMDB 测试、store `TestImportMMDBAndGeoEnrichment`、api `TestIntelMMDBEndpoint`）。
+- 前端：`npx tsc --noEmit` 通过，Vitest 25 文件/98 测试通过，Playwright 25/25 通过（`score indicators with local IoC, allowlist and GeoIP` 含 MMDB 上传与 `Testland`/`AS64512`/`MMDB Org` 断言）。
