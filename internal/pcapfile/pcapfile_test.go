@@ -342,6 +342,21 @@ func TestSnoopDatalinksAndCaps(t *testing.T) {
 	if !bytes.Equal(got[0].Data, packets[0][:10]) {
 		t.Errorf("clipped data = %x", got[0].Data)
 	}
+	empty, r := readAll(t, writeSnoopFile(t, encodeSnoop(t, 2, 4, nil, nil, nil, nil, 0)))
+	if len(empty) != 0 || r.Format() != SNOOP || r.BytesRead() != 16 || r.Size() != 16 {
+		t.Errorf("empty snoop = %d packets, bytes %d/%d", len(empty), r.BytesRead(), r.Size())
+	}
+}
+
+func TestSnoopRecordDataEOFIsError(t *testing.T) {
+	rec := make([]byte, 24)
+	binary.BigEndian.PutUint32(rec[0:4], 100)
+	binary.BigEndian.PutUint32(rec[4:8], 100)
+	binary.BigEndian.PutUint32(rec[8:12], 124)
+	sr := &snoopReader{r: &countingReader{r: bytes.NewReader(rec)}, size: 1 << 20, linkType: layers.LinkTypeEthernet}
+	if _, _, _, err := sr.read(); err == nil || errors.Is(err, io.EOF) {
+		t.Fatalf("snoop truncated data error = %v, want non-EOF error", err)
+	}
 }
 
 func TestSnoopMalformed(t *testing.T) {
@@ -362,24 +377,43 @@ func TestSnoopMalformed(t *testing.T) {
 	binary.BigEndian.PutUint32(hugeRecord[16+8:16+12], uint32(maxSnoopPayload+100))
 	truncData := append([]byte(nil), valid...)
 	binary.BigEndian.PutUint32(truncData[16+8:16+12], uint32(24+len(frame)+5))
+	truncRecord := append([]byte(nil), valid[:16+10]...)
+	inclTooBig := append([]byte(nil), valid...)
+	binary.BigEndian.PutUint32(inclTooBig[16+4:16+8], uint32(len(frame)+5))
+	badUsec := append([]byte(nil), valid...)
+	binary.BigEndian.PutUint32(badUsec[16+16:16+20], 1_000_000)
 	for name, content := range map[string][]byte{
-		"truncated header": truncHeader,
-		"bad magic":        badMagic,
-		"bad version":      badVersion,
-		"bad datalink":     badDatalink,
-		"short record":     shortRecord,
-		"oversized record": bigRecord,
-		"huge record":      hugeRecord,
-		"truncated data":   truncData,
+		"truncated header":     truncHeader,
+		"bad magic":            badMagic,
+		"bad version":          badVersion,
+		"bad datalink":         badDatalink,
+		"short record":         shortRecord,
+		"oversized record":     bigRecord,
+		"huge record":          hugeRecord,
+		"truncated data":       truncData,
+		"truncated record":     truncRecord,
+		"included too large":   inclTooBig,
+		"microseconds too big": badUsec,
 	} {
 		path := writeSnoopFile(t, content)
 		r, err := Open(path)
 		if err == nil {
 			_, err = r.Read()
+			if err == nil {
+				r.Close()
+				t.Errorf("%s: expected an error", name)
+				continue
+			}
+			if errors.Is(err, io.EOF) {
+				t.Errorf("%s: error = %v, want non-EOF corruption error", name, err)
+			}
+			if _, next := r.Read(); !errors.Is(next, io.EOF) {
+				t.Errorf("%s: Read after failure = %v, want io.EOF", name, next)
+			}
 			r.Close()
 		}
 		if err == nil {
-			t.Errorf("%s: expected an error", name)
+			t.Errorf("%s: expected either Open or Read error", name)
 		}
 	}
 }

@@ -47,7 +47,7 @@ const (
 	SNOOP  Format = "snoop"
 )
 
-// ErrUnsupportedFormat is returned for files that are neither pcap nor pcapng.
+// ErrUnsupportedFormat is returned for files that are not pcap, pcapng or snoop.
 var ErrUnsupportedFormat = errors.New("unsupported capture file format")
 
 var pcapMagics = map[uint32]bool{0xa1b2c3d4: true, 0xd4c3b2a1: true, 0xa1b23c4d: true, 0x4d3cb2a1: true}
@@ -338,16 +338,25 @@ func (s *snoopReader) read() ([]byte, gopacket.CaptureInfo, layers.LinkType, err
 	if payloadLen > s.size-s.r.n {
 		return nil, gopacket.CaptureInfo{}, 0, fmt.Errorf("snoop record payload %d exceeds remaining file size", payloadLen)
 	}
-	dataLen := payloadLen
-	if int64(inclLen) < dataLen {
-		dataLen = int64(inclLen)
+	if int64(inclLen) > payloadLen {
+		return nil, gopacket.CaptureInfo{}, 0, fmt.Errorf("snoop included length %d exceeds record payload %d", inclLen, payloadLen)
 	}
+	if usec >= 1_000_000 {
+		return nil, gopacket.CaptureInfo{}, 0, fmt.Errorf("snoop timestamp microseconds %d out of range", usec)
+	}
+	dataLen := int64(inclLen)
 	data := make([]byte, dataLen)
 	if _, err := io.ReadFull(s.r, data); err != nil {
+		if errors.Is(err, io.EOF) {
+			err = io.ErrUnexpectedEOF
+		}
 		return nil, gopacket.CaptureInfo{}, 0, fmt.Errorf("snoop record data: %w", err)
 	}
 	if skip := payloadLen - dataLen; skip > 0 {
 		if _, err := io.CopyN(io.Discard, s.r, skip); err != nil {
+			if errors.Is(err, io.EOF) {
+				err = io.ErrUnexpectedEOF
+			}
 			return nil, gopacket.CaptureInfo{}, 0, fmt.Errorf("snoop record padding: %w", err)
 		}
 	}
