@@ -72,6 +72,16 @@ export default function Hosts() {
     { title: t('hosts.col.hostname'), key: 'hostname', width: 160, ellipsis: true, render: (_, host) => <span className="mono" title={host.hostname}>{host.hostname || '—'}</span> },
     { title: t('hosts.col.os'), key: 'os', width: 190, ellipsis: true, render: (_, host) => <span title={host.os_guess}>{host.os_guess || '—'}</span> },
     {
+      title: t('hosts.col.geo'),
+      key: 'geo',
+      width: 220,
+      ellipsis: true,
+      render: (_, host) => {
+        const text = [host.country, host.asn, host.org].filter(Boolean).join(' · ');
+        return <span title={text}>{text || '—'}</span>;
+      },
+    },
+    {
       title: t('hosts.col.macs'),
       key: 'macs',
       width: 280,

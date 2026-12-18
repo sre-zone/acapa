@@ -1,0 +1,38 @@
+import { apiDelete, apiGet, apiPost } from './client';
+import type { IntelImportResult, IntelReport } from './types';
+
+export type IntelKindFilter = 'all' | 'ip' | 'domain' | 'url' | 'hash' | 'ja3' | 'ja4' | 'file' | 'cert';
+export type IntelLevelFilter = 'all' | 'critical' | 'high' | 'medium' | 'low' | 'info' | 'internal' | 'clean' | 'allow';
+export type IntelLibraryKind = 'iocs' | 'allowlist' | 'geoip';
+export type IntelImportMode = 'append' | 'replace';
+
+export function getIntelReport(
+  captureId: number,
+  options: {
+    kind?: IntelKindFilter;
+    level?: IntelLevelFilter;
+    q?: string;
+    limit?: number;
+    offset?: number;
+  } = {},
+): Promise<IntelReport> {
+  const qs = new URLSearchParams({
+    kind: options.kind ?? 'all',
+    level: options.level ?? 'all',
+    limit: String(options.limit ?? 100),
+    offset: String(options.offset ?? 0),
+  });
+  if (options.q) qs.set('q', options.q);
+  return apiGet<IntelReport>(`/api/v1/captures/${captureId}/intel?${qs.toString()}`);
+}
+
+export function importIntelLibrary(
+  which: IntelLibraryKind,
+  options: { text: string; mode: IntelImportMode },
+): Promise<IntelImportResult> {
+  return apiPost<IntelImportResult>(`/api/v1/intel/${which}`, options);
+}
+
+export function clearIntelLibrary(which: IntelLibraryKind): Promise<IntelImportResult> {
+  return apiDelete(`/api/v1/intel/${which}`).then(() => ({ imported: 0, skipped: 0, total: 0 }));
+}

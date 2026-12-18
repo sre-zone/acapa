@@ -42,7 +42,7 @@ const NAV_SECTIONS: Array<{
       { path: 'app/files', labelKey: 'nav.files' },
     ],
   },
-  { titleKey: 'nav.section.security', items: [{ path: 'security', labelKey: 'nav.security' }] },
+  { titleKey: 'nav.section.security', items: [{ path: 'security', labelKey: 'nav.security' }, { path: 'intel', labelKey: 'nav.intel' }] },
   { titleKey: 'nav.section.forensics', items: [{ path: 'hosts', labelKey: 'nav.hosts' }] },
   { titleKey: 'nav.section.reports', items: [{ path: 'report', labelKey: 'nav.report' }] },
 ];
@@ -86,6 +86,7 @@ export default function Workspace() {
       queryClient.invalidateQueries({ queryKey: ['app'] });
       queryClient.invalidateQueries({ queryKey: ['hosts'] });
       queryClient.invalidateQueries({ queryKey: ['security'] });
+      queryClient.invalidateQueries({ queryKey: ['intel'] });
       queryClient.invalidateQueries({ queryKey: ['report'] });
     }
     wasActive.current = active;

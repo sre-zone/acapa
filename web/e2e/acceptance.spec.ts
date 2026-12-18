@@ -1329,6 +1329,7 @@ test('show security page in English and verify full-site language coverage', asy
     ['Credentials', /\/app\/credentials$/, 'Plaintext Credentials'],
     ['Extracted Files', /\/app\/files$/, 'Extracted Files'],
     ['Host Inventory', /\/hosts$/, 'Host Inventory & Forensics'],
+    ['Threat Intel', /\/intel$/, 'Threat Intelligence'],
     ['Analysis Report', /\/report$/, 'Analysis Report'],
   ] as const) {
     await nav.getByRole('link', { name: label, exact: true }).click();
@@ -1622,4 +1623,55 @@ test('extract protocol credentials and TFTP files', async ({ page }) => {
   await expect(page).toHaveURL(/\/captures\/\d+\/security$/);
   const secCard = page.locator('.ant-card', { hasText: '安全分析与态势研判' });
   await expect(secCard).toContainText('可疑文件传输');
+});
+
+test('score indicators with local IoC, allowlist and GeoIP', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'intel.pcap',
+    mimeType: 'application/vnd.tcpdump.pcap',
+    buffer: buildDemoPcap(3),
+  });
+  const captureRow = page.locator('tr', { hasText: 'intel.pcap' }).first();
+  await expect(captureRow).toBeVisible();
+  await expect(captureRow.locator('td').nth(2)).toHaveText('3', { timeout: 15_000 });
+  await captureRow.getByRole('button', { name: '打开' }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/overview$/);
+
+  const nav = page.locator('.workspace-view-switch');
+  await nav.getByText('威胁情报', { exact: true }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/intel$/);
+  const card = page.locator('.ant-card', { hasText: '威胁情报' });
+  await expect(card.locator('.ant-card-head-title', { hasText: '威胁情报' })).toBeVisible();
+
+  const importLibrary = async (button: string, text: string) => {
+    await card.getByRole('button', { name: button }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    await dialog.locator('.ant-select').click();
+    await page.locator('.ant-select-item-option', { hasText: '替换' }).click();
+    await dialog.locator('textarea').fill(text);
+    await dialog.getByRole('button', { name: '导入', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+  };
+
+  await importLibrary('导入 GeoIP', '8.8.8.0/24,United States,US,AS15169,Google LLC');
+  await importLibrary('导入 IoC 库', 'example.com');
+  await importLibrary('导入白名单', '10.0.0.1');
+
+  const rows = card.locator('.packet-table tbody tr.ant-table-row');
+  await expect(rows).toHaveCount(6);
+  const geoRow = rows.filter({ hasText: '8.8.8.8' });
+  await expect(geoRow).toContainText('United States');
+  await expect(geoRow).toContainText('AS15169');
+  await expect(geoRow).toContainText('Google LLC');
+  await expect(rows.filter({ hasText: 'example.com' }).first()).toContainText('严重');
+  await expect(rows.filter({ hasText: '10.0.0.1' })).toContainText('白名单');
+  await expect(card.locator('.kpi-grid')).toContainText('指标总数');
+
+  await nav.getByText('主机清单', { exact: true }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/hosts$/);
+  const hostCard = page.locator('.ant-card', { hasText: '主机清单与取证' });
+  await expect(hostCard.locator('.packet-table')).toContainText('United States');
+  await expect(hostCard.locator('.packet-table')).toContainText('AS15169');
 });

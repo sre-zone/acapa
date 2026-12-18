@@ -16,6 +16,7 @@ import Conversations from './pages/workspace/Conversations';
 import Flows from './pages/workspace/Flows';
 import HelpPage from './pages/HelpPage';
 import Hosts from './pages/workspace/Hosts';
+import Intel from './pages/workspace/Intel';
 import Layers from './pages/workspace/Layers';
 import Overview from './pages/workspace/Overview';
 import Packets from './pages/workspace/Packets';
@@ -74,6 +75,7 @@ function AppShell() {
                 <Route path="app/files" element={<AppFiles />} />
                 <Route path="hosts" element={<Hosts />} />
                 <Route path="security" element={<Security />} />
+                <Route path="intel" element={<Intel />} />
                 <Route path="report" element={<Report />} />
               </Route>
               <Route path="*" element={<Navigate to="/" replace />} />

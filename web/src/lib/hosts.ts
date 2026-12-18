@@ -22,7 +22,7 @@ export function filterHosts(hosts: HostStat[], query: string): HostStat[] {
     .filter(Boolean);
   if (terms.length === 0) return hosts;
   return hosts.filter((host) => {
-    const parts = [host.ip, host.hostname, host.os_guess];
+    const parts = [host.ip, host.hostname, host.os_guess, host.country, host.country_code, host.asn, host.org];
     for (const item of host.macs) parts.push(item.mac, item.vendor);
     for (const port of host.ports) parts.push(`${port.transport}/${port.port}`);
     const haystack = parts.join(' ').toLowerCase();

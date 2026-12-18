@@ -67,6 +67,8 @@ describe('i18n messages', () => {
     expect(translate('en', 'app.credentials.source.sensitive_phone')).toBe('Phone Number');
     expect(translate('zh', 'app.credentials.source.redis')).toBe('Redis');
     expect(translate('en', 'app.credentials.source.snmp')).toBe('SNMP');
+    expect(translate('zh', 'nav.intel')).toBe('威胁情报');
+    expect(translate('en', 'intel.kind.domain')).toBe('Domain');
     expect(translate('zh', 'app.tls.decrypt.subtitle')).toContain('ChaCha20-Poly1305');
     expect(translate('en', 'app.tls.decrypt.subtitle')).toContain('pcapng DSB');
   });

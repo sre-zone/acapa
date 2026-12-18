@@ -1,0 +1,101 @@
+import type { IntelIndicator } from '../api/types';
+import { translate } from '../i18n/messages';
+import type { Lang, MessageKey } from '../i18n/messages';
+
+export interface IntelOption {
+  value: string;
+  label: string;
+}
+
+const KIND_KEYS: Record<string, MessageKey> = {
+  all: 'intel.kind.all',
+  ip: 'intel.kind.ip',
+  domain: 'intel.kind.domain',
+  url: 'intel.kind.url',
+  hash: 'intel.kind.hash',
+  ja3: 'intel.kind.ja3',
+  ja4: 'intel.kind.ja4',
+  file: 'intel.kind.file',
+  cert: 'intel.kind.cert',
+};
+
+const KIND_ORDER = ['all', 'ip', 'domain', 'url', 'hash', 'ja3', 'ja4', 'file', 'cert'];
+
+const KIND_COLORS: Record<string, string> = {
+  ip: 'blue',
+  domain: 'geekblue',
+  url: 'cyan',
+  hash: 'purple',
+  ja3: 'magenta',
+  ja4: 'volcano',
+  file: 'gold',
+  cert: 'green',
+};
+
+const LEVEL_KEYS: Record<string, MessageKey> = {
+  all: 'intel.level.all',
+  critical: 'intel.level.critical',
+  high: 'intel.level.high',
+  medium: 'intel.level.medium',
+  low: 'intel.level.low',
+  info: 'intel.level.info',
+  internal: 'intel.level.internal',
+  clean: 'intel.level.clean',
+  allow: 'intel.level.allow',
+};
+
+const LEVEL_ORDER = ['all', 'critical', 'high', 'medium', 'low', 'info', 'internal', 'clean', 'allow'];
+
+const LEVEL_COLORS: Record<string, string> = {
+  critical: 'magenta',
+  high: 'red',
+  medium: 'orange',
+  low: 'blue',
+  info: 'default',
+  internal: 'cyan',
+  clean: 'default',
+  allow: 'green',
+};
+
+function label(map: Record<string, MessageKey>, value: string, lang: Lang): string {
+  if (!value) return '—';
+  return Object.hasOwn(map, value) ? translate(lang, map[value]) : value;
+}
+
+export function intelKindLabel(kind: string, lang: Lang = 'zh'): string {
+  return label(KIND_KEYS, kind, lang);
+}
+
+export function intelKindColor(kind: string): string {
+  return Object.hasOwn(KIND_COLORS, kind) ? KIND_COLORS[kind] : 'default';
+}
+
+export function intelLevelLabel(level: string, lang: Lang = 'zh'): string {
+  return label(LEVEL_KEYS, level, lang);
+}
+
+export function intelLevelColor(level: string): string {
+  return Object.hasOwn(LEVEL_COLORS, level) ? LEVEL_COLORS[level] : 'default';
+}
+
+function options(order: string[], keys: Record<string, MessageKey>, lang: Lang): IntelOption[] {
+  return order.map((value) => ({
+    value,
+    label: Object.hasOwn(keys, value) ? translate(lang, keys[value]) : value,
+  }));
+}
+
+export function intelKindOptions(lang: Lang = 'zh'): IntelOption[] {
+  return options(KIND_ORDER, KIND_KEYS, lang);
+}
+
+export function intelLevelOptions(lang: Lang = 'zh'): IntelOption[] {
+  return options(LEVEL_ORDER, LEVEL_KEYS, lang);
+}
+
+export function indicatorGeoText(indicator: IntelIndicator): string {
+  const parts = [indicator.country];
+  if (indicator.asn) parts.push(indicator.asn);
+  if (indicator.org) parts.push(indicator.org);
+  return parts.filter(Boolean).join(' · ') || '—';
+}

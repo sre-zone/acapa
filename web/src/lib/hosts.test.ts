@@ -14,6 +14,11 @@ const linuxHost: HostStat = {
   macs: [{ mac: 'b8:27:eb:11:22:33', vendor: 'Raspberry Pi Foundation', packets: 4 }],
   hostname: 'alice-laptop',
   os_guess: 'Linux/Unix/Android/iOS',
+  country: 'Private',
+  country_code: '',
+  asn: '',
+  org: '',
+  internal: true,
   ports: [
     { transport: 'UDP', port: 9000, packets: 2, bytes: 100 },
     { transport: 'TCP', port: 80, packets: 2, bytes: 200 },

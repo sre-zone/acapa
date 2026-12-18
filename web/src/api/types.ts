@@ -606,6 +606,11 @@ export interface HostStat {
   macs: HostMAC[];
   hostname: string;
   os_guess: string;
+  country: string;
+  country_code: string;
+  asn: string;
+  org: string;
+  internal: boolean;
   ports: HostPort[];
   first_ts: string | null;
   last_ts: string | null;
@@ -768,4 +773,59 @@ export interface CaptureReport {
   security: SecurityReport;
   cases: Case[];
   suppressions: Suppression[];
+}
+
+
+export interface IntelLink {
+  name: string;
+  url: string;
+}
+
+export interface IntelIndicator {
+  value: string;
+  kind: string;
+  sources: string[];
+  level: string;
+  score: number;
+  confidence: number;
+  signals: string[];
+  techniques: string[];
+  country: string;
+  country_code: string;
+  asn: string;
+  org: string;
+  internal: boolean;
+  allowlisted: boolean;
+  local_match: boolean;
+  local_note: string;
+  external_urls: IntelLink[];
+}
+
+export interface IntelSummary {
+  total: number;
+  local_matches: number;
+  allowlisted: number;
+  internal: number;
+  public: number;
+  by_kind: Record<string, number>;
+  by_level: Record<string, number>;
+}
+
+export interface IntelLibraries {
+  iocs: number;
+  allowlist: number;
+  geoip: number;
+}
+
+export interface IntelReport {
+  total: number;
+  summary: IntelSummary;
+  libraries: IntelLibraries;
+  items: IntelIndicator[];
+}
+
+export interface IntelImportResult {
+  imported: number;
+  skipped: number;
+  total: number;
 }
