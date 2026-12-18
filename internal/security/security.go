@@ -84,15 +84,33 @@ func ValidCategoryFilter(s string) bool {
 
 // PacketFact is the packet metadata needed by the diagnosis rules.
 type PacketFact struct {
-	Seq       int64
-	TSNs      int64
-	SrcIP     string
-	DstIP     string
-	DstPort   *int
-	Transport string
-	Network   string
-	Protocol  string
-	WireLen   int64
+	Seq          int64
+	TSNs         int64
+	SrcIP        string
+	DstIP        string
+	SrcPort      *int
+	DstPort      *int
+	SrcMAC       string
+	DstMAC       string
+	Service      string
+	Transport    string
+	Network      string
+	Protocol     string
+	TCPFlags     uint16
+	TCPAnomalies uint8
+	PayloadLen   int64
+	WireLen      int64
+	Malformed    bool
+	ChecksumBad  bool
+	AppFlags     uint32
+	HTTPMethod   string
+	HTTPHost     string
+	HTTPURI      string
+	HTTPStatus   int
+	TLSVersion   string
+	TLSSNI       string
+	DNSQName     string
+	DNSQType     string
 }
 
 type ARPFact struct {
@@ -107,9 +125,11 @@ type DNSFact struct {
 	Seq        int64
 	TSNs       int64
 	SrcIP      string
+	DstIP      string
 	IsResponse bool
 	QName      string
 	QType      string
+	RCode      string
 }
 
 type TLSFact struct {
@@ -117,19 +137,26 @@ type TLSFact struct {
 	TSNs           int64
 	SrcIP          string
 	DstIP          string
+	IsClient       bool
 	SNI            string
 	Version        string
 	SelectedCipher string
+	JA3            string
+	JA4            string
 }
 
 type CertFact struct {
-	SHA256      string
-	Seq         int64
-	TSNs        int64
-	SubjectCN   string
-	SelfSigned  bool
-	NotBeforeNS int64
-	NotAfterNS  int64
+	SHA256             string
+	Seq                int64
+	TSNs               int64
+	SubjectCN          string
+	IssuerCN           string
+	SignatureAlgorithm string
+	PublicKeyAlgorithm string
+	KeyBits            int
+	SelfSigned         bool
+	NotBeforeNS        int64
+	NotAfterNS         int64
 }
 
 type CredFact struct {
@@ -139,6 +166,7 @@ type CredFact struct {
 	DstIP     string
 	Source    string
 	Username  string
+	Password  string
 	Detail    string
 	Encrypted bool
 }
@@ -330,6 +358,7 @@ func evaluate(facts Facts) []model.Alert {
 	icmpSweep(facts, b, &alerts)
 	weakCipher(facts, b, &alerts)
 	largeTransfer(facts, b, &alerts)
+	evaluateMore(facts, b, &alerts)
 	sort.SliceStable(alerts, func(i, j int) bool {
 		a, c := alerts[i], alerts[j]
 		if severityRank(a.Severity) != severityRank(c.Severity) {
@@ -966,15 +995,7 @@ func suspiciousFiles(facts Facts, b *alertBuilder, out *[]model.Alert) {
 		if name == "" {
 			name = f.SHA256
 		}
-		filter := "http"
-		switch {
-		case f.Encrypted:
-			filter = "tls"
-		case f.Source == "tftp":
-			filter = "tftp"
-		case f.Source == "smb":
-			filter = "smb"
-		}
+		filter := fileAlertFilter(f.Source, f.Encrypted)
 		alert := model.Alert{
 			RuleID: "suspicious_file", Title: "可疑文件传输", Severity: SeverityHigh, Category: CategoryFile,
 			Description: fmt.Sprintf("传输文件 %s（%s，%d B，SHA-256 %s），扩展名或类型疑似可执行文件", name, f.ContentType, f.Size, f.SHA256),

@@ -78,24 +78,44 @@ func (s *Store) securityReportWithAnalysis(ctx context.Context, captureID int64,
 func loadSecurityFacts(ctx context.Context, tx *sql.Tx, captureID int64) (security.Facts, error) {
 	var facts security.Facts
 
-	packetRows, err := tx.QueryContext(ctx, `SELECT seq, ts_ns, src_ip, dst_ip, dst_port, transport, network, protocol, wire_len
+	packetRows, err := tx.QueryContext(ctx, `SELECT seq, ts_ns, src_ip, dst_ip, src_port, dst_port, src_mac, dst_mac, service,
+			transport, network, protocol, tcp_flags, tcp_anomalies, payload_len, wire_len, malformed, checksum_bad, app_flags,
+			http_method, http_host, http_uri, http_status, tls_version, tls_sni, dns_qname, dns_qtype
 		FROM packets WHERE capture_id = ? ORDER BY seq`, captureID)
 	if err != nil {
 		return facts, fmt.Errorf("query packets for security report of capture %d: %w", captureID, err)
 	}
 	for packetRows.Next() {
 		var (
-			p       security.PacketFact
-			dstPort sql.NullInt64
+			p                             security.PacketFact
+			srcPort, dstPort              sql.NullInt64
+			tcpFlags, anomalies, appFlags sql.NullInt64
+			payloadLen, wireLen           sql.NullInt64
+			malformed, checksumBad        sql.NullInt64
+			httpStatus                    sql.NullInt64
 		)
-		if err := packetRows.Scan(&p.Seq, &p.TSNs, &p.SrcIP, &p.DstIP, &dstPort, &p.Transport, &p.Network, &p.Protocol, &p.WireLen); err != nil {
+		if err := packetRows.Scan(&p.Seq, &p.TSNs, &p.SrcIP, &p.DstIP, &srcPort, &dstPort, &p.SrcMAC, &p.DstMAC, &p.Service,
+			&p.Transport, &p.Network, &p.Protocol, &tcpFlags, &anomalies, &payloadLen, &wireLen, &malformed, &checksumBad, &appFlags,
+			&p.HTTPMethod, &p.HTTPHost, &p.HTTPURI, &httpStatus, &p.TLSVersion, &p.TLSSNI, &p.DNSQName, &p.DNSQType); err != nil {
 			packetRows.Close()
 			return facts, fmt.Errorf("scan packet for security report of capture %d: %w", captureID, err)
+		}
+		if srcPort.Valid && srcPort.Int64 >= 0 && srcPort.Int64 <= 65535 {
+			port := int(srcPort.Int64)
+			p.SrcPort = &port
 		}
 		if dstPort.Valid && dstPort.Int64 >= 0 && dstPort.Int64 <= 65535 {
 			port := int(dstPort.Int64)
 			p.DstPort = &port
 		}
+		p.TCPFlags = uint16(tcpFlags.Int64)
+		p.TCPAnomalies = uint8(anomalies.Int64)
+		p.PayloadLen = payloadLen.Int64
+		p.WireLen = wireLen.Int64
+		p.Malformed = malformed.Int64 != 0
+		p.ChecksumBad = checksumBad.Int64 != 0
+		p.AppFlags = uint32(appFlags.Int64)
+		p.HTTPStatus = int(httpStatus.Int64)
 		facts.Packets = append(facts.Packets, p)
 	}
 	if err := packetRows.Err(); err != nil {
@@ -123,7 +143,7 @@ func loadSecurityFacts(ctx context.Context, tx *sql.Tx, captureID int64) (securi
 	}
 	arpRows.Close()
 
-	dnsRows, err := tx.QueryContext(ctx, `SELECT seq, ts_ns, src_ip, is_response, qname, qtype
+	dnsRows, err := tx.QueryContext(ctx, `SELECT seq, ts_ns, src_ip, dst_ip, is_response, qname, qtype, rcode
 		FROM capture_dns_messages WHERE capture_id = ? ORDER BY seq`, captureID)
 	if err != nil {
 		return facts, fmt.Errorf("query DNS for security report of capture %d: %w", captureID, err)
@@ -133,7 +153,7 @@ func loadSecurityFacts(ctx context.Context, tx *sql.Tx, captureID int64) (securi
 			d          security.DNSFact
 			isResponse int64
 		)
-		if err := dnsRows.Scan(&d.Seq, &d.TSNs, &d.SrcIP, &isResponse, &d.QName, &d.QType); err != nil {
+		if err := dnsRows.Scan(&d.Seq, &d.TSNs, &d.SrcIP, &d.DstIP, &isResponse, &d.QName, &d.QType, &d.RCode); err != nil {
 			dnsRows.Close()
 			return facts, fmt.Errorf("scan DNS for security report of capture %d: %w", captureID, err)
 		}
@@ -146,17 +166,21 @@ func loadSecurityFacts(ctx context.Context, tx *sql.Tx, captureID int64) (securi
 	}
 	dnsRows.Close()
 
-	tlsRows, err := tx.QueryContext(ctx, `SELECT seq, ts_ns, src_ip, dst_ip, sni, version, selected_cipher
+	tlsRows, err := tx.QueryContext(ctx, `SELECT seq, ts_ns, src_ip, dst_ip, is_client, sni, version, selected_cipher, ja3, ja4
 		FROM capture_tls_messages WHERE capture_id = ? ORDER BY seq`, captureID)
 	if err != nil {
 		return facts, fmt.Errorf("query TLS for security report of capture %d: %w", captureID, err)
 	}
 	for tlsRows.Next() {
-		var t security.TLSFact
-		if err := tlsRows.Scan(&t.Seq, &t.TSNs, &t.SrcIP, &t.DstIP, &t.SNI, &t.Version, &t.SelectedCipher); err != nil {
+		var (
+			t        security.TLSFact
+			isClient int64
+		)
+		if err := tlsRows.Scan(&t.Seq, &t.TSNs, &t.SrcIP, &t.DstIP, &isClient, &t.SNI, &t.Version, &t.SelectedCipher, &t.JA3, &t.JA4); err != nil {
 			tlsRows.Close()
 			return facts, fmt.Errorf("scan TLS for security report of capture %d: %w", captureID, err)
 		}
+		t.IsClient = isClient != 0
 		facts.TLS = append(facts.TLS, t)
 	}
 	if err := tlsRows.Err(); err != nil {
@@ -165,7 +189,8 @@ func loadSecurityFacts(ctx context.Context, tx *sql.Tx, captureID int64) (securi
 	}
 	tlsRows.Close()
 
-	certRows, err := tx.QueryContext(ctx, `SELECT sha256, seq, ts_ns, subject_cn, self_signed, not_before_ns, not_after_ns
+	certRows, err := tx.QueryContext(ctx, `SELECT sha256, seq, ts_ns, subject_cn, issuer_cn, signature_algorithm, public_key_algorithm,
+			key_bits, self_signed, not_before_ns, not_after_ns
 		FROM capture_certs WHERE capture_id = ? ORDER BY seq, sha256`, captureID)
 	if err != nil {
 		return facts, fmt.Errorf("query certificates for security report of capture %d: %w", captureID, err)
@@ -174,11 +199,14 @@ func loadSecurityFacts(ctx context.Context, tx *sql.Tx, captureID int64) (securi
 		var (
 			c          security.CertFact
 			selfSigned int64
+			keyBits    int64
 		)
-		if err := certRows.Scan(&c.SHA256, &c.Seq, &c.TSNs, &c.SubjectCN, &selfSigned, &c.NotBeforeNS, &c.NotAfterNS); err != nil {
+		if err := certRows.Scan(&c.SHA256, &c.Seq, &c.TSNs, &c.SubjectCN, &c.IssuerCN, &c.SignatureAlgorithm, &c.PublicKeyAlgorithm,
+			&keyBits, &selfSigned, &c.NotBeforeNS, &c.NotAfterNS); err != nil {
 			certRows.Close()
 			return facts, fmt.Errorf("scan certificate for security report of capture %d: %w", captureID, err)
 		}
+		c.KeyBits = int(keyBits)
 		c.SelfSigned = selfSigned != 0
 		facts.Certs = append(facts.Certs, c)
 	}
@@ -188,14 +216,14 @@ func loadSecurityFacts(ctx context.Context, tx *sql.Tx, captureID int64) (securi
 	}
 	certRows.Close()
 
-	credRows, err := tx.QueryContext(ctx, `SELECT seq, ts_ns, src_ip, dst_ip, source, username, detail
+	credRows, err := tx.QueryContext(ctx, `SELECT seq, ts_ns, src_ip, dst_ip, source, username, password, detail
 		FROM capture_credentials WHERE capture_id = ? ORDER BY seq, id`, captureID)
 	if err != nil {
 		return facts, fmt.Errorf("query credentials for security report of capture %d: %w", captureID, err)
 	}
 	for credRows.Next() {
 		var c security.CredFact
-		if err := credRows.Scan(&c.Seq, &c.TSNs, &c.SrcIP, &c.DstIP, &c.Source, &c.Username, &c.Detail); err != nil {
+		if err := credRows.Scan(&c.Seq, &c.TSNs, &c.SrcIP, &c.DstIP, &c.Source, &c.Username, &c.Password, &c.Detail); err != nil {
 			credRows.Close()
 			return facts, fmt.Errorf("scan credential for security report of capture %d: %w", captureID, err)
 		}
