@@ -26,6 +26,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/sre-zone/acapa/internal/model"
 	"github.com/sre-zone/acapa/internal/security"
 )
 
@@ -55,6 +56,7 @@ func buildConnectionFacts(packets []security.PacketFact) []security.ConnectionFa
 			continue
 		}
 		key := canonicalConnKey(transport, p.SrcIP, srcPort, p.DstIP, dstPort)
+		syn := transport == "TCP" && p.TCPFlags&model.TCPFlagSYN != 0 && p.TCPFlags&model.TCPFlagACK == 0
 		if idx, ok := active[key]; ok {
 			c := &out[idx]
 			if p.TSNs > c.EndNS {
@@ -65,12 +67,16 @@ func buildConnectionFacts(packets []security.PacketFact) []security.ConnectionFa
 			}
 			c.Bytes += p.WireLen
 			c.Packets++
+			if syn {
+				c.SynSeen = true
+			}
 			continue
 		}
 		active[key] = len(out)
 		out = append(out, security.ConnectionFact{
 			Transport: transport, SrcIP: p.SrcIP, DstIP: p.DstIP, DstPort: dstPort,
 			StartNS: p.TSNs, EndNS: p.TSNs, Bytes: p.WireLen, Packets: 1, FirstSeq: p.Seq,
+			SynSeen: transport != "TCP" || syn,
 		})
 	}
 	return out

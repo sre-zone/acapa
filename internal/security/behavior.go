@@ -51,12 +51,24 @@ func init() {
 	}
 }
 
-func publicIP(value string) bool {
+func parseIP(value string) (netip.Addr, bool) {
 	addr, err := netip.ParseAddr(strings.TrimSpace(value))
 	if err != nil {
+		return netip.Addr{}, false
+	}
+	return addr.Unmap(), true
+}
+
+func validIP(value string) bool {
+	_, ok := parseIP(value)
+	return ok
+}
+
+func publicIP(value string) bool {
+	addr, ok := parseIP(value)
+	if !ok {
 		return false
 	}
-	addr = addr.Unmap()
 	return addr.IsGlobalUnicast() && !addr.IsPrivate() && !addr.IsLoopback() &&
 		!addr.IsLinkLocalUnicast() && !addr.IsMulticast() && !addr.IsUnspecified()
 }
@@ -119,7 +131,10 @@ func behaviorFilter(c ConnectionFact) string {
 func evaluateBehavior(facts Facts, b *alertBuilder, out *[]model.Alert) {
 	groups := map[string][]ConnectionFact{}
 	for _, c := range facts.Connections {
-		if c.SrcIP == "" || c.DstIP == "" || c.DstPort <= 0 || c.DstPort > 65535 {
+		if !validIP(c.SrcIP) || !validIP(c.DstIP) || c.DstPort <= 0 || c.DstPort > 65535 {
+			continue
+		}
+		if strings.EqualFold(c.Transport, "TCP") && !c.SynSeen {
 			continue
 		}
 		if excludedBehaviorPort(c.DstPort) {
@@ -194,7 +209,10 @@ func beaconRule(conns []ConnectionFact, key string, b *alertBuilder, out *[]mode
 }
 
 func longConnectionRule(c ConnectionFact, b *alertBuilder, out *[]model.Alert) {
-	if c.EndNS <= c.StartNS || !publicIP(c.DstIP) {
+	if !validIP(c.SrcIP) || !validIP(c.DstIP) || c.EndNS <= c.StartNS || !publicIP(c.DstIP) {
+		return
+	}
+	if strings.EqualFold(c.Transport, "TCP") && !c.SynSeen {
 		return
 	}
 	duration := c.EndNS - c.StartNS

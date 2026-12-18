@@ -196,6 +196,7 @@ type ConnectionFact struct {
 	Bytes     int64
 	Packets   int64
 	FirstSeq  int64
+	SynSeen   bool
 }
 
 type Facts struct {
@@ -242,7 +243,6 @@ var ruleIDs = map[string]bool{
 	"port_scan": true, "suspicious_port": true, "arp_spoof": true, "cleartext_credentials": true,
 	"dns_tunnel": true, "dga_domain": true, "weak_tls": true, "suspicious_cert": true, "suspicious_file": true,
 	"icmp_sweep": true, "weak_cipher": true, "large_transfer": true,
-	"beacon_regular": true, "beacon_jitter": true, "long_connection": true,
 }
 
 // ValidRuleID reports whether id is one of the built-in diagnostic rule IDs.

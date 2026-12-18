@@ -51,8 +51,12 @@ func TestBuildConnectionFacts(t *testing.T) {
 		conns[0].Bytes != 120 || conns[0].Packets != 2 || conns[0].EndNS != base.Add(time.Second).UnixNano() {
 		t.Errorf("first TCP connection = %+v", conns[0])
 	}
-	if conns[1].SrcIP != "10.0.0.1" || conns[1].Bytes != 60 || conns[1].DstPort != 8443 {
+	if conns[1].SrcIP != "10.0.0.1" || conns[1].Bytes != 60 || conns[1].DstPort != 8443 || !conns[1].SynSeen {
 		t.Errorf("second TCP connection = %+v", conns[1])
+	}
+	noSyn := buildConnectionFacts([]security.PacketFact{{Seq: 1, TSNs: base.UnixNano(), SrcIP: "10.0.0.1", DstIP: "93.184.216.34", SrcPort: port(50000), DstPort: port(80), Transport: "TCP", TCPFlags: model.TCPFlagPSH | model.TCPFlagACK, WireLen: 60}})
+	if len(noSyn) != 1 || noSyn[0].SynSeen {
+		t.Errorf("non-SYN TCP connection = %+v", noSyn)
 	}
 	if conns[2].Transport != "UDP" || conns[2].Bytes != 150 || conns[2].Packets != 2 || conns[2].DstPort != 53 {
 		t.Errorf("UDP connection = %+v", conns[2])
