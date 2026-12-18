@@ -836,7 +836,7 @@ v1 的 6 份计划（后端基础、解析引擎两期、应用层协议、入�
 | 4. TCP/UDP 流与取证基础 | 4a（第 13 份计划）：TCP/UDP 流聚合（状态/RTT/重传/排序）、Follow Stream 重组与 API、前端流分析与追踪流抽屉；4b（第 14 份计划）：主机清单/取证页面（主机/ARP/DHCP 浏览、搜索与数据包下钻，凭据/文件页已在第 12 份计划交付） | 4a **已完成**（第 13 份计划，2026-12-17 合并，提交 `bfbaacb`）；4b **已完成**（第 14 份计划，2026-12-17 合并，提交 `4ecf8ba`） |
 | 5. 安全分析与研判 | 5a（第 15 份计划）：内置安全诊断规则引擎（9 条规则）、IoC/ATT&CK 映射、态势摘要、资产风险榜与前端安全态势页面；5b-1（第 16 份计划）：研判裁决/备注持久化、抑制规则 CRUD 与报告集成、前端研判抽屉与抑制规则页签；5b-2（第 17 份计划）：案件管理、证据导出（Markdown/JSON）与审计追踪、前端案件/审计页签；5b-3（第 18 份计划）：扩展检测规则（ICMP 扫描/弱 TLS 密码套件/大流量外传）与资产/IoC 置信度评分、前端置信度列 | 5a **已完成**（第 15 份计划，2026-12-17 合并，提交 `15b06d1`）；5b-1 **已完成**（第 16 份计划，2026-12-17 合并，提交 `e25b54f`）；5b-2 **已完成**（第 17 份计划，2026-12-17 合并，提交 `9d1adb4`）；5b-3 **已完成**（第 18 份计划，2026-12-17 合并，提交 `945c9dc`） |
 | 6. 报告与平台能力 | 6a（第 19 份计划）：综合报告导出（Markdown/HTML/JSON/CSV/pcap/IoC）与前端分析报告页；6b-1（第 20 份计划）：工作区换文件、顶部吞吐缩略时间轴、帮助页面；6b-2a（第 21 份计划）：i18n 基础设施、语言切换与首页/工作区壳层翻译；6b-2b（第 22 份计划）：数据包工作台与流量分析页面翻译（总览/数据包/协议分层/会话端点/流/图表/拓扑）；6b-2c-1（第 23 份计划）：共享标签/格式化辅助与主机清单/分析报告/帮助页面翻译；6b-2c-2（第 24 份计划）：应用层页面（DNS/HTTP/TLS/凭据/文件）翻译；6b-2c-3（第 25 份计划）：安全态势页翻译、本地化选项切换与全站语言验收；6c-1（第 26 份计划）：TLS 密钥导入与 TLS 1.2/1.3 AES-GCM 解密（密钥管理 API、解密报告与 TLS 页解密面板）；6c-2（第 27 份计划）：HTTP/2 明文还原（HPACK 解码与 HTTP/2 事务）；6c-3（第 28 份计划）：pcapng DSB 密钥块与 ChaCha20-Poly1305 TLS 解密 | 6a **已完成**（第 19 份计划，2026-12-17 合并，提交 `59ead4a`）；6b-1 **已完成**（第 20 份计划，2026-12-17 合并，提交 `e9fdbf9`）；6b-2a **已完成**（第 21 份计划，2026-12-17 合并，提交 `919c9d0`）；6b-2b **已完成**（第 22 份计划，2026-12-17 合并，提交 `5526255`）；6b-2c-1 **已完成**（第 23 份计划，2026-12-17 合并，提交 `bfbf9fc`）；6b-2c-2 **已完成**（第 24 份计划，2026-12-17 合并，提交 `b7ad62c`）；6b-2c-3 **已完成**（第 25 份计划，2026-12-17 合并，提交 `6678036`）；6c-1 **已完成**（第 26 份计划，2026-12-18 合并，提交 `7595d12`）；6c-2 **已完成**（第 27 份计划，2026-12-18 合并，提交 `3d7f89e`）；6c-3 **已完成**（第 28 份计划，2026-12-18 合并，提交 `3f38b67`） |
-| 7. PacketLens 对标补全 | 6d-1（第 29 份计划）：HTTP/1.1 流式还原、响应体解压/预览与解密流量回灌 HTTP 事务；6d-2a（第 30 份计划）：HTTP 敏感信息提取扩展与解密 HTTP/1.1 凭据/文件/安全回灌；6d-2b（第 31 份计划）：Telnet/SMTP/POP3/IMAP/IRC/Redis/SNMP/RADIUS/MQTT/LDAP 凭据与 TFTP/SMB 文件提取；6d-3（第 32 份计划）：GeoIP/ASN、本地 IoC 库/白名单与威胁情报页面；6d-4（第 33 份计划）：40+ 安全诊断规则扩充；6d-5（待规划）：容器格式、正则过滤、报告导出补齐 | 6d-1 **已完成**（第 29 份计划，2026-12-18 合并，提交 `70395ad`）；6d-2a **已完成**（第 30 份计划，2026-12-18 合并，提交 `8418c40`）；6d-2b **已完成**（第 31 份计划，2026-12-18 合并，提交 `422b9f7`）；6d-3 **已完成**（第 32 份计划，2026-12-18 合并，提交 `aad76af`）；6d-4 **已完成**（第 33 份计划，2026-12-18 合并，提交 `68eaf35`）；其余待规划 |
+| 7. PacketLens 对标补全 | 6d-1（第 29 份计划）：HTTP/1.1 流式还原、响应体解压/预览与解密流量回灌 HTTP 事务；6d-2a（第 30 份计划）：HTTP 敏感信息提取扩展与解密 HTTP/1.1 凭据/文件/安全回灌；6d-2b（第 31 份计划）：Telnet/SMTP/POP3/IMAP/IRC/Redis/SNMP/RADIUS/MQTT/LDAP 凭据与 TFTP/SMB 文件提取；6d-3（第 32 份计划）：GeoIP/ASN、本地 IoC 库/白名单与威胁情报页面；6d-4（第 33 份计划）：40+ 安全诊断规则扩充；6d-5（第 34 份计划）：Snoop 容器、正则显示过滤器与 IoC/资产 CSV 导出 | 6d-1 **已完成**（第 29 份计划，2026-12-18 合并，提交 `70395ad`）；6d-2a **已完成**（第 30 份计划，2026-12-18 合并，提交 `8418c40`）；6d-2b **已完成**（第 31 份计划，2026-12-18 合并，提交 `422b9f7`）；6d-3 **已完成**（第 32 份计划，2026-12-18 合并，提交 `aad76af`）；6d-4 **已完成**（第 33 份计划，2026-12-18 合并，提交 `68eaf35`）；6d-5 **计划已编写**（第 34 份计划，2026-12-18，待执行）；其余待规划 |
 
 ### 17.1 阶段 1：解析事实与数据模型扩展
 
@@ -1906,3 +1906,32 @@ TCP 异常以方向流 `(src_ip, src_port, dst_ip, dst_port)` 为状态单位，
 - `security.ts` 的 `RULE_KEYS`/`RULE_ORDER` 追加 30 个新规则 ID（总 42，既有 12 条顺序不变，索引 9 仍为 `icmp_sweep`，索引 41 为 `file_script_transfer`）；`messages.ts` 新增 30 对 `security.rule.<id>` 中英标签；`securityWorkflow.test.ts` 断言 42 条完整顺序与样例中英标签；`messages.test.ts` 增加 `http_sql_injection` 中英断言。
 - `acceptance.spec.ts` 既有帮助页用例增加“安全检测规则”表含 `HTTP SQL 注入尝试` 与 `已知恶意 TLS 指纹` 断言；既有 23 个 e2e 保持通过。
 - 本阶段限制：每条 HTTP/证书规则按单包/证书事实或按源 IP 聚合，不做跨事务关联建模；`http_large_upload` 按单包 payload 阈值计数而非流级累计；DGA/SNI 复用既有随机标签启发式；只扩充规则与展示，不新增手动规则配置/阈值持久化；无鉴权。
+
+### 17.28 阶段 6d-5：容器格式、正则过滤与报告导出补齐（第 34 份计划）
+
+本阶段完成路线图第 7 阶段最后一片：`internal/pcapfile` 新增 Snoop v2 抓包读取；显示过滤器新增正则操作符 `matches`（RE2，大小写不敏感，SQLite 确定性函数 `acapa_regexp`）；报告导出新增 IoC CSV 与资产 CSV 两种格式；前端上传接受 `.snoop`、帮助页展示正则示例、报告/帮助页渲染 8 种导出格式，并新增第 24 个 Playwright 验收。**不新增 Go/前端依赖，无数据库迁移**；既有 pcap/pcapng 读取与 6 种导出格式语义保持不变；无鉴权。
+
+#### 17.28.1 Snoop v2 容器（`internal/pcapfile`）
+
+- `Format` 增加 `SNOOP="snoop"`；`Sniff(head)` 在 pcap/pcapng magic 之后识别 8 字节 `snoop\0\0\0`（不足 8 字节不识别）；`Open` 读取最多 8 字节头部后仍 seek 回起点，Snoop 分支读取 16 字节头（8 字节 magic、be32 version=2、be32 datalink），version 非 2 或 datalink 不在 `{0:1,2:6,4:1,5:104,8:10}` 时返回错误。
+- `Reader` 增加 `snoop *snoopReader`；`snoopReader` 通过 `countingReader` 读取 24 字节记录头（origLen、inclLen、recLen、sec、usec、drops）：recLen<24、负载 >64 MiB 或超过剩余文件大小返回错误；读取数据长度 `min(inclLen, recLen-24)`，丢弃剩余负载；时间戳 `sec*1e9+usec*1e3`；`CaptureLength=len(data)`、`Length=origLen`；EOF 返回 `io.EOF`，其他错误设置 `Reader.failed` 后后续返回 EOF；`LinkType()` 返回映射后的链路类型；`BytesRead` 沿用 counter。
+- 测试：`TestSniff` 增加 snoop/截断 magic；新增 `TestOpenReadsSnoop`（3 帧原始/捕获长度、时间戳、序列、BytesRead/Size/EOF、尾部填充跳过）、`TestSnoopDatalinksAndCaps`（5 种 datalink 映射与 inclLen 截断）、`TestSnoopMalformed`（截断头、错误 magic/version/datalink、记录过短、超限/截断数据）。
+
+#### 17.28.2 正则显示过滤器（`internal/filter`、`internal/store`）
+
+- `filter.go`：导出 `RegexFunc="acapa_regexp"`、`maxRegexPatternLength=256`；解析器在 `contains` 之后支持 `field matches "pattern"`；`compileStringComparison` 增加 `quoted` 参数：`matches` 要求带引号、非空、<=256 字节且 `regexp.Compile("(?i)"+pattern)` 成功，否则返回可读错误；SQL 为 `acapa_regexp(<column>, ?)` 并绑定模式参数，不做字符串拼接；仅字符串字段与 `eth.src`/`eth.dst` 可使用（`eth.src`/`eth.dst` 的 `matches` 保留模式原文大小写，由 `(?i)` 实现大小写不敏感），数值/布尔/端口字段按既有不支持错误拒绝。
+- `store.go`：`init` 注册确定性标量函数 `acapa_regexp`（2 参数）；`compiledRegex` 用 RWMutex 保护最多 256 条编译缓存（超限清空重建），`(?i)` 大小写不敏感；参数非字符串/模式非法/不匹配返回 `int64(0)`，匹配返回 `int64(1)`。
+- 测试：`filter_test.go` 增加 `http.request.uri matches`、组合 `matches && tcp`、转义 `\\.` 正则、`eth.src matches` 编译断言与未加引号/空模式/非法正则/超长/数值与布尔字段拒绝断言；`packet_query_test.go` 增加大小写不敏感 URI/info 匹配、组合与 `not (...)` 查询断言。
+
+#### 17.28.3 报告 CSV 导出（`internal/report`、`internal/api`）
+
+- `report.go`：`IoCCSV(r)` 表头 `value,kind,level,score,confidence,alerts,techniques`，每个 `Security.IoCs` 一行，文本经 `csvGuard` 防公式注入，技术以 `; ` 连接；`AssetsCSV(r)` 表头 `ip,hostname,os_guess,country,country_code,asn,org,internal,packets,bytes,risk_score,risk_level,risk_confidence,risk_alerts,risk_techniques,macs`，主机清单合并 `Security.Assets` 风险列（按 asset 匹配），并追加未出现在主机页的资产行；空报告仅表头。
+- `api/report.go`：`reportFormats` 增加 `ioccsv`（`-iocs.csv`）与 `assets`（`-assets.csv`），均 `text/csv; charset=utf-8`；非法格式提示更新为 `want markdown, html, json, csv, ioc, ioccsv, assets or pcap`；其余导出与 pcap 流式导出不变。
+- 测试：`report_test.go` 新增 `TestIoCAndAssetsCSV`（表头/行/公式注入/空报告）；`report_test.go` API 表驱动增加两种 CSV 导出（Content-Type/文件名/nosniff/解析行）并更新非法格式错误断言。
+
+#### 17.28.4 前端与第 24 个 Playwright 验收（`web/src`、`web/e2e`）
+
+- `ReportFormat` 增加 `ioccsv`/`assets`；`REPORT_FORMATS` 顺序 `markdown,html,json,csv,pcap,ioc,ioccsv,assets`，中英标签 `导出 IoC CSV`/`Export IoC CSV`、`导出资产 CSV`/`Export Assets CSV` 与说明词条；`report.test.ts` 断言 8 种格式/标签/说明/URL。
+- 帮助示例增加第 8 条 `http.request.uri matches "^/api/"` 与 `help.filter.regex` 中英词条；`help.test.ts` 更新 8 条断言；`messages.ts` 更新上传标题/步骤/视图说明/过滤器提示/API 上传说明提及 snoop 与 `matches`/IoC CSV/资产 CSV，并更新 `messages.test.ts`；`UploadArea.tsx` 与工作区隐藏文件输入 `accept` 增加 `.cap,.snoop`。
+- e2e：`fixtures.ts` 增加 `plainSnoop`/`buildSnoopPcap()`（Snoop v2、Ethernet datalink=4、5 帧：2 个 ARP 冲突 + HTTP `/api/v1/secret` + HTTP `/health` + DNS 查询 `snoop.example`）；既有报告导出用例改用精确链接名并追加 `-iocs.csv`/`-assets.csv` 下载断言；语言切换用例更新上传标题英文文案；新增第 24 个用例 `read snoop captures, filter with regex and export CSV reports` 上传 `snoop-demo.snoop` 断言 5 包 → 数据包页 `http.request.uri matches "^/api/v1/"` 过滤到 1 包并含 `/api/v1/secret` → 报告页下载 `导出 IoC CSV`（表头+`10.0.0.1,ip`）与 `导出资产 CSV`（表头+`10.0.0.1`）；既有 23 个验收保留。
+- 本阶段限制：Snoop 仅支持 v2 与 5 种 datalink 映射，单记录负载上限 64 MiB，不解析 Snoop 丢弃计数；正则使用 RE2（不支持反向引用/环视），模式长度上限 256 字节，过滤字符串转义的 `\\.` 需按既有过滤器转义规则书写；`matches` 仅支持字符串字段；资产 CSV 仅导出报告快照中的前 200 台主机加其余风险资产；无鉴权。
