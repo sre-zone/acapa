@@ -50,6 +50,7 @@ type CredentialInfo struct {
 	Password  string   `json:"password"`
 	Token     string   `json:"token"`
 	Detail    string   `json:"detail"`
+	Encrypted bool     `json:"encrypted"`
 }
 
 type CredentialReport struct {
@@ -82,6 +83,7 @@ type FileInfo struct {
 	Size        int64    `json:"size"`
 	SHA256      string   `json:"sha256"`
 	Magic       string   `json:"magic"`
+	Encrypted   bool     `json:"encrypted"`
 }
 
 type FileReport struct {

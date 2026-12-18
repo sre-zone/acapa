@@ -39,6 +39,10 @@ var ErrAlertNotFound = errors.New("alert not found")
 // SecurityReport evaluates the built-in diagnosis rules over a capture's stored facts in a read-only transaction.
 func (s *Store) SecurityReport(ctx context.Context, captureID int64, severity, category string, limit, offset int) (*model.SecurityReport, error) {
 	out := &model.SecurityReport{Items: []model.Alert{}}
+	dec, err := s.decryptedAnalysis(ctx, captureID)
+	if err != nil {
+		return out, err
+	}
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return out, fmt.Errorf("begin read for security report of capture %d: %w", captureID, err)
@@ -51,6 +55,7 @@ func (s *Store) SecurityReport(ctx context.Context, captureID int64, severity, c
 	if err != nil {
 		return out, err
 	}
+	mergeDecryptedSecurityFacts(&facts, dec)
 	triage, err := loadSecurityTriage(ctx, tx, captureID)
 	if err != nil {
 		return out, err
@@ -279,6 +284,10 @@ func (s *Store) SetAlertTriage(ctx context.Context, captureID int64, alertID, st
 	if !model.ValidTriageStatus(status) {
 		return nil, fmt.Errorf("invalid triage status %q", status)
 	}
+	dec, err := s.decryptedAnalysis(ctx, captureID)
+	if err != nil {
+		return nil, err
+	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, fmt.Errorf("begin triage of alert %s in capture %d: %w", alertID, captureID, err)
@@ -291,6 +300,7 @@ func (s *Store) SetAlertTriage(ctx context.Context, captureID int64, alertID, st
 	if err != nil {
 		return nil, err
 	}
+	mergeDecryptedSecurityFacts(&facts, dec)
 	found := false
 	for _, a := range security.Evaluate(facts) {
 		if a.ID == alertID {

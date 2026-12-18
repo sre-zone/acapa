@@ -133,13 +133,14 @@ type CertFact struct {
 }
 
 type CredFact struct {
-	Seq      int64
-	TSNs     int64
-	SrcIP    string
-	DstIP    string
-	Source   string
-	Username string
-	Detail   string
+	Seq       int64
+	TSNs      int64
+	SrcIP     string
+	DstIP     string
+	Source    string
+	Username  string
+	Detail    string
+	Encrypted bool
 }
 
 type FileFact struct {
@@ -150,6 +151,7 @@ type FileFact struct {
 	Magic       string
 	SHA256      string
 	Size        int64
+	Encrypted   bool
 }
 
 // Facts is the per-capture snapshot evaluated by the diagnosis engine.
@@ -564,11 +566,15 @@ func arpSpoof(facts Facts, b *alertBuilder, out *[]model.Alert) {
 func credentialFilter(c CredFact) string {
 	source := strings.ToLower(strings.TrimSpace(c.Source))
 	parts := []string{}
-	switch {
-	case strings.HasPrefix(source, "http"):
-		parts = append(parts, "http")
-	case strings.HasPrefix(source, "ftp"):
-		parts = append(parts, "ftp")
+	if c.Encrypted {
+		parts = append(parts, "tls")
+	} else {
+		switch {
+		case strings.HasPrefix(source, "http"):
+			parts = append(parts, "http")
+		case strings.HasPrefix(source, "ftp"):
+			parts = append(parts, "ftp")
+		}
 	}
 	if c.SrcIP != "" {
 		parts = append(parts, "ip.addr=="+c.SrcIP)
@@ -585,12 +591,17 @@ func cleartextCredentials(facts Facts, b *alertBuilder, out *[]model.Alert) {
 		var entities []model.SecurityEntity
 		appendEntity(&entities, seen, model.EntityIP, c.SrcIP)
 		appendEntity(&entities, seen, model.EntityIP, c.DstIP)
+		title := "明文凭据传输"
 		desc := fmt.Sprintf("检测到来自 %s 的明文凭据传输（%s）", c.SrcIP, c.Source)
+		if c.Encrypted {
+			title = "TLS 解密凭据"
+			desc = fmt.Sprintf("检测到来自 %s 的 TLS 解密还原凭据（%s）", c.SrcIP, c.Source)
+		}
 		if c.Username != "" {
 			desc += "，用户名 " + c.Username
 		}
 		alert := model.Alert{
-			RuleID: "cleartext_credentials", Title: "明文凭据传输", Severity: SeverityHigh, Category: CategoryCredential,
+			RuleID: "cleartext_credentials", Title: title, Severity: SeverityHigh, Category: CategoryCredential,
 			Description: desc,
 			Remediation: "立即轮换泄露的账号与令牌，改用 TLS 加密协议并禁用明文认证",
 			Technique:   "T1040", TechniqueName: "Network Sniffing", Tactic: "Credential Access", KillChain: KillChainCredential,
@@ -945,12 +956,16 @@ func suspiciousFiles(facts Facts, b *alertBuilder, out *[]model.Alert) {
 		if name == "" {
 			name = f.SHA256
 		}
+		filter := "http"
+		if f.Encrypted {
+			filter = "tls"
+		}
 		alert := model.Alert{
 			RuleID: "suspicious_file", Title: "可疑文件传输", Severity: SeverityHigh, Category: CategoryFile,
 			Description: fmt.Sprintf("传输文件 %s（%s，%d B，SHA-256 %s），扩展名或类型疑似可执行文件", name, f.ContentType, f.Size, f.SHA256),
 			Remediation: "隔离并分析该文件样本，确认来源与落地主机，阻断可疑下载",
 			Technique:   "T1105", TechniqueName: "Ingress Tool Transfer", Tactic: "Command and Control", KillChain: KillChainC2,
-			Entities: entities, EvidenceSeq: st.firstSeq, Filter: "http",
+			Entities: entities, EvidenceSeq: st.firstSeq, Filter: filter,
 			Count: st.count, FirstTS: nanoPtr(st.firstTS), LastTS: nanoPtr(st.lastTS),
 		}
 		b.add(out, alert, k)

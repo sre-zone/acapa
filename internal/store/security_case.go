@@ -169,6 +169,10 @@ func (s *Store) CreateCase(ctx context.Context, captureID int64, title, note str
 	if len(alertIDs) == 0 {
 		return nil, fmt.Errorf("case requires at least one alert")
 	}
+	dec, err := s.decryptedAnalysis(ctx, captureID)
+	if err != nil {
+		return nil, err
+	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, fmt.Errorf("begin create case of capture %d: %w", captureID, err)
@@ -181,6 +185,7 @@ func (s *Store) CreateCase(ctx context.Context, captureID int64, title, note str
 	if err != nil {
 		return nil, err
 	}
+	mergeDecryptedSecurityFacts(&facts, dec)
 	valid := map[string]bool{}
 	for _, a := range security.Evaluate(facts) {
 		valid[a.ID] = true
@@ -270,6 +275,10 @@ func (s *Store) DeleteCase(ctx context.Context, captureID, caseID int64) error {
 
 // CaseExport builds the live evidence export of a case with current alerts and triage state.
 func (s *Store) CaseExport(ctx context.Context, captureID, caseID int64) (*model.CaseExport, error) {
+	dec, err := s.decryptedAnalysis(ctx, captureID)
+	if err != nil {
+		return nil, err
+	}
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return nil, fmt.Errorf("begin read for case export %d of capture %d: %w", caseID, captureID, err)
@@ -286,6 +295,7 @@ func (s *Store) CaseExport(ctx context.Context, captureID, caseID int64) (*model
 	if err != nil {
 		return nil, err
 	}
+	mergeDecryptedSecurityFacts(&facts, dec)
 	triage, err := loadSecurityTriage(ctx, tx, captureID)
 	if err != nil {
 		return nil, err

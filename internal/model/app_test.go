@@ -152,7 +152,7 @@ func TestCredentialFileReportJSON(t *testing.T) {
 	for _, fragment := range []string{
 		`"total":1`, `"with_password":1`, `"with_token":0`, `"source":"http_basic"`,
 		`"src_port":40000`, `"dst_port":80`, `"username":"alice"`, `"password":"secret"`,
-		`"token":""`, `"detail":"Authorization: Basic"`, `"timestamp":"2026-07-29T11:58:42.000000000Z"`,
+		`"token":""`, `"detail":"Authorization: Basic"`, `"timestamp":"2026-07-29T11:58:42.000000000Z"`, `"encrypted":false`,
 	} {
 		if !strings.Contains(string(got), fragment) {
 			t.Errorf("credential report JSON %s is missing %s", got, fragment)
@@ -171,7 +171,7 @@ func TestCredentialFileReportJSON(t *testing.T) {
 	}
 	for _, fragment := range []string{
 		`"total":1`, `"total_bytes":11`, `"seq":4`, `"filename":"secret.txt"`,
-		`"content_type":"text/plain"`, `"size":11`, `"sha256":"abc"`, `"magic":"text/plain; charset=utf-8"`,
+		`"content_type":"text/plain"`, `"size":11`, `"sha256":"abc"`, `"magic":"text/plain; charset=utf-8"`, `"encrypted":false`,
 	} {
 		if !strings.Contains(string(got), fragment) {
 			t.Errorf("file report JSON %s is missing %s", got, fragment)

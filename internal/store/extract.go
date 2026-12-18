@@ -27,6 +27,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
@@ -48,6 +49,13 @@ func captureExistsTx(ctx context.Context, tx *sql.Tx, id int64) error {
 // CredentialReport lists a capture's extracted plaintext credentials and their password/token counts.
 func (s *Store) CredentialReport(ctx context.Context, captureID int64, limit, offset int) (*model.CredentialReport, error) {
 	out := &model.CredentialReport{Items: []model.CredentialInfo{}}
+	dec, err := s.decryptedAnalysis(ctx, captureID)
+	if err != nil {
+		return out, err
+	}
+	if len(dec.credentials) > 0 {
+		return s.credentialReportMerged(ctx, captureID, dec, limit, offset)
+	}
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return out, fmt.Errorf("begin read for credentials of capture %d: %w", captureID, err)
@@ -96,9 +104,63 @@ func (s *Store) CredentialReport(ctx context.Context, captureID int64, limit, of
 	return out, nil
 }
 
+func (s *Store) credentialReportMerged(ctx context.Context, captureID int64, dec *decryptedAnalysis, limit, offset int) (*model.CredentialReport, error) {
+	out := &model.CredentialReport{Items: []model.CredentialInfo{}}
+	rows, err := s.db.QueryContext(ctx, `SELECT seq, ts_ns, src_ip, dst_ip, src_port, dst_port, source, username, password, token, detail
+		FROM capture_credentials WHERE capture_id = ? ORDER BY seq, id`, captureID)
+	if err != nil {
+		return out, fmt.Errorf("query credentials of capture %d: %w", captureID, err)
+	}
+	defer rows.Close()
+	items := []model.CredentialInfo{}
+	for rows.Next() {
+		var (
+			c                model.CredentialInfo
+			tsNS             int64
+			srcPort, dstPort sql.NullInt64
+		)
+		if err := rows.Scan(&c.Seq, &tsNS, &c.SrcIP, &c.DstIP, &srcPort, &dstPort, &c.Source, &c.Username,
+			&c.Password, &c.Token, &c.Detail); err != nil {
+			return out, fmt.Errorf("scan credential of capture %d: %w", captureID, err)
+		}
+		if tsNS > 0 {
+			c.Timestamp = model.NewNanoTime(time.Unix(0, tsNS).UTC())
+		}
+		c.SrcPort, c.DstPort = portNull(srcPort), portNull(dstPort)
+		items = append(items, c)
+	}
+	if err := rows.Err(); err != nil {
+		return out, fmt.Errorf("query credentials of capture %d: %w", captureID, err)
+	}
+	items = append(items, dec.credentials...)
+	sort.SliceStable(items, func(i, j int) bool { return items[i].Seq < items[j].Seq })
+	out.Total = int64(len(items))
+	for _, c := range items {
+		if c.Password != "" {
+			out.WithPassword++
+		}
+		if c.Token != "" {
+			out.WithToken++
+		}
+	}
+	if limit <= 0 {
+		return out, nil
+	}
+	start, end := paginate(len(items), limit, offset)
+	out.Items = append(out.Items, items[start:end]...)
+	return out, nil
+}
+
 // FileReport lists metadata of a capture's extracted files and their total size.
 func (s *Store) FileReport(ctx context.Context, captureID int64, limit, offset int) (*model.FileReport, error) {
 	out := &model.FileReport{Items: []model.FileInfo{}}
+	dec, err := s.decryptedAnalysis(ctx, captureID)
+	if err != nil {
+		return out, err
+	}
+	if len(dec.files) > 0 {
+		return s.fileReportMerged(ctx, captureID, dec, limit, offset)
+	}
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return out, fmt.Errorf("begin read for files of capture %d: %w", captureID, err)
@@ -142,15 +204,66 @@ func (s *Store) FileReport(ctx context.Context, captureID int64, limit, offset i
 	return out, nil
 }
 
+func (s *Store) fileReportMerged(ctx context.Context, captureID int64, dec *decryptedAnalysis, limit, offset int) (*model.FileReport, error) {
+	out := &model.FileReport{Items: []model.FileInfo{}}
+	rows, err := s.db.QueryContext(ctx, `SELECT seq, ts_ns, source, filename, content_type, size, sha256, magic
+		FROM capture_files WHERE capture_id = ? ORDER BY seq, sha256`, captureID)
+	if err != nil {
+		return out, fmt.Errorf("query files of capture %d: %w", captureID, err)
+	}
+	defer rows.Close()
+	items := []model.FileInfo{}
+	for rows.Next() {
+		var (
+			f    model.FileInfo
+			tsNS int64
+		)
+		if err := rows.Scan(&f.Seq, &tsNS, &f.Source, &f.Filename, &f.ContentType, &f.Size, &f.SHA256, &f.Magic); err != nil {
+			return out, fmt.Errorf("scan file of capture %d: %w", captureID, err)
+		}
+		if tsNS > 0 {
+			f.Timestamp = model.NewNanoTime(time.Unix(0, tsNS).UTC())
+		}
+		items = append(items, f)
+	}
+	if err := rows.Err(); err != nil {
+		return out, fmt.Errorf("query files of capture %d: %w", captureID, err)
+	}
+	items = append(items, dec.files...)
+	sort.SliceStable(items, func(i, j int) bool { return items[i].Seq < items[j].Seq })
+	out.Total = int64(len(items))
+	for _, f := range items {
+		out.TotalBytes += f.Size
+	}
+	if limit <= 0 {
+		return out, nil
+	}
+	start, end := paginate(len(items), limit, offset)
+	out.Items = append(out.Items, items[start:end]...)
+	return out, nil
+}
+
 // FileDownload returns the stored filename, content type and bytes of one extracted file.
 func (s *Store) FileDownload(ctx context.Context, captureID int64, sha256 string) (*model.FileDownload, error) {
 	if err := s.captureExists(ctx, captureID); err != nil {
 		return nil, err
 	}
 	var f model.FileDownload
+	digest := strings.ToLower(strings.TrimSpace(sha256))
 	err := s.db.QueryRowContext(ctx, `SELECT filename, content_type, data FROM capture_files WHERE capture_id = ? AND sha256 = ?`,
-		captureID, strings.ToLower(strings.TrimSpace(sha256))).Scan(&f.Filename, &f.ContentType, &f.Data)
+		captureID, digest).Scan(&f.Filename, &f.ContentType, &f.Data)
 	if err == sql.ErrNoRows {
+		dec, derr := s.decryptedAnalysis(ctx, captureID)
+		if derr != nil {
+			return nil, derr
+		}
+		if data, ok := dec.fileData[digest]; ok {
+			for _, item := range dec.files {
+				if item.SHA256 == digest {
+					return &model.FileDownload{Filename: item.Filename, ContentType: item.ContentType, Data: data}, nil
+				}
+			}
+		}
 		return nil, ErrNotFound
 	}
 	if err != nil {
