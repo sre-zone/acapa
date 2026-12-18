@@ -38,6 +38,8 @@ describe('i18n messages', () => {
     expect(translate('zh', 'packets.chip.httpRequest')).toBe('HTTP 请求');
     expect(translate('en', 'security.rule.icmp_sweep')).toBe('ICMP Sweep Suspicion');
     expect(translate('zh', 'intel.verdict.malicious')).toBe('恶意');
+    expect(translate('zh', 'intel.import.mmdb')).toBe('导入 MMDB');
+    expect(translate('en', 'intel.libraries.mmdbCount', { count: '2' })).toBe('2 databases');
     expect(translate('en', 'intel.level.benign')).toBe('Benign');
     expect(translate('zh', 'security.rule.beacon_regular')).toBe('周期性信标回连');
     expect(translate('zh', 'help.filter.regex')).toBe('HTTP 请求 URI 匹配正则 ^/api/');

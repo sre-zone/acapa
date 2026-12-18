@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import type { ChangeEvent } from 'react';
 import { Alert, App, Button, Card, Empty, Input, Modal, Popconfirm, Select, Spin, Table, Tag } from 'antd';
 import type { TableProps } from 'antd';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -10,6 +11,7 @@ import {
   getIntelReport,
   importIntelLibrary,
   setIntelVerdict,
+  uploadIntelMMDB,
   type IntelKindFilter,
   type IntelLevelFilter,
   type IntelLibraryKind,
@@ -70,6 +72,8 @@ export default function Intel() {
   const [verdictValue, setVerdictValue] = useState<IntelVerdictValue>('');
   const [verdictNote, setVerdictNote] = useState('');
   const [verdictSaving, setVerdictSaving] = useState(false);
+  const [uploadingMMDB, setUploadingMMDB] = useState(false);
+  const mmdbInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedQ(q.trim()), 250);
@@ -102,6 +106,23 @@ export default function Intel() {
       message.error(`${t('intel.import.error')}: ${errorMessage(err)}`);
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleMMDBFile = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    setUploadingMMDB(true);
+    try {
+      const res = await uploadIntelMMDB(file);
+      message.success(t('intel.import.success', { imported: res.imported, skipped: res.skipped, total: res.total }));
+      await queryClient.invalidateQueries({ queryKey: ['intel', capture.id] });
+      await queryClient.invalidateQueries({ queryKey: ['hosts', capture.id] });
+    } catch (err) {
+      message.error(`${t('intel.import.error')}: ${errorMessage(err)}`);
+    } finally {
+      setUploadingMMDB(false);
     }
   };
 
@@ -280,6 +301,15 @@ export default function Intel() {
           <Button type="primary" onClick={() => openImport('iocs')}>{t('intel.import.iocs')}</Button>
           <Button onClick={() => openImport('allowlist')}>{t('intel.import.allowlist')}</Button>
           <Button onClick={() => openImport('geoip')}>{t('intel.import.geoip')}</Button>
+          <Button loading={uploadingMMDB} onClick={() => mmdbInputRef.current?.click()}>{t('intel.import.mmdb')}</Button>
+          <input
+            ref={mmdbInputRef}
+            type="file"
+            accept=".mmdb,application/octet-stream"
+            aria-label={t('intel.import.mmdb')}
+            style={{ display: 'none' }}
+            onChange={handleMMDBFile}
+          />
           {(['iocs', 'allowlist', 'geoip'] as IntelLibraryKind[]).map((which) => (
             <Popconfirm
               key={which}
@@ -291,7 +321,7 @@ export default function Intel() {
           ))}
         </div>
         <div className="page-subtitle" style={{ marginBottom: 12 }}>
-          {t('intel.libraries.iocs')}: {t('intel.libraries.count', { count: formatCount(data.libraries.iocs) })} · {t('intel.libraries.allowlist')}: {t('intel.libraries.count', { count: formatCount(data.libraries.allowlist) })} · {t('intel.libraries.geoip')}: {t('intel.libraries.count', { count: formatCount(data.libraries.geoip) })}
+          {t('intel.libraries.iocs')}: {t('intel.libraries.count', { count: formatCount(data.libraries.iocs) })} · {t('intel.libraries.allowlist')}: {t('intel.libraries.count', { count: formatCount(data.libraries.allowlist) })} · {t('intel.libraries.geoip')}: {t('intel.libraries.count', { count: formatCount(data.libraries.geoip) })} · {t('intel.libraries.mmdb')}: {t('intel.libraries.mmdbCount', { count: formatCount(data.libraries.mmdb) })}
         </div>
         <div className="kpi-grid">
           <div className="kpi-card"><div className="kpi-label">{t('intel.kpi.total')}</div><div className="kpi-value mono">{formatCount(data.summary.total)}</div></div>

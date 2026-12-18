@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
-import { buildBeaconPcap, buildCredsPcap, buildDemoPcap, buildSnoopPcap, buildDSBChaChaPcapng, buildExtendedPcap, buildFlowsPcap, buildHostsPcap, buildHTTP2Pcap, buildProtocolsPcap, buildSecurityPcap, buildTLSDecryptPcap, buildTLSHTTP1ForensicsPcap, buildTLSHTTP1GzipPcap, buildTLSPcap, HTTP2_KEYLOG, TLS_DECRYPT_KEYLOG, TLS_HTTP1_FORENSICS_KEYLOG, TLS_HTTP1_GZIP_KEYLOG } from './fixtures';
+import { buildBeaconPcap, buildCredsPcap, buildDemoPcap, buildSnoopPcap, buildDSBChaChaPcapng, buildExtendedPcap, buildFlowsPcap, buildHostsPcap, buildHTTP2Pcap, buildMMDBASN, buildMMDBCountry, buildProtocolsPcap, buildSecurityPcap, buildTLSDecryptPcap, buildTLSHTTP1ForensicsPcap, buildTLSHTTP1GzipPcap, buildTLSPcap, HTTP2_KEYLOG, TLS_DECRYPT_KEYLOG, TLS_HTTP1_FORENSICS_KEYLOG, TLS_HTTP1_GZIP_KEYLOG } from './fixtures';
 
 test('upload, browse, link tree and hex, and delete a capture', async ({ page }) => {
   await page.goto('/');
@@ -1714,6 +1714,22 @@ test('score indicators with local IoC, allowlist and GeoIP', async ({ page }) =>
   await importLibrary('导入白名单', '10.0.0.1');
 
   const rows = card.locator('.packet-table tbody tr.ant-table-row');
+  const mmdbInput = card.locator('input[type="file"]');
+  await mmdbInput.setInputFiles({
+    name: 'GeoLite2-Country.mmdb',
+    mimeType: 'application/octet-stream',
+    buffer: buildMMDBCountry(),
+  });
+  const mmdbRow = rows.filter({ hasText: '93.184.216.34' });
+  await expect(mmdbRow).toContainText('Testland');
+  await mmdbInput.setInputFiles({
+    name: 'GeoLite2-ASN.mmdb',
+    mimeType: 'application/octet-stream',
+    buffer: buildMMDBASN(),
+  });
+  await expect(mmdbRow).toContainText('AS64512');
+  await expect(mmdbRow).toContainText('MMDB Org');
+  await expect(card).toContainText('MMDB 库: 2 个数据库');
   await expect(rows).toHaveCount(6);
   const geoRow = rows.filter({ hasText: '8.8.8.8' });
   await expect(geoRow).toContainText('United States');
@@ -1748,6 +1764,8 @@ test('score indicators with local IoC, allowlist and GeoIP', async ({ page }) =>
   const hostCard = page.locator('.ant-card', { hasText: '主机清单与取证' });
   await expect(hostCard.locator('.packet-table')).toContainText('United States');
   await expect(hostCard.locator('.packet-table')).toContainText('AS15169');
+  await expect(hostCard.locator('.packet-table')).toContainText('Testland');
+  await expect(hostCard.locator('.packet-table')).toContainText('MMDB Org');
 });
 
 test('read snoop captures, filter with regex and export CSV reports', async ({ page }) => {

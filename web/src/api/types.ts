@@ -817,6 +817,7 @@ export interface IntelLibraries {
   iocs: number;
   allowlist: number;
   geoip: number;
+  mmdb: number;
 }
 
 export interface IntelReport {

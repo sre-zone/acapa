@@ -1,4 +1,4 @@
-import { apiDelete, apiGet, apiPatch, apiPost } from './client';
+import { apiDelete, apiGet, apiPatch, apiPost, apiUploadFile } from './client';
 import type { IntelImportResult, IntelReport, IntelVerdict } from './types';
 
 export type IntelKindFilter = 'all' | 'ip' | 'domain' | 'url' | 'hash' | 'ja3' | 'ja4' | 'file' | 'cert';
@@ -32,6 +32,11 @@ export function importIntelLibrary(
   options: { text: string; mode: IntelImportMode },
 ): Promise<IntelImportResult> {
   return apiPost<IntelImportResult>(`/api/v1/intel/${which}`, options);
+}
+
+export function uploadIntelMMDB(file: File): Promise<IntelImportResult> {
+  const qs = new URLSearchParams({ filename: file.name });
+  return apiUploadFile<IntelImportResult>(`/api/v1/intel/mmdb?${qs.toString()}`, file);
 }
 
 export function clearIntelLibrary(which: IntelLibraryKind): Promise<IntelImportResult> {
