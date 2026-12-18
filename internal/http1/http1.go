@@ -1,0 +1,316 @@
+/*
+Copyright © 2026 Atom Pi <coder.atompi@gmail.com>
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+*/
+
+package http1
+
+import (
+	"bytes"
+	"compress/flate"
+	"compress/gzip"
+	"compress/zlib"
+	"io"
+	"strconv"
+	"strings"
+)
+
+const (
+	maxHeaderBytes = 64 << 10
+	maxBodyBytes   = 1 << 20
+	previewLimit   = 256
+)
+
+var requestMethods = []string{"GET ", "POST ", "PUT ", "DELETE ", "HEAD ", "PATCH ", "OPTIONS ", "CONNECT ", "TRACE "}
+
+// Message is one parsed HTTP/1.x request or response from a reassembled TCP direction stream.
+type Message struct {
+	IsRequest       bool
+	Method          string
+	URI             string
+	Version         string
+	StatusCode      int
+	Reason          string
+	Host            string
+	ContentType     string
+	ContentEncoding string
+	ContentLength   int
+	UserAgent       string
+	Body            []byte
+	BodyLen         int
+	Decoded         bool
+}
+
+// StartsWithRequest reports whether stream begins with an HTTP/1.x request line.
+func StartsWithRequest(stream []byte) bool {
+	for _, method := range requestMethods {
+		if bytes.HasPrefix(stream, []byte(method)) {
+			return true
+		}
+	}
+	return false
+}
+
+// StartsWithResponse reports whether stream begins with an HTTP/1.x response status line.
+func StartsWithResponse(stream []byte) bool {
+	return bytes.HasPrefix(stream, []byte("HTTP/1."))
+}
+
+func validVersion(s string) bool {
+	return s == "HTTP/1.0" || s == "HTTP/1.1"
+}
+
+func parseHeaders(lines []string) map[string]string {
+	headers := make(map[string]string, len(lines))
+	for _, line := range lines {
+		colon := strings.IndexByte(line, ':')
+		if colon <= 0 {
+			continue
+		}
+		key := strings.ToLower(strings.TrimSpace(line[:colon]))
+		if _, seen := headers[key]; seen {
+			continue
+		}
+		headers[key] = strings.TrimSpace(line[colon+1:])
+	}
+	return headers
+}
+
+func parseStartLine(line string, msg *Message) bool {
+	parts := strings.SplitN(line, " ", 3)
+	if msg.IsRequest {
+		if len(parts) != 3 || parts[0] == "" || parts[1] == "" || !validVersion(parts[2]) {
+			return false
+		}
+		msg.Method, msg.URI, msg.Version = parts[0], parts[1], parts[2]
+		return true
+	}
+	if len(parts) < 2 || !validVersion(parts[0]) {
+		return false
+	}
+	code, err := strconv.Atoi(parts[1])
+	if err != nil || code < 100 || code > 599 {
+		return false
+	}
+	msg.Version = parts[0]
+	msg.StatusCode = code
+	if len(parts) == 3 {
+		msg.Reason = parts[2]
+	}
+	return true
+}
+
+func appendLimited(dst, src []byte, limit int) []byte {
+	if len(dst) >= limit {
+		return dst
+	}
+	room := limit - len(dst)
+	if len(src) > room {
+		src = src[:room]
+	}
+	return append(dst, src...)
+}
+
+func parseChunked(data []byte) (body []byte, consumed int, complete bool) {
+	off := 0
+	for {
+		lineEnd := bytes.Index(data[off:], []byte("\r\n"))
+		if lineEnd < 0 {
+			return body, off, false
+		}
+		line := strings.TrimSpace(string(data[off : off+lineEnd]))
+		if semi := strings.IndexByte(line, ';'); semi >= 0 {
+			line = strings.TrimSpace(line[:semi])
+		}
+		size, err := strconv.ParseInt(line, 16, 64)
+		if err != nil || size < 0 {
+			return body, off, false
+		}
+		off += lineEnd + 2
+		if size == 0 {
+			if bytes.HasPrefix(data[off:], []byte("\r\n")) {
+				return body, off + 2, true
+			}
+			if idx := bytes.Index(data[off:], []byte("\r\n\r\n")); idx >= 0 {
+				return body, off + idx + 4, true
+			}
+			return body, len(data), false
+		}
+		if size > int64(len(data)-off) {
+			body = appendLimited(body, data[off:], maxBodyBytes)
+			return body, len(data), false
+		}
+		body = appendLimited(body, data[off:off+int(size)], maxBodyBytes)
+		off += int(size)
+		if off+2 > len(data) || data[off] != '\r' || data[off+1] != '\n' {
+			return body, off, false
+		}
+		off += 2
+	}
+}
+
+func readLimited(r io.Reader) ([]byte, bool) {
+	defer func() {
+		if closer, ok := r.(io.Closer); ok {
+			_ = closer.Close()
+		}
+	}()
+	data, err := io.ReadAll(io.LimitReader(r, maxBodyBytes))
+	if err != nil {
+		return nil, false
+	}
+	return data, true
+}
+
+func decodeBody(raw []byte, contentEncoding string) ([]byte, bool) {
+	enc := strings.ToLower(strings.TrimSpace(contentEncoding))
+	if enc == "" || enc == "identity" {
+		return raw, false
+	}
+	if strings.Contains(enc, "gzip") {
+		if zr, err := gzip.NewReader(bytes.NewReader(raw)); err == nil {
+			if body, ok := readLimited(zr); ok {
+				return body, true
+			}
+		}
+		return raw, false
+	}
+	if strings.Contains(enc, "deflate") {
+		if zr, err := zlib.NewReader(bytes.NewReader(raw)); err == nil {
+			if body, ok := readLimited(zr); ok {
+				return body, true
+			}
+		}
+		if fr := flate.NewReader(bytes.NewReader(raw)); fr != nil {
+			if body, ok := readLimited(fr); ok {
+				return body, true
+			}
+		}
+		return raw, false
+	}
+	return raw, false
+}
+
+// ParseStream parses consecutive HTTP/1.x messages from one direction of a reassembled TCP stream.
+func ParseStream(data []byte, isRequest bool) []Message {
+	var out []Message
+	off := 0
+	for off < len(data) {
+		for off+2 <= len(data) && data[off] == '\r' && data[off+1] == '\n' {
+			off += 2
+		}
+		relEnd := bytes.Index(data[off:], []byte("\r\n\r\n"))
+		if relEnd < 0 || relEnd > maxHeaderBytes {
+			break
+		}
+		lines := strings.Split(string(data[off:off+relEnd]), "\r\n")
+		if len(lines) == 0 {
+			break
+		}
+		msg := Message{IsRequest: isRequest}
+		if !parseStartLine(lines[0], &msg) {
+			break
+		}
+		headers := parseHeaders(lines[1:])
+		msg.Host = headers["host"]
+		msg.ContentType = headers["content-type"]
+		msg.ContentEncoding = headers["content-encoding"]
+		msg.UserAgent = headers["user-agent"]
+		if rawLen := headers["content-length"]; rawLen != "" {
+			if n, err := strconv.Atoi(rawLen); err == nil && n >= 0 {
+				msg.ContentLength = n
+			}
+		}
+		bodyStart := off + relEnd + 4
+		if bodyStart > len(data) {
+			break
+		}
+		if !isRequest && msg.StatusCode >= 100 && msg.StatusCode < 200 {
+			off = bodyStart
+			continue
+		}
+		remaining := data[bodyStart:]
+		var (
+			body     []byte
+			next     int
+			complete = true
+		)
+		chunked := strings.Contains(strings.ToLower(headers["transfer-encoding"]), "chunked")
+		switch {
+		case chunked:
+			var consumed int
+			body, consumed, complete = parseChunked(remaining)
+			next = bodyStart + consumed
+		case !isRequest && (msg.StatusCode == 204 || msg.StatusCode == 304):
+			next = bodyStart
+		case msg.ContentLength > 0:
+			if msg.ContentLength <= len(remaining) {
+				body = remaining[:msg.ContentLength]
+				next = bodyStart + msg.ContentLength
+			} else {
+				body = remaining
+				next = len(data)
+				complete = false
+			}
+			body = appendLimited(nil, body, maxBodyBytes)
+		case !isRequest:
+			body = appendLimited(nil, remaining, maxBodyBytes)
+			next = len(data)
+		default:
+			next = bodyStart
+		}
+		if len(body) > 0 {
+			if decoded, ok := decodeBody(body, msg.ContentEncoding); ok {
+				body = decoded
+				msg.Decoded = true
+			}
+		}
+		if len(body) > maxBodyBytes {
+			body = body[:maxBodyBytes]
+		}
+		msg.Body = append([]byte(nil), body...)
+		msg.BodyLen = len(msg.Body)
+		out = append(out, msg)
+		if !complete {
+			break
+		}
+		off = next
+	}
+	return out
+}
+
+// Preview returns a printable preview of up to 256 bytes of body.
+func Preview(data []byte) string {
+	if len(data) == 0 {
+		return ""
+	}
+	if len(data) > previewLimit {
+		data = data[:previewLimit]
+	}
+	var b strings.Builder
+	for _, c := range data {
+		if c == '\n' || c == '\r' || c == '\t' || (c >= 0x20 && c < 0x7f) {
+			b.WriteByte(c)
+		} else {
+			b.WriteByte('.')
+		}
+	}
+	return strings.TrimSpace(b.String())
+}
