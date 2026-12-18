@@ -836,6 +836,7 @@ v1 的 6 份计划（后端基础、解析引擎两期、应用层协议、入�
 | 4. TCP/UDP 流与取证基础 | 4a（第 13 份计划）：TCP/UDP 流聚合（状态/RTT/重传/排序）、Follow Stream 重组与 API、前端流分析与追踪流抽屉；4b（第 14 份计划）：主机清单/取证页面（主机/ARP/DHCP 浏览、搜索与数据包下钻，凭据/文件页已在第 12 份计划交付） | 4a **已完成**（第 13 份计划，2026-12-17 合并，提交 `bfbaacb`）；4b **已完成**（第 14 份计划，2026-12-17 合并，提交 `4ecf8ba`） |
 | 5. 安全分析与研判 | 5a（第 15 份计划）：内置安全诊断规则引擎（9 条规则）、IoC/ATT&CK 映射、态势摘要、资产风险榜与前端安全态势页面；5b-1（第 16 份计划）：研判裁决/备注持久化、抑制规则 CRUD 与报告集成、前端研判抽屉与抑制规则页签；5b-2（第 17 份计划）：案件管理、证据导出（Markdown/JSON）与审计追踪、前端案件/审计页签；5b-3（第 18 份计划）：扩展检测规则（ICMP 扫描/弱 TLS 密码套件/大流量外传）与资产/IoC 置信度评分、前端置信度列 | 5a **已完成**（第 15 份计划，2026-12-17 合并，提交 `15b06d1`）；5b-1 **已完成**（第 16 份计划，2026-12-17 合并，提交 `e25b54f`）；5b-2 **已完成**（第 17 份计划，2026-12-17 合并，提交 `9d1adb4`）；5b-3 **已完成**（第 18 份计划，2026-12-17 合并，提交 `945c9dc`） |
 | 6. 报告与平台能力 | 6a（第 19 份计划）：综合报告导出（Markdown/HTML/JSON/CSV/pcap/IoC）与前端分析报告页；6b-1（第 20 份计划）：工作区换文件、顶部吞吐缩略时间轴、帮助页面；6b-2a（第 21 份计划）：i18n 基础设施、语言切换与首页/工作区壳层翻译；6b-2b（第 22 份计划）：数据包工作台与流量分析页面翻译（总览/数据包/协议分层/会话端点/流/图表/拓扑）；6b-2c-1（第 23 份计划）：共享标签/格式化辅助与主机清单/分析报告/帮助页面翻译；6b-2c-2（第 24 份计划）：应用层页面（DNS/HTTP/TLS/凭据/文件）翻译；6b-2c-3（第 25 份计划）：安全态势页翻译、本地化选项切换与全站语言验收；6c-1（第 26 份计划）：TLS 密钥导入与 TLS 1.2/1.3 AES-GCM 解密（密钥管理 API、解密报告与 TLS 页解密面板）；6c-2（第 27 份计划）：HTTP/2 明文还原（HPACK 解码与 HTTP/2 事务）；6c-3（第 28 份计划）：pcapng DSB 密钥块与 ChaCha20-Poly1305 TLS 解密 | 6a **已完成**（第 19 份计划，2026-12-17 合并，提交 `59ead4a`）；6b-1 **已完成**（第 20 份计划，2026-12-17 合并，提交 `e9fdbf9`）；6b-2a **已完成**（第 21 份计划，2026-12-17 合并，提交 `919c9d0`）；6b-2b **已完成**（第 22 份计划，2026-12-17 合并，提交 `5526255`）；6b-2c-1 **已完成**（第 23 份计划，2026-12-17 合并，提交 `bfbf9fc`）；6b-2c-2 **已完成**（第 24 份计划，2026-12-17 合并，提交 `b7ad62c`）；6b-2c-3 **已完成**（第 25 份计划，2026-12-17 合并，提交 `6678036`）；6c-1 **已完成**（第 26 份计划，2026-12-18 合并，提交 `7595d12`）；6c-2 **已完成**（第 27 份计划，2026-12-18 合并，提交 `3d7f89e`）；6c-3 **已完成**（第 28 份计划，2026-12-18 合并，提交 `3f38b67`） |
+| 7. PacketLens 对标补全 | 6d-1（第 29 份计划）：HTTP/1.1 流式还原、响应体解压/预览与解密流量回灌 HTTP 事务；6d-2（待规划）：解密凭据/文件/安全回灌与敏感信息提取扩展；6d-3（待规划）：GeoIP/ASN、本地 IoC 库/白名单与外部情报；6d-4（待规划）：40+ 安全规则扩充；6d-5（待规划）：容器格式、正则过滤、报告导出补齐 | 6d-1 **计划已编写**（第 29 份计划，2026-12-18，待执行）；其余待规划 |
 
 ### 17.1 阶段 1：解析事实与数据模型扩展
 
@@ -1741,3 +1742,29 @@ TCP 异常以方向流 `(src_ip, src_port, dst_ip, dst_port)` 为状态单位，
 - e2e 新增 `DSB_CHACHA_KEYLOG` 与 `buildDSBChaChaPcapng()`：Node `chacha20-poly1305` 构造 TLS 1.2 `0xcca9` 记录（RFC 7905 隐式 nonce），手写小端 pcapng（SHB/IDB/DSB/2×EPB，2 个包，客户端 `GET /dsb`、服务端 `hello from dsb`）。
 - 新增第 19 个中文 Playwright 用例：上传 `dsb.pcapng` 后直接进入 `TLS / 证书`，断言 `已导入 1 条密钥`、`已解密会话`、行含 `已解密`/`0xcca9`/`TLS 1.2`/`GET /dsb`/`hello from dsb`（无需手动导入）；点击 `清除密钥` 并确认后恢复 `尚未导入 TLS 密钥` 与 `无密钥`；既有 18 个验收保留。
 - 本阶段限制：仅 ChaCha20-Poly1305（CBC/其他套件仍 `unsupported_cipher`）；仅 TLS key log 类型 DSB 自动导入（SSH/WireGuard 等忽略）；DSB 单 secret 1 MiB、总量 4 MiB 上限（超限静默跳过）；扫描器坏块仅 warning 不使解析失败；DSB 密钥在解析完成前写入且与手工密钥共存；明文预览仍 256 字节 ASCII 净化；扫描器逐块 `ReadAt`（大捕获可后续缓冲优化）；无缓存、无鉴权。
+
+### 17.23 阶段 6d-1：HTTP/1.1 流式还原与解密流量回灌（第 29 份计划）
+
+本阶段开始 PacketLens 对标补全（路线图第 7 阶段），优先补齐对标清单前两项的第一块：把 HTTP/1.1 从单包解析升级为 TCP 流重组解析（跨段、chunked、响应体 gzip/deflate 解压与 256 字节预览），并把 TLS 解密成功且协议识别为 HTTP/1.1 的流量回灌 HTTP 事务报告。**不新增 Go/前端依赖，无数据库迁移**；API 路径与既有字段语义不变，仅增量返回 `encrypted` 与 `response_preview`；无流解析结果时保留原 `capture_http_messages` 单包数据库路径作为回退；凭据/文件/安全规则消费解密流量与明文单包重组留到 6d-2，GeoIP/情报/规则扩充留到 6d-3/6d-4；既有 19 个 Playwright 用例不变并新增第 20 个。
+
+#### 17.23.1 HTTP/1.x 流解析器（`internal/http1`）
+
+- `Message`：请求/响应起始行（Method/URI/Version 或 StatusCode/Reason）、Host/Content-Type/Content-Encoding/Content-Length/User-Agent、Body（解码后字节，上限 1 MiB）、BodyLen、Decoded；`StartsWithRequest`/`StartsWithResponse` 基于方法前缀与 `HTTP/1.`；`ParseStream(data, isRequest)` 顺序解析同一方向重组流中的多条 HTTP/1.x 消息：头上限 64 KiB，Content-Length/`Transfer-Encoding: chunked`（含 chunk 扩展与 trailer）请求/响应体，204/304 无体，无长度响应按连接关闭读到流尾，1xx 响应跳过；截断/畸形时保留已解析消息并停止；`Preview` 返回 256 字节 ASCII 净化预览。
+- 响应体按 `Content-Encoding` 解压：gzip（`compress/gzip`）、deflate（`compress/zlib`，失败回退 `compress/flate`）；解压上限 1 MiB，失败保留原字节；不做 brotli。
+- 测试：`TestParseRequestAndResponseStreams`（连续请求/响应与 Content-Length）、`TestParseChunked`、`TestParseGzipAndDeflate`、`TestParseNoBodyStatusCloseDelimitedAndPartial`（204/304/close-delimited/半包）、`TestHelpersAndPreview`。
+
+#### 17.23.2 流式 HTTP 报告与解密回灌（`internal/model/app.go`、`internal/store/tcpflows.go`、`internal/store/http1.go`、`internal/store/app.go`）
+
+- `model.HTTPTransaction` 增量字段：`Encrypted bool`（`json:"encrypted"`）、`ResponsePreview string`（`json:"response_preview"`）。
+- `tcpFlow`/`tcpFlowAccum` 增加 `firstTSNs`/`lastTSNs`（采集保留载荷分段的最小/最大时间戳；`tlsdec`/HTTP2 报告不受影响）。
+- `httpReportFromFlows`：读取 capture/keys/共享 `collectTCPFlows`；明文流按 `StartsWithRequest`/`StartsWithResponse` 判定客户端/服务端方向；TLS 流按 `HasClientHello` 定向并 `DecryptConnection`，仅当 `StatusDecrypted` 且 `Protocol == "http/1.1"`（或解密明文以 HTTP/1 起始）时取其明文；对每个流用 `http1.ParseStream` 解析请求/响应并按序配对生成事务：`Encrypted` 标记、响应 `ResponsePreview=http1.Preview(resp.Body)`、请求/响应字节数为解码后 BodyLen、流内第 i 条事务的 `RequestSeq`/`ResponseSeq` 使用 `firstSeq+i` 作为稳定排序/行键、流首/末时间戳填 `RequestTS`/`ResponseTS` 并计算 `DurationMS`（流级近似）、摘要统计 requests/responses/matched/incomplete/orphans/4xx/5xx 与平均耗时；未解密 TLS 流不产生事务。
+- `HTTPReport`：先取流式结果；若流式事务非空则用它（排序/分页）返回；否则回退既有 `capture_http_messages` 单包数据库路径（兼容旧捕获与仅存消息的测试/调用方）。
+- 测试：`TestHTTPReportFlows`（明文多段 + gzip 响应、TLS 解密 HTTP/1.1 + gzip 预览、请求无响应 incomplete、正 duration、分页/缺失捕获）；既有 `TestHTTPReport`（DB 回退）与 ingest `TestE2EAppReportsPairDNSAndHTTP` 回归；`internal/model/app_test.go` 增加 `encrypted`/`response_preview` JSON 字段断言。
+
+#### 17.23.3 前端与端到端（`web/src/api/types.ts`、`web/src/i18n/*`、`web/src/lib/app.ts`、`web/src/pages/workspace/AppHTTP`、`web/e2e/*`）
+
+- `HTTPTransaction` 类型新增 `encrypted`/`response_preview`；词典新增 `app.http.col.transport`（传输/Transport）与 `app.http.col.preview`（响应预览/Response Preview）并在 `messages.test.ts` 断言。
+- `AppHTTP/index.tsx` 新增“传输”列（加密事务蓝色 `TLS` Tag，否则 `HTTP`）与“响应预览”列（`response_preview` 或 `—`），表格横向滚动 1550；既有 HTTP 卡片/HTTP2 卡片定位与列不变。
+- `httpTransactionFilter`：加密事务不追加 `http` 谓词（TLS 数据包 `service` 非 http），保留 IP 对与 TCP 端口，使点击加密事务下钻到对应 TLS 数据包；普通事务行为不变；`app.test.ts` 增加加密过滤器断言。
+- e2e：新增 `TLS_HTTP1_GZIP_KEYLOG` 与 `buildTLSHTTP1GzipPcap()`（2 包 TLS 1.2 AES-128-GCM，客户端 `GET /gzip`，服务端 `Content-Encoding: gzip` 响应 `gzip response preview body`，Node `gzipSync`）；第 20 个中文用例上传 `tlsgzip.pcap` → TLS 页导入密钥 → HTTP 页断言唯一行含 `TLS`/`GET`/`/gzip`/`gzip response preview body` 且 KPI 匹配；既有 19 个验收保留。
+- 本阶段限制：仅 HTTP/1.x 流式解析与 gzip/deflate（无 brotli）；TLS 解密仅覆盖 HTTP/1.1（HTTP/2 已在 6c-2 独立卡片）；流式事务时间戳/耗时为 TCP 流首末近似；解密流暂未回灌凭据/文件/安全规则（6d-2）；有流数据时流式结果优先于旧单包消息；无缓存、无鉴权。
