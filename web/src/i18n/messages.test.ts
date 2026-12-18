@@ -42,6 +42,8 @@ describe('i18n messages', () => {
     expect(translate('zh', 'security.rule.beacon_regular')).toBe('周期性信标回连');
     expect(translate('zh', 'help.filter.regex')).toBe('HTTP 请求 URI 匹配正则 ^/api/');
     expect(translate('en', 'report.format.ioccsv.label')).toBe('Export IoC CSV');
+    expect(translate('zh', 'report.format.manifest.label')).toBe('导出证据清单');
+    expect(translate('en', 'report.format.manifestmd.label')).toBe('Export Manifest Markdown');
     expect(translate('zh', 'security.rule.http_sql_injection')).toBe('HTTP SQL 注入尝试');
     expect(translate('en', 'security.rule.http_sql_injection')).toBe('HTTP SQL Injection Attempt');
     expect(translate('en', 'report.format.markdown.label')).toBe('Export Markdown');

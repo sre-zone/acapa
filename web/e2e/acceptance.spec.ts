@@ -858,6 +858,29 @@ test('export analysis report in all formats', async ({ page }) => {
   expect(assetsCsvText).toContain('ip,hostname,os_guess,country,country_code,asn,org,internal,packets,bytes,risk_score,risk_level,risk_confidence,risk_alerts,risk_techniques,macs');
   expect(assetsCsvText).toContain('10.0.0.1');
 
+  const manifest = await download('导出证据清单');
+  expect(manifest.suggestedFilename()).toMatch(/^capture-\d+-manifest\.json$/);
+  const manifestJson = JSON.parse(await readFile((await manifest.path()) as string, 'utf8'));
+  expect(manifestJson.schema).toBe('acapa-evidence-manifest/1');
+  expect(manifestJson.capture.sha256).toBe(report.capture.sha256);
+  expect(manifestJson.counts.alerts).toBe(9);
+  expect(manifestJson.alerts).toHaveLength(9);
+  expect(manifestJson.files).toHaveLength(1);
+  expect(manifestJson.files[0].sha256).toBe(report.files.items[0].sha256);
+  expect(manifestJson.counts.credentials).toBe(1);
+  expect(manifestJson.verdicts).toEqual([]);
+  expect(manifestJson.limits.notes.length).toBeGreaterThan(0);
+  expect(manifestJson.limits.truncated).toBe(false);
+  expect(manifestJson).not.toHaveProperty('credentials');
+
+  const manifestMd = await download('导出清单 Markdown');
+  expect(manifestMd.suggestedFilename()).toMatch(/^capture-\d+-manifest\.md$/);
+  const manifestMdText = await readFile((await manifestMd.path()) as string, 'utf8');
+  expect(manifestMdText).toContain('# 证据清单：report.pcap');
+  expect(manifestMdText).toContain('acapa-evidence-manifest/1');
+  expect(manifestMdText).toContain(report.capture.sha256);
+  expect(manifestMdText).toContain('payload.exe');
+
   const pcap = await download('导出 PCAP');
   expect(pcap.suggestedFilename()).toMatch(/^capture-\d+-report\.pcap$/);
   const pcapBytes = await readFile((await pcap.path()) as string);

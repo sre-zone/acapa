@@ -21,6 +21,8 @@ const REPORT_FORMAT_DEFS: Array<{ format: ReportFormat; labelKey: MessageKey; de
   { format: 'ioc', labelKey: 'report.format.ioc.label', descriptionKey: 'report.format.ioc.description' },
   { format: 'ioccsv', labelKey: 'report.format.ioccsv.label', descriptionKey: 'report.format.ioccsv.description' },
   { format: 'assets', labelKey: 'report.format.assets.label', descriptionKey: 'report.format.assets.description' },
+  { format: 'manifest', labelKey: 'report.format.manifest.label', descriptionKey: 'report.format.manifest.description' },
+  { format: 'manifestmd', labelKey: 'report.format.manifestmd.label', descriptionKey: 'report.format.manifestmd.description' },
 ];
 
 export function reportFormats(lang: Lang = 'zh'): ReportFormatOption[] {
