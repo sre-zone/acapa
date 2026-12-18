@@ -837,7 +837,7 @@ v1 的 6 份计划（后端基础、解析引擎两期、应用层协议、入�
 | 5. 安全分析与研判 | 5a（第 15 份计划）：内置安全诊断规则引擎（9 条规则）、IoC/ATT&CK 映射、态势摘要、资产风险榜与前端安全态势页面；5b-1（第 16 份计划）：研判裁决/备注持久化、抑制规则 CRUD 与报告集成、前端研判抽屉与抑制规则页签；5b-2（第 17 份计划）：案件管理、证据导出（Markdown/JSON）与审计追踪、前端案件/审计页签；5b-3（第 18 份计划）：扩展检测规则（ICMP 扫描/弱 TLS 密码套件/大流量外传）与资产/IoC 置信度评分、前端置信度列 | 5a **已完成**（第 15 份计划，2026-12-17 合并，提交 `15b06d1`）；5b-1 **已完成**（第 16 份计划，2026-12-17 合并，提交 `e25b54f`）；5b-2 **已完成**（第 17 份计划，2026-12-17 合并，提交 `9d1adb4`）；5b-3 **已完成**（第 18 份计划，2026-12-17 合并，提交 `945c9dc`） |
 | 6. 报告与平台能力 | 6a（第 19 份计划）：综合报告导出（Markdown/HTML/JSON/CSV/pcap/IoC）与前端分析报告页；6b-1（第 20 份计划）：工作区换文件、顶部吞吐缩略时间轴、帮助页面；6b-2a（第 21 份计划）：i18n 基础设施、语言切换与首页/工作区壳层翻译；6b-2b（第 22 份计划）：数据包工作台与流量分析页面翻译（总览/数据包/协议分层/会话端点/流/图表/拓扑）；6b-2c-1（第 23 份计划）：共享标签/格式化辅助与主机清单/分析报告/帮助页面翻译；6b-2c-2（第 24 份计划）：应用层页面（DNS/HTTP/TLS/凭据/文件）翻译；6b-2c-3（第 25 份计划）：安全态势页翻译、本地化选项切换与全站语言验收；6c-1（第 26 份计划）：TLS 密钥导入与 TLS 1.2/1.3 AES-GCM 解密（密钥管理 API、解密报告与 TLS 页解密面板）；6c-2（第 27 份计划）：HTTP/2 明文还原（HPACK 解码与 HTTP/2 事务）；6c-3（第 28 份计划）：pcapng DSB 密钥块与 ChaCha20-Poly1305 TLS 解密 | 6a **已完成**（第 19 份计划，2026-12-17 合并，提交 `59ead4a`）；6b-1 **已完成**（第 20 份计划，2026-12-17 合并，提交 `e9fdbf9`）；6b-2a **已完成**（第 21 份计划，2026-12-17 合并，提交 `919c9d0`）；6b-2b **已完成**（第 22 份计划，2026-12-17 合并，提交 `5526255`）；6b-2c-1 **已完成**（第 23 份计划，2026-12-17 合并，提交 `bfbf9fc`）；6b-2c-2 **已完成**（第 24 份计划，2026-12-17 合并，提交 `b7ad62c`）；6b-2c-3 **已完成**（第 25 份计划，2026-12-17 合并，提交 `6678036`）；6c-1 **已完成**（第 26 份计划，2026-12-18 合并，提交 `7595d12`）；6c-2 **已完成**（第 27 份计划，2026-12-18 合并，提交 `3d7f89e`）；6c-3 **已完成**（第 28 份计划，2026-12-18 合并，提交 `3f38b67`） |
 | 7. PacketLens 对标补全 | 6d-1（第 29 份计划）：HTTP/1.1 流式还原、响应体解压/预览与解密流量回灌 HTTP 事务；6d-2a（第 30 份计划）：HTTP 敏感信息提取扩展与解密 HTTP/1.1 凭据/文件/安全回灌；6d-2b（第 31 份计划）：Telnet/SMTP/POP3/IMAP/IRC/Redis/SNMP/RADIUS/MQTT/LDAP 凭据与 TFTP/SMB 文件提取；6d-3（第 32 份计划）：GeoIP/ASN、本地 IoC 库/白名单与威胁情报页面；6d-4（第 33 份计划）：40+ 安全诊断规则扩充；6d-5（第 34 份计划）：Snoop 容器、正则显示过滤器与 IoC/资产 CSV 导出 | 6d-1 **已完成**（第 29 份计划，2026-12-18 合并，提交 `70395ad`）；6d-2a **已完成**（第 30 份计划，2026-12-18 合并，提交 `8418c40`）；6d-2b **已完成**（第 31 份计划，2026-12-18 合并，提交 `422b9f7`）；6d-3 **已完成**（第 32 份计划，2026-12-18 合并，提交 `aad76af`）；6d-4 **已完成**（第 33 份计划，2026-12-18 合并，提交 `68eaf35`）；6d-5 **已完成**（第 34 份计划，2026-12-18 合并，提交 `f6f8b67`） |
-| 8. PacketLens 深度对标（2026-12-18） | P0-1 行为分析（第 35 份计划）：信标回连/长连接统计检测；P0-2 HTTP/2 明文取证回灌（第 36 份计划）；P0-3 指标级裁决（第 37 份计划）、证据清单与抑制增强；P1-1 MMDB GeoIP/ASN；P1-2 TLS JA3S/PQC/国密；P2 协议树扩展（不做性能优化） | P0-1 **已完成**（第 35 份计划，2026-12-18 合并，提交 `4e8ad3c`）；P0-2 **已完成**（第 36 份计划，2026-12-18 合并，提交 `014285f`）；P0-3a 指标裁决 **已完成**（第 37 份计划，2026-12-18 合并，提交 `34d293c`）；P0-3b 证据清单 **已完成**（第 38 份计划，2026-12-18 合并，提交 `a83dfa1`）；P1-1 原生 MMDB GeoIP/ASN **已完成**（第 39 份计划，2026-12-18 合并，提交 `5aacaa7`）；抑制增强及其余待规划 |
+| 8. PacketLens 深度对标（2026-12-18） | P0-1 行为分析（第 35 份计划）：信标回连/长连接统计检测；P0-2 HTTP/2 明文取证回灌（第 36 份计划）；P0-3 指标级裁决（第 37 份计划）、证据清单与抑制增强；P1-1 MMDB GeoIP/ASN；P1-2 TLS JA3S/PQC/国密；P2 协议树扩展（不做性能优化） | P0-1 **已完成**（第 35 份计划，2026-12-18 合并，提交 `4e8ad3c`）；P0-2 **已完成**（第 36 份计划，2026-12-18 合并，提交 `014285f`）；P0-3a 指标裁决 **已完成**（第 37 份计划，2026-12-18 合并，提交 `34d293c`）；P0-3b 证据清单 **已完成**（第 38 份计划，2026-12-18 合并，提交 `a83dfa1`）；P1-1 原生 MMDB GeoIP/ASN **已完成**（第 39 份计划，2026-12-18 合并，提交 `5aacaa7`）；P1-2 TLS JA3S/PQC/国密 **计划已编写**（第 40 份计划，2026-12-18，待执行）；抑制增强及其余待规划 |
 
 ### 17.1 阶段 1：解析事实与数据模型扩展
 
@@ -2075,4 +2075,33 @@ TCP 异常以方向流 `(src_ip, src_port, dst_ip, dst_port)` 为状态单位，
 #### 17.33.4 本阶段限制
 
 - 仅提取国家/国家代码与 ASN/组织，不提取城市/经纬度/时区/网络类型；数据库需手动上传 `.mmdb`，不自动下载/更新 MaxMind 数据；原始文件整块存入 SQLite（每类仅保留最新一份），单次上传上限 32 MiB；元数据指针/自定义类型未覆盖，非 Country/City/ASN 类型默认按 country 处理；`ClearGeoIP` 同时清空 CSV 与 MMDB；无审计事件；无鉴权。
+
+### 17.34 PacketLens 深度对标（P1-2）：TLS JA3S 与 PQC/国密元数据（第 40 份计划）
+
+本阶段补全 TLS 指纹与算法识别元数据：为 ServerHello 计算 JA3S 并解析 key_share 选定组，保留 ClientHello 的支持组与签名算法，识别 ML-KEM/ML-DSA/SLH-DSA 等 PQC 以及 SM2/SM3/SM4 国密编码，在 TLS 会话/摘要/报告与前端 TLS 页展示 `JA3S`、密钥交换与 `PQC`/`国密` 标记，新增第 26 个 Playwright 验收。**不新增依赖；新增迁移 013**；既有 TLS 规则、解密、JA3/JA4 与 25 个验收保留；无鉴权。
+
+#### 17.34.1 算法编码表与 JA3S 解析（`internal/app`、`internal/model`）
+
+- `app.TLSGroupName(code)` 映射常见组与 PQC/国密组名（如 `0x11EC X25519MLKEM768`、`0x0029 curveSM2`、`0x11EE curveSM2MLKEM768`、`0x0200–0x0202 MLKEM*`、`0x11E9–0x11EF` 混合组、`0x6399/0x639A` Kyber 草案），未知回退 `0x%04x`。
+- `app.TLSCryptoFlags(msg) (pqc, sm)`：PQC 由组 `0x0200–0x0202/0x11E9–0x11EF/0x6399/0x639A`、签名 `0x0904–0x0906 ML-DSA-*` 与 `0x0911–0x091C SLH-DSA-*`、key_exchange 名称判断；国密由组 `0x0029/0x11EE`、套件 `0x00C6 TLS_SM4_GCM_SM3`/`0x00C7 TLS_SM4_CCM_SM3`、签名 `0x0708 sm2sig_sm3` 与 selected_cipher/key_exchange 判断。
+- `parseHelloBody` 解析扩展 51 key_share（ServerHello 取前 2 字节组）；`parseClientHello` 填充 `SupportedGroups`/`SignatureAlgorithms`（非 nil 数组）；`parseServerHello` 计算 `JA3S = md5("legacyVersion,cipher,extTypes-…")`（跳过 GREASE）并设置 `KeyExchange = TLSGroupName(group)`。
+- `model.TLSMessage` 增加 `ja3s/supported_groups/signature_algorithms/key_exchange`；`TLSSession` 增加 `ja3s/key_exchange/pqc_support/sm_support`；`TLSSummary` 增加 `pqc_sessions/sm_sessions`。
+- 测试：`TestParseTLSJA3SAndCryptoMetadata` 覆盖 supported_groups/signature_algorithms、纯 ServerHello JA3S `5bd19e3cf824f32070b4f1e664826f7f`、带 key_share 的 JA3S `79ef0059b73c5a00859414ff4a314461` 与 `X25519MLKEM768`、11 组 PQC/国密/经典标志用例与未知组名回退。
+
+#### 17.34.2 持久化、报告与摘要（`internal/store`、`internal/report`）
+
+- 迁移 `013_tls_ja3s_pqc.sql` 为 `capture_tls_messages` 增加 `ja3s TEXT`、`supported_groups TEXT DEFAULT '[]'`、`signature_algorithms TEXT DEFAULT '[]'`、`key_exchange TEXT`；`schema_migrations` 为 13。
+- `facts.go` 写入上述列（数组 JSON 编码，nil 存 `[]`）；`TLSReport` 读取并解码，按 ClientHello/ServerHello 两侧 `TLSCryptoFlags` 取或生成会话 `pqc_support/sm_support`、`JA3S` 与 `KeyExchange`，同时累计 `Summary.PQCSessions/SMSessions`；缺失/空 JSON 解码为空数组。
+- 报告 Markdown/HTML TLS 会话表增加 `JA3S`、`密钥交换`、`算法特性` 列（`PQC`/`国密` 逗号分隔）。
+- 测试：`TestTLSReportJA3SAndCryptoFlags` 插入 PQC、国密与经典三组会话，校验会话字段、摘要计数 `PQC=1/SM=1`；`TestReportMarkdown` 校验新列与 `| PQC |` 输出。
+
+#### 17.34.3 前端展示与第 26 个验收（`web/src`、`web/e2e`）
+
+- `types.ts` 为 `TLSSession`/`TLSSummary` 增加新字段；AppTLS 表格增加 `JA3S`、`密钥交换`、`算法特性` 列（紫色 `PQC`、金色 `国密` Tag，无标记显示 `—`）与 `PQC 握手`/`国密握手` KPI；`messages.ts` 增加中英 `app.tls.kpi.pqc/sm`、`app.tls.col.keyExchange/crypto`、`app.tls.tag.pqc/sm`；`app.test.ts`/`messages.test.ts` 更新夹具与断言。
+- `fixtures.ts` 新增 `buildTLSCryptoPcap()`（4 帧两条 TLS 1.3 握手：`pqc.example` 组 `0x11EC`、签名 `0x0904`、套件 `0x1302`、服务端 key_share `0x11EC`；`sm.example` 套件 `0x00C6`、组 `0x0029`、签名 `0x0708`、服务端 key_share `0x0029`）。
+- 第 26 个验收 `detect PQC and ShangMi TLS handshakes`：上传 `tls-crypto.pcap`（4 包）→ TLS 页 KPI 含 `PQC 握手`/`国密握手`、2 行会话；`pqc.example` 行含 `X25519MLKEM768`/`PQC`/JA3S `15af977ce25de452b96affa2addb1036`；`sm.example` 行含 `curveSM2`/`国密`/`0x00c6`/JA3S `5d6883ba3e9763ab4fd750f5ca55e50c`；既有 25 个验收保留。
+
+#### 17.34.4 本阶段限制
+
+- 仅识别 IANA/RFC 8998 列出的 PQC/国密编码，不覆盖未注册私有套件、客户端 key_share 组列表或国密 TLS 1.2 私有 `0xE0xx` 套件；JA3S 使用旧 JA3 规范（MD5、legacy_version）；不验证服务端签名/`supported_versions` 协商一致性；不解密时仅能基于握手字段识别，不解析证书中的 SM2/ML-DSA 公钥；无告警规则变更；无鉴权。
 
