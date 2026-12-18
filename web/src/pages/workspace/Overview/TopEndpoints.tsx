@@ -19,7 +19,7 @@ export function TopEndpoints({ data, loading }: { data: EndpointStatsData | unde
     body = <Empty description={t('overview.endpoints.empty')} />;
   } else {
     body = (
-      <div>
+      <div className="top-list-scroll">
         <div className="top-list-row endpoint header">
           <span>{t('overview.endpoints.colAddress')}</span>
           <span className="num">{t('common.packets')}</span>

@@ -92,6 +92,7 @@ export default function Layers() {
         columns={columns}
         dataSource={rows}
         pagination={false}
+        scroll={{ x: 900 }}
       />
     );
   }

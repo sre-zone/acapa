@@ -1935,3 +1935,101 @@ test('decode additional application protocols in packet list and tree', async ({
   await expect(treePanel).toContainText('Packet Type: CONNECT');
   await expect(treePanel).toContainText('Remaining Length: 14');
 });
+
+test('keep pages within the viewport with internal scrolling', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'layout.pcap',
+    mimeType: 'application/vnd.tcpdump.pcap',
+    buffer: buildDemoPcap(105),
+  });
+  const captureRow = page.locator('tr', { hasText: 'layout.pcap' });
+  await expect(captureRow).toBeVisible();
+  await expect(captureRow.locator('td').nth(2)).toHaveText('105', { timeout: 15_000 });
+
+  const expectNoDocumentOverflow = async () => {
+    const metrics = await page.evaluate(() => ({
+      docWidth: document.documentElement.scrollWidth,
+      viewportWidth: window.innerWidth,
+    }));
+    expect(metrics.docWidth).toBeLessThanOrEqual(metrics.viewportWidth);
+  };
+
+  await expectNoDocumentOverflow();
+  const capturesLayout = await page.evaluate(() => {
+    const wrap = document.querySelector('.captures-table-wrap');
+    if (!wrap) return null;
+    const rect = wrap.getBoundingClientRect();
+    return { bottom: rect.bottom, viewportHeight: window.innerHeight };
+  });
+  expect(capturesLayout).not.toBeNull();
+  expect(capturesLayout!.bottom).toBeGreaterThan(capturesLayout!.viewportHeight - 40);
+  await captureRow.getByRole('button', { name: '打开' }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/overview$/);
+  await expect(page.getByText('TOP 会话')).toBeVisible();
+  const captureBase = new URL(page.url()).pathname.replace(/\/overview$/, '');
+
+  const desktopListsFit = await page.evaluate(() =>
+    Array.from(document.querySelectorAll('.top-list-scroll')).every(
+      (list) => (list as HTMLElement).scrollWidth <= (list as HTMLElement).clientWidth + 1,
+    ),
+  );
+  expect(desktopListsFit).toBe(true);
+  const workspaceLayout = await page.evaluate(() => {
+    const content = document.querySelector('.workspace-content');
+    const main = document.querySelector('.workspace-main');
+    if (!content || !main) return null;
+    const contentRect = content.getBoundingClientRect();
+    const mainRect = main.getBoundingClientRect();
+    return {
+      contentOverflowY: getComputedStyle(content).overflowY,
+      contentBottom: contentRect.bottom,
+      mainBottom: mainRect.bottom,
+      viewportHeight: window.innerHeight,
+    };
+  });
+  expect(workspaceLayout).not.toBeNull();
+  expect(workspaceLayout!.contentOverflowY).toBe('auto');
+  expect(workspaceLayout!.contentBottom).toBeLessThanOrEqual(workspaceLayout!.viewportHeight);
+  expect(workspaceLayout!.mainBottom).toBeLessThanOrEqual(workspaceLayout!.viewportHeight);
+
+  for (const route of ['packets', 'security', 'report']) {
+    await page.goto(`${captureBase}/${route}`);
+    await expect(page.locator('.workspace-content')).toBeVisible();
+    await expectNoDocumentOverflow();
+  }
+  await page.goto('/help');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await expectNoDocumentOverflow();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await expect(page.locator('tr', { hasText: 'layout.pcap' })).toBeVisible();
+  await expectNoDocumentOverflow();
+  const mobileTable = await page.evaluate(() => {
+    const body = document.querySelector('.captures-table-wrap .ant-table-body');
+    if (!body) return null;
+    return {
+      scrollWidth: body.scrollWidth,
+      clientWidth: body.clientWidth,
+      overflowX: getComputedStyle(body).overflowX,
+    };
+  });
+  expect(mobileTable).not.toBeNull();
+  expect(mobileTable!.scrollWidth).toBeGreaterThan(mobileTable!.clientWidth);
+  expect(mobileTable!.overflowX).toBe('auto');
+
+  await page.goto('/help');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await expectNoDocumentOverflow();
+
+  await page.goto(`${captureBase}/overview`);
+  await expect(page.getByText('TOP 会话')).toBeVisible();
+  await expectNoDocumentOverflow();
+  for (const route of ['packets', 'security', 'report']) {
+    await page.goto(`${captureBase}/${route}`);
+    await expect(page.locator('.workspace-content')).toBeVisible();
+    await expectNoDocumentOverflow();
+  }
+});

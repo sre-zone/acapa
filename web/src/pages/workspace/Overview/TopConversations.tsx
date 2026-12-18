@@ -19,7 +19,7 @@ export function TopConversations({ items, loading }: { items: ConversationStat[]
     body = <Empty description={t('overview.conversations.empty')} />;
   } else {
     body = (
-      <div>
+      <div className="top-list-scroll">
         <div className="top-list-row header">
           <span>{t('common.endpointA')}</span>
           <span>{t('common.endpointB')}</span>

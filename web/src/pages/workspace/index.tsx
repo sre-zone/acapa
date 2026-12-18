@@ -154,7 +154,7 @@ export default function Workspace() {
   };
 
   return (
-    <div className="page">
+    <div className="page workspace-page">
       <div className="workspace-shell">
         <aside className="workspace-sidebar">
           <div className="workspace-sidebar-links">
@@ -278,12 +278,14 @@ export default function Workspace() {
               />
             )}
           </div>
-          {active && (
-            <div style={{ marginBottom: 12, color: '#8b949e', fontSize: 13 }}>
-              {t('workspace.activeNotice')}
-            </div>
-          )}
-          <Outlet context={capture} />
+          <div className="workspace-content">
+            {active && (
+              <div style={{ marginBottom: 12, color: '#8b949e', fontSize: 13 }}>
+                {t('workspace.activeNotice')}
+              </div>
+            )}
+            <Outlet context={capture} />
+          </div>
         </div>
       </div>
     </div>

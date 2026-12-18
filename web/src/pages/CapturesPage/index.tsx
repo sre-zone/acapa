@@ -20,7 +20,7 @@ export default function CapturesPage() {
   const captures = query.data?.items ?? [];
 
   return (
-    <div className="page">
+    <div className="page captures-page">
       <div className="page-header">
         <h1>acapa</h1>
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 12 }}>
@@ -36,7 +36,6 @@ export default function CapturesPage() {
           showIcon
           message={t('captures.loadError')}
           description={errorMessage(query.error)}
-          style={{ marginBottom: 16 }}
         />
       )}
       {query.isPending ? (
@@ -46,7 +45,9 @@ export default function CapturesPage() {
       ) : query.isError ? null : captures.length === 0 ? (
         <Empty description={t('captures.empty')} />
       ) : (
-        <CapturesTable captures={captures} loading={query.isPending} />
+        <div className="captures-table-wrap">
+          <CapturesTable captures={captures} loading={query.isPending} />
+        </div>
       )}
     </div>
   );

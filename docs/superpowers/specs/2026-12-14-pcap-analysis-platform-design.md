@@ -2160,3 +2160,21 @@ TCP 异常以方向流 `(src_ip, src_port, dst_ip, dst_port)` 为状态单位，
 
 - 仅按固定端口与首段载荷启发式识别，不处理非标准端口、TCP 分片重组后的跨段消息或 TLS 加密内容；MySQL/PostgreSQL/SMB2（仅 SMB2 头部/命令级字段，含小端状态/命令与完整命令表；SMB1 仅识别魔数）不解析完整会话、认证或文件内容；MQTT 仅解析固定头与 CONNECT/PUBLISH 基础字段；QUIC 不解密/不解析帧与加密载荷；NBNS 支持标准 32 字符 NetBIOS 半字节编码名与长度标签回退；Redis 仅首行摘要；行协议仅首行（可打印行最多 512 字节）；PostgreSQL 支持 5 字节短消息与 Startup/SSLRequest/Query；新增协议不产生凭据/文件/安全告警；按 P2 要求不做性能优化（逐包反射/字段构建保持现状）；无鉴权。
 
+
+### 17.37 前端响应式全屏工作台布局（页面布局优化）
+
+本阶段参考 PacketLens 的紧凑深色工作台，移除页面 1440px 最大宽度限制，让捕获列表与工作区自适应铺满视口，所有独立滚动区域使用细滚动条，避免页面或组件横向溢出。**仅调整前端布局 CSS、组件包裹与表格滚动属性，不改后端/API/数据模型与业务文案**；无鉴权。
+
+#### 17.37.1 全屏壳层与滚动容器（`web/src/styles/global.css`、`web/src/pages`）
+
+- 全局：`html/body/#root` 占满高度；统一细滚动条（`scrollbar-width: thin` 与 WebKit 样式）；`body` 禁止横向溢出；`.page` 改为 `width:100%; min-height:100vh; padding:14px 18px; flex column; gap:12px`，取消 `max-width:1440px`。
+- 首页：根节点增加 `captures-page`（视口高度、`overflow:hidden`），上传区压缩并修正 `.ant-upload-wrapper { display:block }` 使提示行包含在边框内；表格包在 `.captures-table-wrap` 弹性面板中铺满剩余高度并带卡片边框，`CapturesTable` 使用 `scroll={{ x:1100, y:'calc(100vh - 320px)' }}`；≤900px 时恢复页面自然滚动、取消表格最大高度。
+- 工作区：根节点增加 `workspace-page`；`.workspace-shell` 占满剩余高度（侧栏 196px + 主区 `minmax(0,1fr)`，`align-items:stretch`）；侧栏占满高度并独立纵向滚动；`.workspace-main` 为 `overflow:hidden` 的纵向弹性列；`<Outlet>` 与活动提示包在 `.workspace-content` 中，由该容器承担纵向滚动（`overflow-y:auto; scrollbar-gutter:stable`）。
+- 响应式：≤900px 时工作区恢复文档流滚动；侧栏导航（`.workspace-view-switch`）改为单行横向滚动导航（隐藏分组标题、取消分组包裹布局、链接不换行）；≤600px 收紧页面边距、过滤器下拉占满宽度、TOP 列表在极窄宽度下启用内部横向滚动。
+- 组件防溢出：KPI/图表网格使用 `minmax(min(Npx, 100%), 1fr)`；TOP 会话/端点网格列改为可收缩并在桌面端完整显示；donut 布局允许换行；`panel-header` 允许换行；Ant Design 卡片/表格/Tabs/Spin 容器统一 `min-width:0; max-width:100%`；表格单元格允许断词；卡片标题/额外区裁剪或滚动；Tabs 导航改为原生横向滚动（覆盖 antd transform，隐藏操作按钮）；`kpi-value` 响应式字号并单行省略；过滤表达式输入框弹性收缩。
+- 表格滚动兜底：`CapturesTable`、`Layers` 与帮助页全部表格补充横向滚动属性；`TopConversations`、`TopEndpoints` 列表包裹 `.top-list-scroll`。
+
+#### 17.37.2 第 28 个验收与验证（`web/e2e/acceptance.spec.ts`）
+
+- 第 28 个 Playwright 用例 `keep pages within the viewport with internal scrolling`：在 1440×900 断言首页表格面板延伸至视口底部、工作区内容容器 `overflow-y:auto` 且不超出视口、TOP 列表无横向溢出；遍历首页、帮助、总览、数据包、态势研判、分析报告不产生文档横向溢出；在 390×844 断言文档无横向溢出、首页表格通过内部横向滚动承载列宽、帮助与工作区各页面仍无文档横向溢出。
+- 验证：`npm run build`（`tsc --noEmit && vite build`）通过；Vitest 25 文件/98 测试通过；Playwright 28/28 通过（既有 27 个验收全部保留）。

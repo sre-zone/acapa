@@ -81,6 +81,7 @@ export default function HelpPage() {
           columns={filterColumns}
           dataSource={helpFilterExamples(lang)}
           pagination={false}
+          scroll={{ x: 'max-content' }}
         />
       </Card>
       <Card title={t('help.shortcutsTitle')} style={{ marginBottom: 12 }}>
@@ -90,6 +91,7 @@ export default function HelpPage() {
           columns={shortcutColumns}
           dataSource={helpShortcuts(lang)}
           pagination={false}
+          scroll={{ x: 'max-content' }}
         />
       </Card>
       <Card title={t('help.viewsTitle')} style={{ marginBottom: 12 }}>
@@ -99,6 +101,7 @@ export default function HelpPage() {
           columns={viewColumns}
           dataSource={WORKSPACE_VIEWS.map((item) => ({ name: t(item.nameKey), summary: t(item.descKey) }))}
           pagination={false}
+          scroll={{ x: 'max-content' }}
         />
       </Card>
       <Card title={t('help.rulesTitle')} style={{ marginBottom: 12 }}>
@@ -109,6 +112,7 @@ export default function HelpPage() {
           columns={ruleColumns}
           dataSource={securityRuleOptions(lang)}
           pagination={false}
+          scroll={{ x: 'max-content' }}
         />
       </Card>
       <Card title={t('help.formatsTitle')} style={{ marginBottom: 12 }}>
@@ -118,6 +122,7 @@ export default function HelpPage() {
           columns={exportColumns}
           dataSource={reportFormats(lang)}
           pagination={false}
+          scroll={{ x: 'max-content' }}
         />
       </Card>
       <Card title={t('help.apiTitle')}>
@@ -131,6 +136,7 @@ export default function HelpPage() {
           columns={apiColumns}
           dataSource={helpApiEndpoints(lang)}
           pagination={false}
+          scroll={{ x: 'max-content' }}
         />
       </Card>
     </div>

@@ -160,6 +160,7 @@ export function CapturesTable({ captures, loading }: { captures: Capture[]; load
       loading={loading}
       pagination={false}
       size="middle"
+      scroll={{ x: 1100, y: 'calc(100vh - 320px)' }}
     />
   );
 }
