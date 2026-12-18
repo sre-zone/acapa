@@ -135,11 +135,22 @@ type AlertTriage struct {
 	UpdatedAt NanoTime `json:"updated_at"`
 }
 
-// Suppression is one per-capture suppression rule; an empty Value suppresses the whole rule.
+// Suppression match types select how Value is interpreted against an alert.
+const (
+	SuppressionMatchEntity       = "entity"
+	SuppressionMatchCIDR         = "cidr"
+	SuppressionMatchDomainSuffix = "domain_suffix"
+	SuppressionMatchPort         = "port"
+	SuppressionMatchProtocol     = "protocol"
+)
+
+// Suppression is one per-capture suppression rule; MatchType defaults to entity and an empty value suppresses the whole rule.
 type Suppression struct {
-	ID        int64    `json:"id"`
-	RuleID    string   `json:"rule_id"`
-	Value     string   `json:"value"`
-	Note      string   `json:"note"`
-	CreatedAt NanoTime `json:"created_at"`
+	ID        int64     `json:"id"`
+	RuleID    string    `json:"rule_id"`
+	MatchType string    `json:"match_type"`
+	Value     string    `json:"value"`
+	Note      string    `json:"note"`
+	ExpiresAt *NanoTime `json:"expires_at"`
+	CreatedAt NanoTime  `json:"created_at"`
 }

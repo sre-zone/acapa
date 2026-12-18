@@ -27,6 +27,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/sre-zone/acapa/internal/model"
@@ -287,7 +288,7 @@ func loadSecurityTriage(ctx context.Context, tx *sql.Tx, captureID int64) (map[s
 
 func loadSecuritySuppressions(ctx context.Context, tx *sql.Tx, captureID int64) ([]model.Suppression, error) {
 	out := []model.Suppression{}
-	rows, err := tx.QueryContext(ctx, `SELECT id, rule_id, value, note, created_at_ns
+	rows, err := tx.QueryContext(ctx, `SELECT id, rule_id, match_type, value, note, expires_at_ns, created_at_ns
 		FROM capture_suppressions WHERE capture_id = ? ORDER BY id`, captureID)
 	if err != nil {
 		return out, fmt.Errorf("query suppressions of capture %d: %w", captureID, err)
@@ -296,10 +297,18 @@ func loadSecuritySuppressions(ctx context.Context, tx *sql.Tx, captureID int64) 
 	for rows.Next() {
 		var (
 			s       model.Suppression
+			expires int64
 			created int64
 		)
-		if err := rows.Scan(&s.ID, &s.RuleID, &s.Value, &s.Note, &created); err != nil {
+		if err := rows.Scan(&s.ID, &s.RuleID, &s.MatchType, &s.Value, &s.Note, &expires, &created); err != nil {
 			return out, fmt.Errorf("scan suppression of capture %d: %w", captureID, err)
+		}
+		if s.MatchType == "" {
+			s.MatchType = model.SuppressionMatchEntity
+		}
+		if expires > 0 {
+			nt := model.NewNanoTime(time.Unix(0, expires).UTC())
+			s.ExpiresAt = &nt
 		}
 		if created > 0 {
 			s.CreatedAt = model.NewNanoTime(time.Unix(0, created).UTC())
@@ -377,10 +386,29 @@ func (s *Store) Suppressions(ctx context.Context, captureID int64) ([]model.Supp
 	return loadSecuritySuppressions(ctx, tx, captureID)
 }
 
-// CreateSuppression inserts or updates (same rule_id and value) one suppression rule of a capture.
+// CreateSuppression inserts or updates one legacy entity suppression rule of a capture.
 func (s *Store) CreateSuppression(ctx context.Context, captureID int64, ruleID, value, note string) (*model.Suppression, error) {
+	return s.CreateSuppressionRule(ctx, captureID, ruleID, model.SuppressionMatchEntity, value, note, nil)
+}
+
+// CreateSuppressionRule inserts or updates one suppression rule keyed by rule, match type and value.
+func (s *Store) CreateSuppressionRule(ctx context.Context, captureID int64, ruleID, matchType, value, note string, expiresAt *time.Time) (*model.Suppression, error) {
+	ruleID = strings.TrimSpace(ruleID)
 	if !security.ValidRuleID(ruleID) {
 		return nil, fmt.Errorf("invalid rule_id %q", ruleID)
+	}
+	mt, normalized, err := security.NormalizeSuppression(matchType, value)
+	if err != nil {
+		return nil, err
+	}
+	value = normalized
+	note = strings.TrimSpace(note)
+	if len(note) > 1000 {
+		return nil, fmt.Errorf("note is too long (max 1000 bytes)")
+	}
+	var expiresNS int64
+	if expiresAt != nil && !expiresAt.IsZero() {
+		expiresNS = expiresAt.UTC().UnixNano()
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -391,25 +419,34 @@ func (s *Store) CreateSuppression(ctx context.Context, captureID int64, ruleID, 
 		return nil, err
 	}
 	now := time.Now().UTC().UnixNano()
-	if _, err := tx.ExecContext(ctx, `INSERT INTO capture_suppressions (capture_id, rule_id, value, note, created_at_ns)
-		VALUES (?, ?, ?, ?, ?)
-		ON CONFLICT(capture_id, rule_id, value) DO UPDATE SET note = excluded.note`,
-		captureID, ruleID, value, note, now); err != nil {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO capture_suppressions (capture_id, rule_id, match_type, value, note, expires_at_ns, created_at_ns)
+		VALUES (?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT(capture_id, rule_id, match_type, value) DO UPDATE SET note = excluded.note, expires_at_ns = excluded.expires_at_ns`,
+		captureID, ruleID, mt, value, note, expiresNS, now); err != nil {
 		return nil, fmt.Errorf("save suppression of capture %d: %w", captureID, err)
 	}
 	var (
 		sup     model.Suppression
+		expires int64
 		created int64
 	)
-	if err := tx.QueryRowContext(ctx, `SELECT id, rule_id, value, note, created_at_ns
-		FROM capture_suppressions WHERE capture_id = ? AND rule_id = ? AND value = ?`,
-		captureID, ruleID, value).Scan(&sup.ID, &sup.RuleID, &sup.Value, &sup.Note, &created); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT id, rule_id, match_type, value, note, expires_at_ns, created_at_ns
+		FROM capture_suppressions WHERE capture_id = ? AND rule_id = ? AND match_type = ? AND value = ?`,
+		captureID, ruleID, mt, value).Scan(&sup.ID, &sup.RuleID, &sup.MatchType, &sup.Value, &sup.Note, &expires, &created); err != nil {
 		return nil, fmt.Errorf("query saved suppression of capture %d: %w", captureID, err)
+	}
+	if expires > 0 {
+		nt := model.NewNanoTime(time.Unix(0, expires).UTC())
+		sup.ExpiresAt = &nt
 	}
 	if created > 0 {
 		sup.CreatedAt = model.NewNanoTime(time.Unix(0, created).UTC())
 	}
-	if err := insertAuditTx(ctx, tx, captureID, "suppression.create", ruleID, "value="+value, now); err != nil {
+	detail := "value=" + value
+	if mt != model.SuppressionMatchEntity {
+		detail = "match_type=" + mt + " value=" + value
+	}
+	if err := insertAuditTx(ctx, tx, captureID, "suppression.create", ruleID, detail, now); err != nil {
 		return nil, fmt.Errorf("audit suppression of capture %d: %w", captureID, err)
 	}
 	if err := tx.Commit(); err != nil {

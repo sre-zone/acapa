@@ -417,30 +417,6 @@ func applyTriage(alerts []model.Alert, triage map[string]model.AlertTriage) []mo
 	return out
 }
 
-func matchesSuppression(alert model.Alert, s model.Suppression) bool {
-	if alert.RuleID != s.RuleID {
-		return false
-	}
-	if s.Value == "" {
-		return true
-	}
-	for _, e := range alert.Entities {
-		if strings.EqualFold(e.Value, s.Value) {
-			return true
-		}
-	}
-	return false
-}
-
-func suppressedBy(alert model.Alert, suppressions []model.Suppression) bool {
-	for _, s := range suppressions {
-		if matchesSuppression(alert, s) {
-			return true
-		}
-	}
-	return false
-}
-
 func portScan(facts Facts, b *alertBuilder, out *[]model.Alert) {
 	type state struct {
 		ports             map[int]struct{}
@@ -1348,8 +1324,9 @@ func Report(facts Facts, opts Options) model.SecurityReport {
 	all := applyTriage(evaluate(facts), opts.Triage)
 	active := make([]model.Alert, 0, len(all))
 	var suppressed int64
+	now := time.Now().UTC()
 	for _, a := range all {
-		if suppressedBy(a, opts.Suppressions) {
+		if suppressedBy(a, opts.Suppressions, now) {
 			suppressed++
 			continue
 		}

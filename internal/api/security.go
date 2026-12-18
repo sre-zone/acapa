@@ -29,6 +29,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/sre-zone/acapa/internal/model"
 	"github.com/sre-zone/acapa/internal/security"
@@ -75,9 +76,11 @@ type alertTriageRequest struct {
 }
 
 type suppressionRequest struct {
-	RuleID string `json:"rule_id"`
-	Value  string `json:"value"`
-	Note   string `json:"note"`
+	RuleID    string          `json:"rule_id"`
+	MatchType string          `json:"match_type"`
+	Value     string          `json:"value"`
+	Note      string          `json:"note"`
+	ExpiresAt *model.NanoTime `json:"expires_at"`
 }
 
 func decodeJSONBody(w http.ResponseWriter, r *http.Request, dst any) *Error {
@@ -131,20 +134,20 @@ func (a *API) securityAlertTriage(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, triage)
 }
 
-func validateSuppression(ruleID, value, note string) (string, string, string, *Error) {
+func validateSuppression(ruleID, matchType, value, note string) (string, string, string, string, *Error) {
 	ruleID = strings.TrimSpace(ruleID)
 	if ruleID == "" || !security.ValidRuleID(ruleID) {
-		return "", "", "", badRequest("invalid rule_id %q", ruleID)
+		return "", "", "", "", badRequest("invalid rule_id %q", ruleID)
 	}
-	value = strings.TrimSpace(value)
-	if len(value) > 512 {
-		return "", "", "", badRequest("value is too long (max 512 bytes)")
+	mt, normalized, err := security.NormalizeSuppression(matchType, value)
+	if err != nil {
+		return "", "", "", "", badRequest("%v", err)
 	}
 	note = strings.TrimSpace(note)
 	if len(note) > 1000 {
-		return "", "", "", badRequest("note is too long (max 1000 bytes)")
+		return "", "", "", "", badRequest("note is too long (max 1000 bytes)")
 	}
-	return ruleID, value, note, nil
+	return ruleID, mt, normalized, note, nil
 }
 
 func (a *API) securitySuppressions(w http.ResponseWriter, r *http.Request) {
@@ -174,12 +177,17 @@ func (a *API) createSecuritySuppression(w http.ResponseWriter, r *http.Request) 
 		writeError(w, r, apiErr)
 		return
 	}
-	ruleID, value, note, apiErr := validateSuppression(req.RuleID, req.Value, req.Note)
+	ruleID, matchType, value, note, apiErr := validateSuppression(req.RuleID, req.MatchType, req.Value, req.Note)
 	if apiErr != nil {
 		writeError(w, r, apiErr)
 		return
 	}
-	sup, err := a.store.CreateSuppression(r.Context(), captureID, ruleID, value, note)
+	var expiresAt *time.Time
+	if req.ExpiresAt != nil && !req.ExpiresAt.IsZero() {
+		t := req.ExpiresAt.Time
+		expiresAt = &t
+	}
+	sup, err := a.store.CreateSuppressionRule(r.Context(), captureID, ruleID, matchType, value, note, expiresAt)
 	if err != nil {
 		writeError(w, r, storeError(err, "capture", captureID))
 		return
