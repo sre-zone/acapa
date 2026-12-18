@@ -31,6 +31,8 @@ import (
 const (
 	MaxKeylogBytes = 1 << 20
 
+	SourceDSB = "pcapng-dsb"
+
 	LabelClientRandom    = "CLIENT_RANDOM"
 	LabelClientEarly     = "CLIENT_EARLY_TRAFFIC_SECRET"
 	LabelClientHandshake = "CLIENT_HANDSHAKE_TRAFFIC_SECRET"

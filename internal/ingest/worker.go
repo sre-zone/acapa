@@ -160,6 +160,17 @@ func (s *Service) process(ctx context.Context, id int64) {
 		s.finish(ctx, id, model.StatusFailed, err.Error())
 		return
 	}
+	if err := s.importDSBKeys(ctx, id, path, r.Format()); err != nil {
+		if ctx.Err() != nil {
+			shutdownCtx := context.WithoutCancel(ctx)
+			if rerr := s.withBusy(shutdownCtx, func(c context.Context) error { return s.store.RequeueCapture(c, id) }); rerr != nil {
+				slog.Error("ingest: requeue stopped capture", "capture", id, "err", rerr)
+			}
+			return
+		}
+		s.finish(ctx, id, model.StatusFailed, err.Error())
+		return
+	}
 	s.finish(ctx, id, model.StatusCompleted, "")
 }
 
