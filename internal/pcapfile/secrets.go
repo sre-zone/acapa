@@ -114,7 +114,7 @@ func ReadDecryptionSecrets(path string) ([]DecryptionSecret, error) {
 			if uint64(secretLen) > uint64(blockLen)-20 {
 				return nil, fmt.Errorf("decryption secrets length %d exceeds block at offset %d", secretLen, off)
 			}
-			if int(secretLen) <= maxDSBSecretBytes && total+int(secretLen) <= maxDSBTotalBytes {
+			if uint64(secretLen) <= uint64(maxDSBSecretBytes) && uint64(total)+uint64(secretLen) <= uint64(maxDSBTotalBytes) {
 				data := make([]byte, secretLen)
 				if _, err := f.ReadAt(data, off+16); err != nil {
 					return nil, fmt.Errorf("read decryption secrets data at offset %d: %w", off, err)

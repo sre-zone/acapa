@@ -476,6 +476,17 @@ type directionResult struct {
 	plaintext        []byte
 }
 
+func xorSeqNonce(iv []byte, seq uint64) []byte {
+	nonce := make([]byte, 12)
+	copy(nonce, iv[:12])
+	var seqBytes [8]byte
+	binary.BigEndian.PutUint64(seqBytes[:], seq)
+	for i := 0; i < 8; i++ {
+		nonce[4+i] ^= seqBytes[i]
+	}
+	return nonce
+}
+
 func decryptTLS12Direction(stream []byte, suite uint16, key, iv []byte) (directionResult, error) {
 	var out directionResult
 	aead, err := newSuiteAEAD(suite, key)
@@ -504,13 +515,7 @@ func decryptTLS12Direction(stream []byte, suite uint16, key, iv []byte) (directi
 				return out, &decryptFailure{status: StatusDecryptFailed, reason: "truncated TLS 1.2 encrypted record"}
 			}
 			ciphertext = rec.payload
-			nonce = make([]byte, 12)
-			copy(nonce, iv[:12])
-			var seqBytes [8]byte
-			binary.BigEndian.PutUint64(seqBytes[:], seq)
-			for i := 0; i < 8; i++ {
-				nonce[4+i] ^= seqBytes[i]
-			}
+			nonce = xorSeqNonce(iv, seq)
 		} else {
 			if len(rec.payload) < 8+aead.Overhead() {
 				return out, &decryptFailure{status: StatusDecryptFailed, reason: "truncated TLS 1.2 encrypted record"}
@@ -580,13 +585,7 @@ func newTLS13Cipher(hashFunc func() hash.Hash, suite uint16, secret []byte, keyL
 }
 
 func (c *tls13Cipher) open(seq uint64, header [5]byte, payload []byte) (byte, []byte, error) {
-	nonce := make([]byte, 12)
-	copy(nonce, c.iv)
-	var seqBytes [8]byte
-	binary.BigEndian.PutUint64(seqBytes[:], seq)
-	for i := 0; i < 8; i++ {
-		nonce[4+i] ^= seqBytes[i]
-	}
+	nonce := xorSeqNonce(c.iv, seq)
 	plain, err := c.aead.Open(nil, nonce, payload, header[:])
 	if err != nil {
 		return 0, nil, err
@@ -635,7 +634,7 @@ func decryptTLS13Direction(stream []byte, hashFunc func() hash.Hash, suite uint1
 	return out, nil
 }
 
-// DecryptConnection decrypts the application data of one TLS 1.2 or TLS 1.3 AES-GCM connection from its reassembled direction streams.
+// DecryptConnection decrypts the application data of one TLS 1.2 or TLS 1.3 AES-GCM or ChaCha20-Poly1305 connection from its reassembled direction streams.
 func DecryptConnection(clientStream, serverStream []byte, keys KeyStore) Result {
 	if !HasClientHello(clientStream) && HasClientHello(serverStream) {
 		clientStream, serverStream = serverStream, clientStream

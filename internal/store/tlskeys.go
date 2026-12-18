@@ -161,7 +161,7 @@ func tlsPortPtr(v uint16) *uint16 {
 	return &v
 }
 
-// TLSDecryptReport reassembles TCP connections of a capture with stored raw frames and decrypts TLS 1.2/1.3 AES-GCM application data using imported keys.
+// TLSDecryptReport reassembles TCP connections of a capture with stored raw frames and decrypts TLS 1.2/1.3 AES-GCM and ChaCha20-Poly1305 application data using imported keys.
 func (s *Store) TLSDecryptReport(ctx context.Context, captureID int64, limit, offset int) (*model.TLSDecryptReport, error) {
 	out := &model.TLSDecryptReport{Items: []model.TLSSessionDecrypt{}}
 	capture, err := s.GetCapture(ctx, captureID)

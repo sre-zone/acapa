@@ -26,6 +26,9 @@ import (
 	"bytes"
 	"context"
 	"net"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -56,14 +59,14 @@ func dsbTLSFrame(t *testing.T, srcIP, dstIP string, sport, dport uint16, seq uin
 	return testpackets.Build(eth, ip, tcp, gopacket.Payload(payload))
 }
 
-func buildDSBPcapng(t *testing.T, keylog []byte, frames [][]byte) []byte {
+func buildDSBPcapng(t *testing.T, keylogs [][]byte, frames [][]byte) []byte {
 	t.Helper()
 	var buf bytes.Buffer
 	w, err := pcapgo.NewNgWriter(&buf, layers.LinkTypeEthernet)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if keylog != nil {
+	for _, keylog := range keylogs {
 		if err := w.WriteDecryptionSecretsBlock(pcapgo.DSB_SECRETS_TYPE_TLS, keylog); err != nil {
 			t.Fatal(err)
 		}
@@ -88,7 +91,7 @@ func TestWorkerImportsDSBKeysAndDecryptsChaCha(t *testing.T) {
 		dsbTLSFrame(t, "10.0.0.1", "10.0.0.2", 40000, 443, 1000, fixture.ClientStream),
 		dsbTLSFrame(t, "10.0.0.2", "10.0.0.1", 443, 40000, 2000, fixture.ServerStream),
 	}
-	c := env.upload("dsb.pcapng", buildDSBPcapng(t, []byte(fixture.Keylog), frames))
+	c := env.upload("dsb.pcapng", buildDSBPcapng(t, [][]byte{[]byte(fixture.Keylog)}, frames))
 	env.svc.process(context.Background(), c.ID)
 	got, err := env.st.GetCapture(context.Background(), c.ID)
 	if err != nil {
@@ -138,5 +141,59 @@ func TestWorkerWithoutDSBImportsNoKeys(t *testing.T) {
 	}
 	if _, err := pcapfile.ReadDecryptionSecrets(env.uploadPath(c.ID)); err == nil {
 		t.Error("upload file should be removed after completion")
+	}
+}
+
+func TestWorkerImportsMultipleDSBKeylogs(t *testing.T) {
+	env := newTestEnv(t, 1<<20)
+	chacha := testpackets.TLS12ChaCha20Poly1305Fixture()
+	aes := testpackets.TLS12AES128GCMFixture()
+	keylogs := [][]byte{[]byte(chacha.Keylog), []byte(aes.Keylog)}
+	c := env.upload("multi-dsb.pcapng", buildDSBPcapng(t, keylogs, sampleFrames()))
+	env.svc.process(context.Background(), c.ID)
+	got, err := env.st.GetCapture(context.Background(), c.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Status != model.StatusCompleted {
+		t.Fatalf("capture = %+v", got)
+	}
+	summary, err := env.st.TLSKeySummary(context.Background(), c.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if summary.Total != 2 || summary.Labels[tlsdec.LabelClientRandom] != 2 || !slices.Equal(summary.Sources, []string{tlsdec.SourceDSB}) {
+		t.Errorf("key summary = %+v", summary)
+	}
+}
+
+func TestImportDSBKeysScannerErrorIsNonFatal(t *testing.T) {
+	env := newTestEnv(t, 1<<20)
+	// pcapng magic followed by a section header block declaring 28 bytes in a 12-byte file.
+	bad := []byte{0x0a, 0x0d, 0x0d, 0x0a, 0x1c, 0x00, 0x00, 0x00, 0x4d, 0x3c, 0x2b, 0x1a}
+	path := filepath.Join(t.TempDir(), "malformed.pcapng")
+	if err := os.WriteFile(path, bad, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pcapfile.ReadDecryptionSecrets(path); err == nil {
+		t.Fatal("ReadDecryptionSecrets accepted a malformed pcapng")
+	}
+	c := env.upload("malformed.pcapng", bad)
+	if err := env.svc.importDSBKeys(context.Background(), c.ID, path, pcapfile.PCAPNG); err != nil {
+		t.Fatalf("importDSBKeys on scanner error = %v, want nil", err)
+	}
+	summary, err := env.st.TLSKeySummary(context.Background(), c.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if summary.Total != 0 || len(summary.Sources) != 0 {
+		t.Errorf("key summary = %+v, want no keys", summary)
+	}
+	got, err := env.st.GetCapture(context.Background(), c.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Status != model.StatusQueued {
+		t.Errorf("capture status = %q, want queued", got.Status)
 	}
 }
