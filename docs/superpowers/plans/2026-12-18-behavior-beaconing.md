@@ -87,13 +87,18 @@ func behaviorConns(base time.Time, offsets []time.Duration, src, dst string, dpo
 		out = append(out, ConnectionFact{
 			Transport: "TCP", SrcIP: src, DstIP: dst, DstPort: dport,
 			StartNS: int64(base.Add(off).UnixNano()), EndNS: int64(base.Add(off + time.Second).UnixNano()),
-			Bytes: b, Packets: 2, FirstSeq: int64(i + 1),
+			Bytes: b, Packets: 2, FirstSeq: int64(i + 1), SynSeen: true,
 		})
 	}
 	return out
 }
 
 func TestBehaviorBeaconsAndLongConnection(t *testing.T) {
+	for _, id := range []string{"beacon_regular", "beacon_jitter", "long_connection"} {
+		if !ValidRuleID(id) {
+			t.Errorf("ValidRuleID(%q) = false", id)
+		}
+	}
 	base := time.Date(2026, 7, 29, 11, 58, 42, 0, time.UTC)
 	regularOffsets := make([]time.Duration, 8)
 	for i := range regularOffsets {
@@ -136,7 +141,7 @@ func TestBehaviorBeaconsAndLongConnection(t *testing.T) {
 	long := Facts{Connections: []ConnectionFact{{
 		Transport: "TCP", SrcIP: "10.0.0.6", DstIP: "198.51.100.20", DstPort: 443,
 		StartNS: int64(base.UnixNano()), EndNS: int64(base.Add(301 * time.Second).UnixNano()),
-		Bytes: 1024, Packets: 5, FirstSeq: 3,
+		Bytes: 1024, Packets: 5, FirstSeq: 3, SynSeen: true,
 	}}}
 	foundLong := false
 	for _, a := range Report(long, Options{Limit: 100}).Items {
@@ -185,14 +190,31 @@ func TestBehaviorBoundariesAndExclusions(t *testing.T) {
 	if hasRule(Facts{Connections: behaviorConns(base, offsets(8, 60*time.Second), "10.0.0.1", "203.0.113.1", 443, bigSizes)}, "beacon_regular") {
 		t.Error("high size-dispersion beacon triggered")
 	}
-	if hasRule(Facts{Connections: []ConnectionFact{{SrcIP: "10.0.0.1", DstIP: "198.51.100.1", DstPort: 443, StartNS: int64(base.UnixNano()), EndNS: int64(base.Add(299 * time.Second).UnixNano()), Bytes: 100, FirstSeq: 1}}}, "long_connection") {
+	if hasRule(Facts{Connections: []ConnectionFact{{Transport: "TCP", SrcIP: "10.0.0.1", DstIP: "198.51.100.1", DstPort: 443, StartNS: int64(base.UnixNano()), EndNS: int64(base.Add(299 * time.Second).UnixNano()), Bytes: 100, FirstSeq: 1, SynSeen: true}}}, "long_connection") {
 		t.Error("299s connection triggered long_connection")
 	}
-	if hasRule(Facts{Connections: []ConnectionFact{{SrcIP: "10.0.0.1", DstIP: "198.51.100.1", DstPort: 443, StartNS: int64(base.UnixNano()), EndNS: int64(base.Add(301 * time.Second).UnixNano()), Bytes: 8192, FirstSeq: 1}}}, "long_connection") {
+	if hasRule(Facts{Connections: []ConnectionFact{{Transport: "TCP", SrcIP: "10.0.0.1", DstIP: "198.51.100.1", DstPort: 443, StartNS: int64(base.UnixNano()), EndNS: int64(base.Add(301 * time.Second).UnixNano()), Bytes: 8192, FirstSeq: 1, SynSeen: true}}}, "long_connection") {
 		t.Error("8 KiB connection triggered long_connection")
 	}
-	if hasRule(Facts{Connections: []ConnectionFact{{SrcIP: "10.0.0.1", DstIP: "10.0.0.2", DstPort: 443, StartNS: int64(base.UnixNano()), EndNS: int64(base.Add(301 * time.Second).UnixNano()), Bytes: 100, FirstSeq: 1}}}, "long_connection") {
+	if hasRule(Facts{Connections: []ConnectionFact{{Transport: "TCP", SrcIP: "10.0.0.1", DstIP: "10.0.0.2", DstPort: 443, StartNS: int64(base.UnixNano()), EndNS: int64(base.Add(301 * time.Second).UnixNano()), Bytes: 100, FirstSeq: 1, SynSeen: true}}}, "long_connection") {
 		t.Error("private long connection triggered long_connection")
+	}
+	if hasRule(Facts{Connections: behaviorConns(base, offsets(8, 60*time.Second), "10.0.0.1", "203.0.113.1", 443, nil)}, "beacon_regular") == false {
+		t.Fatal("SYN-bearing beacon regression")
+	}
+	noSYN := behaviorConns(base, offsets(8, 60*time.Second), "10.0.0.1", "203.0.113.1", 443, nil)
+	for i := range noSYN {
+		noSYN[i].SynSeen = false
+	}
+	if hasRule(Facts{Connections: noSYN}, "beacon_regular") {
+		t.Error("TCP flows without SYN triggered beacon_regular")
+	}
+	if hasRule(Facts{Connections: []ConnectionFact{{Transport: "TCP", SrcIP: "bad", DstIP: "203.0.113.1", DstPort: 443, StartNS: int64(base.UnixNano()), EndNS: int64(base.Add(301 * time.Second).UnixNano()), Bytes: 100, FirstSeq: 1, SynSeen: true}}}, "long_connection") {
+		t.Error("invalid SrcIP long connection triggered")
+	}
+	badBeacon := behaviorConns(base, offsets(8, 60*time.Second), "bad", "203.0.113.1", 443, nil)
+	if hasRule(Facts{Connections: badBeacon}, "beacon_regular") {
+		t.Error("invalid SrcIP beacon triggered")
 	}
 	if items := Report(Facts{}, Options{Limit: 20}).Items; len(items) != 0 {
 		t.Errorf("empty facts produced alerts: %+v", items)
@@ -259,8 +281,12 @@ func TestBuildConnectionFacts(t *testing.T) {
 		conns[0].Bytes != 120 || conns[0].Packets != 2 || conns[0].EndNS != base.Add(time.Second).UnixNano() {
 		t.Errorf("first TCP connection = %+v", conns[0])
 	}
-	if conns[1].SrcIP != "10.0.0.1" || conns[1].Bytes != 60 || conns[1].DstPort != 8443 {
+	if conns[1].SrcIP != "10.0.0.1" || conns[1].Bytes != 60 || conns[1].DstPort != 8443 || !conns[1].SynSeen {
 		t.Errorf("second TCP connection = %+v", conns[1])
+	}
+	noSyn := buildConnectionFacts([]security.PacketFact{{Seq: 1, TSNs: base.UnixNano(), SrcIP: "10.0.0.1", DstIP: "93.184.216.34", SrcPort: port(50000), DstPort: port(80), Transport: "TCP", TCPFlags: model.TCPFlagPSH | model.TCPFlagACK, WireLen: 60}})
+	if len(noSyn) != 1 || noSyn[0].SynSeen {
+		t.Errorf("non-SYN TCP connection = %+v", noSyn)
 	}
 	if conns[2].Transport != "UDP" || conns[2].Bytes != 150 || conns[2].Packets != 2 || conns[2].DstPort != 53 {
 		t.Errorf("UDP connection = %+v", conns[2])
@@ -534,6 +560,7 @@ type ConnectionFact struct {
 	Bytes     int64
 	Packets   int64
 	FirstSeq  int64
+	SynSeen   bool
 }
 
 type Facts struct {
@@ -1778,12 +1805,24 @@ func init() {
 	}
 }
 
-func publicIP(value string) bool {
+func parseIP(value string) (netip.Addr, bool) {
 	addr, err := netip.ParseAddr(strings.TrimSpace(value))
 	if err != nil {
+		return netip.Addr{}, false
+	}
+	return addr.Unmap(), true
+}
+
+func validIP(value string) bool {
+	_, ok := parseIP(value)
+	return ok
+}
+
+func publicIP(value string) bool {
+	addr, ok := parseIP(value)
+	if !ok {
 		return false
 	}
-	addr = addr.Unmap()
 	return addr.IsGlobalUnicast() && !addr.IsPrivate() && !addr.IsLoopback() &&
 		!addr.IsLinkLocalUnicast() && !addr.IsMulticast() && !addr.IsUnspecified()
 }
@@ -1846,7 +1885,10 @@ func behaviorFilter(c ConnectionFact) string {
 func evaluateBehavior(facts Facts, b *alertBuilder, out *[]model.Alert) {
 	groups := map[string][]ConnectionFact{}
 	for _, c := range facts.Connections {
-		if c.SrcIP == "" || c.DstIP == "" || c.DstPort <= 0 || c.DstPort > 65535 {
+		if !validIP(c.SrcIP) || !validIP(c.DstIP) || c.DstPort <= 0 || c.DstPort > 65535 {
+			continue
+		}
+		if strings.EqualFold(c.Transport, "TCP") && !c.SynSeen {
 			continue
 		}
 		if excludedBehaviorPort(c.DstPort) {
@@ -1921,7 +1963,10 @@ func beaconRule(conns []ConnectionFact, key string, b *alertBuilder, out *[]mode
 }
 
 func longConnectionRule(c ConnectionFact, b *alertBuilder, out *[]model.Alert) {
-	if c.EndNS <= c.StartNS || !publicIP(c.DstIP) {
+	if !validIP(c.SrcIP) || !validIP(c.DstIP) || c.EndNS <= c.StartNS || !publicIP(c.DstIP) {
+		return
+	}
+	if strings.EqualFold(c.Transport, "TCP") && !c.SynSeen {
 		return
 	}
 	duration := c.EndNS - c.StartNS
@@ -2440,6 +2485,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/sre-zone/acapa/internal/model"
 	"github.com/sre-zone/acapa/internal/security"
 )
 
@@ -2469,6 +2515,7 @@ func buildConnectionFacts(packets []security.PacketFact) []security.ConnectionFa
 			continue
 		}
 		key := canonicalConnKey(transport, p.SrcIP, srcPort, p.DstIP, dstPort)
+		syn := transport == "TCP" && p.TCPFlags&model.TCPFlagSYN != 0 && p.TCPFlags&model.TCPFlagACK == 0
 		if idx, ok := active[key]; ok {
 			c := &out[idx]
 			if p.TSNs > c.EndNS {
@@ -2479,12 +2526,16 @@ func buildConnectionFacts(packets []security.PacketFact) []security.ConnectionFa
 			}
 			c.Bytes += p.WireLen
 			c.Packets++
+			if syn {
+				c.SynSeen = true
+			}
 			continue
 		}
 		active[key] = len(out)
 		out = append(out, security.ConnectionFact{
 			Transport: transport, SrcIP: p.SrcIP, DstIP: p.DstIP, DstPort: dstPort,
 			StartNS: p.TSNs, EndNS: p.TSNs, Bytes: p.WireLen, Packets: 1, FirstSeq: p.Seq,
+			SynSeen: transport != "TCP" || syn,
 		})
 	}
 	return out
@@ -7885,3 +7936,15 @@ Expected: PASS（Vitest 25/98；Playwright 25 个验收全部通过，含第 25 
 git add web/src/lib/security.ts web/src/lib/securityWorkflow.test.ts web/src/i18n/messages.ts web/src/i18n/messages.test.ts web/e2e/fixtures.ts web/e2e/acceptance.spec.ts
 git commit -m "feat: label behavior rules and add beacon e2e"
 ```
+
+---
+
+## 执行后修订（2026-12-18）
+
+按 Subagent-driven 方式在 worktree `behavior-beaconing` 执行 2 个任务并 fast-forward 合并到本地 `main`。实现提交：`bbe33f4`（Task 1 连接事实与 3 条行为规则）、`bb011cd`（Task 2 前端 45 条规则标签与第 25 个 e2e）、`4e8ad3c`（终审修复：TCP 行为规则要求观测到客户端 SYN、双端 IP 合法性校验、移除重复规则 ID 注册与补测试）。任务评审 Task 1/2 Approved；整分支终审 With fixes（2 Important：`buildDemoPcap` 35 条无 SYN 单包 HTTP 流被误报为信标；单侧非法 IP 生成不可编译 `ip.addr==bad` 过滤）→ `4e8ad3c` 修复经定向复审全部 ADDRESSED、READY。合并后 `main` 代码提交 `4e8ad3c`；本计划文件代码块已同步，spec §17.29 与路线图同步更新。
+
+### 最终验证（合并后 main，`4e8ad3c`）
+
+- Go：`gofmt`/`go vet` 干净，`go test -count=1 -v ./...` 全通过，顶层 PASS 426、FAIL 0（起点 422；新增 security 2、store 2 个测试函数）；无依赖/迁移变化。
+- 前端：tsc 通过，Vitest 25/98，构建成功，Playwright 25/25（约 1.3 分钟，含第 25 个 `detect periodic beacon behavior`）。
+- 限制与裁决：TCP 行为分析要求 SYN 握手（中段抓包无 SYN 不检）；UDP 按 5 元组单连接；阈值/排除端口固定不可配置；告警过滤含 `ip.addr` 双端与 `port==`（未限定 tcp/udp）；无鉴权。
