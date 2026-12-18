@@ -111,6 +111,20 @@ func TestParseNoBodyStatusCloseDelimitedAndPartial(t *testing.T) {
 	}
 }
 
+func TestParseZeroContentLengthResponses(t *testing.T) {
+	stream := []byte("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\nHTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\nnext")
+	resps := ParseStream(stream, false)
+	if len(resps) != 2 || resps[0].BodyLen != 0 || string(resps[1].Body) != "next" {
+		t.Fatalf("zero content-length responses = %+v", resps)
+	}
+
+	invalid := []byte("HTTP/1.1 200 OK\r\nContent-Length: nope\r\n\r\nHTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\nmore")
+	resps = ParseStream(invalid, false)
+	if len(resps) != 2 || resps[0].BodyLen != 0 || string(resps[1].Body) != "more" {
+		t.Fatalf("invalid content-length responses = %+v", resps)
+	}
+}
+
 func TestHelpersAndPreview(t *testing.T) {
 	if !StartsWithRequest([]byte("GET / HTTP/1.1\r\n")) || !StartsWithResponse([]byte("HTTP/1.1 200")) {
 		t.Error("HTTP start detection failed")

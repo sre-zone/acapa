@@ -233,7 +233,8 @@ func ParseStream(data []byte, isRequest bool) []Message {
 		msg.ContentType = headers["content-type"]
 		msg.ContentEncoding = headers["content-encoding"]
 		msg.UserAgent = headers["user-agent"]
-		if rawLen := headers["content-length"]; rawLen != "" {
+		rawLen, hasContentLength := headers["content-length"]
+		if hasContentLength {
 			if n, err := strconv.Atoi(rawLen); err == nil && n >= 0 {
 				msg.ContentLength = n
 			}
@@ -260,7 +261,7 @@ func ParseStream(data []byte, isRequest bool) []Message {
 			next = bodyStart + consumed
 		case !isRequest && (msg.StatusCode == 204 || msg.StatusCode == 304):
 			next = bodyStart
-		case msg.ContentLength > 0:
+		case hasContentLength:
 			if msg.ContentLength <= len(remaining) {
 				body = remaining[:msg.ContentLength]
 				next = bodyStart + msg.ContentLength
