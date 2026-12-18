@@ -10412,3 +10412,12 @@ Expected: PASS（Vitest 25/98；Playwright 26/26 通过，含新增 `detect PQC 
 git add web/src/api/types.ts web/src/pages/workspace/AppTLS/index.tsx web/src/lib/app.test.ts web/src/i18n/messages.ts web/src/i18n/messages.test.ts web/e2e/fixtures.ts web/e2e/acceptance.spec.ts
 git commit -m "feat: show TLS JA3S and PQC/ShangMi metadata in UI and e2e"
 ```
+
+### 执行后修订
+
+按 Subagent-driven 方式在 worktree `tls-ja3s-pqc` 执行 2 个任务并 fast-forward 合并到本地 `main`。实现提交：`844f8fc`（Task 1 TLS JA3S/key_share/PQC 与国密编码识别、迁移 013、持久化/报告与测试）、`462f134`（Task 2 TLS 页 JA3S/密钥交换/算法特性与 KPI、`tls-crypto.pcap` 夹具与第 26 个验收）。任务评审 Task 1 Spec PASS / Quality PASS、Task 2 Spec PASS / Quality PASS；整分支终审 No Critical / No Important，Ready to merge Yes（记录 Minor 可选后续：store 测试未独立覆盖仅客户端 PQC/SM 提示、升级测试未插入 pre-013 行验证默认值、JA3S 未单独测 GREASE、第 26 个 e2e 包数断言与 KPI 数值可加强）。合并后 `main` 代码提交 `462f134`；本计划文件代码块与实现一致无需改写，spec §17.34 与路线图同步更新。
+
+### 最终验证（合并后 main，`462f134`）
+
+- 后端：`gofmt -l internal cmd` 无输出，`go vet ./...` 通过，`go test ./...` 全部包通过（顶层 452 个测试 PASS；新增 `TestParseTLSJA3SAndCryptoMetadata`、`TestTLSReportJA3SAndCryptoFlags`，扩展 `TestReportMarkdown`）。
+- 前端：`npx tsc --noEmit` 通过，Vitest 25 文件/98 测试通过，Playwright 26/26 通过（新增 `detect PQC and ShangMi TLS handshakes`）。
