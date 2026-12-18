@@ -35,6 +35,7 @@ var maxHTTP2Transactions = 65536
 
 type http2Item struct {
 	firstSeq            int64
+	flowIndex           int
 	firstTSNs, lastTSNs int64
 	h2                  http2.Transaction
 	tx                  model.HTTP2Transaction
@@ -107,13 +108,13 @@ outer:
 		if !http2.StartsWithPreface(clientStream) {
 			continue
 		}
-		for _, tx := range http2.ParseConnection(clientStream, serverStream) {
+		for flowIndex, tx := range http2.ParseConnection(clientStream, serverStream) {
 			if len(items) >= limit {
 				break outer
 			}
 			cp, sp := clientPort, serverPort
 			items = append(items, http2Item{
-				firstSeq: f.firstSeq, firstTSNs: f.firstTSNs, lastTSNs: f.lastTSNs, h2: tx,
+				firstSeq: f.firstSeq, flowIndex: flowIndex, firstTSNs: f.firstTSNs, lastTSNs: f.lastTSNs, h2: tx,
 				tx: model.HTTP2Transaction{
 					StreamID: tx.StreamID, ClientIP: clientIP, ClientPort: &cp, ServerIP: serverIP, ServerPort: &sp,
 					Encrypted: encrypted, Method: tx.Method, Scheme: tx.Scheme, Authority: tx.Authority, Path: tx.Path,

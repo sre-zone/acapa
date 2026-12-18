@@ -397,7 +397,7 @@ func (s *Store) captureHasHTTP2Candidate(ctx context.Context, captureID int64) (
 }
 
 func extractHTTP2Analysis(out *analysisResult, items []http2Item) {
-	for i, item := range items {
+	for _, item := range items {
 		if len(out.credentials) >= maxAnalysisCredentials && len(out.files) >= maxAnalysisFiles {
 			break
 		}
@@ -410,7 +410,7 @@ func extractHTTP2Analysis(out *analysisResult, items []http2Item) {
 		if tx.ServerPort != nil {
 			serverPort = *tx.ServerPort
 		}
-		seq := item.firstSeq + int64(i*2)
+		seq := item.firstSeq + int64(item.flowIndex*2)
 		requestSeen := item.h2.Method != "" || item.h2.Path != "" || item.h2.Authority != "" || len(item.h2.RequestHeaders) > 0 || item.h2.RequestBodyLen > 0
 		if requestSeen {
 			creds, _ := app.ExtractHTTPParts(item.h2.RequestHeaders, item.h2.RequestBody, item.h2.Path, true)

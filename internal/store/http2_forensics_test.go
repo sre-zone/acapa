@@ -25,6 +25,7 @@ package store
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"testing"
 
 	"github.com/sre-zone/acapa/internal/model"
@@ -210,5 +211,91 @@ func TestHTTP2ForensicsSkipsTruncatedResponseFile(t *testing.T) {
 	}
 	if !foundCookie {
 		t.Errorf("truncated HTTP/2 response missing set-cookie credential: %+v", creds.Items)
+	}
+}
+
+func TestHTTP2ForensicsMissingEndStreamSkipsFile(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	c := createCapture(t, s, "h2-no-end-stream")
+	if err := s.StartCapture(ctx, c.ID, "pcap", 1, "Ethernet"); err != nil {
+		t.Fatal(err)
+	}
+	client := append([]byte(testpackets.H2ClientPreface), testpackets.H2SettingsFrame()...)
+	client = append(client, testpackets.H2HeadersFrame(1, [][2]string{
+		{":method", "GET"}, {":scheme", "http"}, {":authority", "cut.example"}, {":path", "/cut"},
+	}, true)...)
+	server := append(testpackets.H2SettingsFrame(), testpackets.H2HeadersFrame(1, [][2]string{
+		{":status", "200"}, {"content-type", "application/octet-stream"},
+		{"content-disposition", `attachment; filename="cut.bin"`}, {"set-cookie", "sid=cut-session"},
+	}, false)...)
+	server = append(server, testpackets.H2DataFrame(1, []byte("partial-data"), false)...)
+	var rows []PacketRow
+	rows = append(rows, tlsStreamRows("10.2.2.1", "10.2.2.2", 42000, 80, 1000, client, 1, t)...)
+	rows = append(rows, tlsStreamRows("10.2.2.2", "10.2.2.1", 80, 42000, 2000, server, 100, t)...)
+	if err := s.InsertBatch(ctx, c.ID, rows, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.FinishCapture(ctx, c.ID, model.StatusCompleted, ""); err != nil {
+		t.Fatal(err)
+	}
+	files, err := s.FileReport(ctx, c.ID, 100, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if files.Total != 0 {
+		t.Fatalf("unterminated HTTP/2 response produced file: %+v", files.Items)
+	}
+}
+
+func TestHTTP2ForensicsPerFlowSequence(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	c := createCapture(t, s, "h2-seq")
+	if err := s.StartCapture(ctx, c.ID, "pcap", 1, "Ethernet"); err != nil {
+		t.Fatal(err)
+	}
+	build := func(users ...string) ([]byte, []byte) {
+		client := append([]byte(testpackets.H2ClientPreface), testpackets.H2SettingsFrame()...)
+		server := append([]byte(nil), testpackets.H2SettingsFrame()...)
+		for i, user := range users {
+			id := uint32(i*2 + 1)
+			auth := "Basic " + base64.StdEncoding.EncodeToString([]byte(user+":pw"))
+			client = append(client, testpackets.H2HeadersFrame(id, [][2]string{
+				{":method", "GET"}, {":scheme", "http"}, {":authority", "seq.example"}, {":path", "/" + user},
+				{"authorization", auth},
+			}, true)...)
+			server = append(server, testpackets.H2HeadersFrame(id, [][2]string{{":status", "200"}}, true)...)
+		}
+		return client, server
+	}
+	client1, server1 := build("first", "second")
+	client2, server2 := build("third", "fourth")
+	var rows []PacketRow
+	rows = append(rows, tlsStreamRows("10.2.3.1", "10.2.3.2", 43000, 80, 1000, client1, 1, t)...)
+	rows = append(rows, tlsStreamRows("10.2.3.2", "10.2.3.1", 80, 43000, 2000, server1, 100, t)...)
+	rows = append(rows, tlsStreamRows("10.2.4.1", "10.2.4.2", 44000, 80, 1000, client2, 10, t)...)
+	rows = append(rows, tlsStreamRows("10.2.4.2", "10.2.4.1", 80, 44000, 2000, server2, 110, t)...)
+	if err := s.InsertBatch(ctx, c.ID, rows, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.FinishCapture(ctx, c.ID, model.StatusCompleted, ""); err != nil {
+		t.Fatal(err)
+	}
+	creds, err := s.CredentialReport(ctx, c.ID, 100, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]int64{"first": 1, "second": 3, "third": 10, "fourth": 12}
+	got := map[string]int64{}
+	for _, cred := range creds.Items {
+		if cred.Source == "http_basic" {
+			got[cred.Username] = cred.Seq
+		}
+	}
+	for user, seq := range want {
+		if got[user] != seq {
+			t.Errorf("credential %q seq = %d, want %d (all=%+v)", user, got[user], seq, creds.Items)
+		}
 	}
 }

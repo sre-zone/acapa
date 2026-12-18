@@ -52,6 +52,8 @@ const (
 	maxStreamsPerConnection = 4096
 	maxBodyBytes            = 1 << 20
 	maxTotalBodyBytes       = 8 << 20
+	maxStreamHeaderBytes    = 64 << 10
+	maxTotalHeaderBytes     = 512 << 10
 )
 
 // Transaction is one HTTP/2 request/response pair or partial exchange on a stream.
@@ -79,30 +81,37 @@ type Transaction struct {
 }
 
 type streamState struct {
-	t             Transaction
-	requestSeen   bool
-	responseSeen  bool
-	reqPreview    []byte
-	respPreview   []byte
-	reqHeaders    map[string]string
-	respHeaders   map[string]string
-	reqBody       []byte
-	respBody      []byte
-	reqTruncated  bool
-	respTruncated bool
+	t               Transaction
+	requestSeen     bool
+	responseSeen    bool
+	reqEnded        bool
+	respEnded       bool
+	reqPreview      []byte
+	respPreview     []byte
+	reqHeaders      map[string]string
+	respHeaders     map[string]string
+	reqHeaderBytes  int
+	respHeaderBytes int
+	reqBody         []byte
+	respBody        []byte
+	reqTruncated    bool
+	respTruncated   bool
 }
 
 type connectionParser struct {
-	streams     map[uint32]*streamState
-	clientDec   *hpack.Decoder
-	serverDec   *hpack.Decoder
-	clientPend  uint32
-	serverPend  uint32
-	clientBlock []byte
-	serverBlock []byte
-	clientEnd   bool
-	serverEnd   bool
-	bodyBytes   int
+	streams      map[uint32]*streamState
+	clientDec    *hpack.Decoder
+	serverDec    *hpack.Decoder
+	clientPend   uint32
+	serverPend   uint32
+	clientBlock  []byte
+	serverBlock  []byte
+	clientEnd    bool
+	serverEnd    bool
+	clientBroken bool
+	serverBroken bool
+	bodyBytes    int
+	headerBytes  int
 }
 
 func (p *connectionParser) stream(id uint32) *streamState {
@@ -173,7 +182,7 @@ func (p *connectionParser) applyHeaders(request bool, streamID uint32, block []b
 	}
 	for _, field := range fields {
 		if !strings.HasPrefix(field.Name, ":") {
-			addHeader(st, request, field.Name, field.Value)
+			p.addHeader(st, request, field.Name, field.Value)
 		}
 		switch field.Name {
 		case ":method":
@@ -213,44 +222,48 @@ func (p *connectionParser) applyHeaders(request bool, streamID uint32, block []b
 	}
 	if request && endStream {
 		st.requestSeen = true
+		st.reqEnded = true
 	}
-	if !request && !st.responseSeen {
+	if !request {
 		st.responseSeen = true
+		if endStream {
+			st.respEnded = true
+		}
 	}
 }
 
-func addHeader(st *streamState, request bool, name, value string) {
+func (p *connectionParser) addHeader(st *streamState, request bool, name, value string) {
 	name = strings.ToLower(strings.TrimSpace(name))
 	if name == "" {
 		return
 	}
-	if request {
-		if st.reqHeaders == nil {
-			st.reqHeaders = map[string]string{}
-		}
-		if old, ok := st.reqHeaders[name]; ok {
-			sep := ", "
-			if name == "cookie" || name == "set-cookie" {
-				sep = "; "
-			}
-			st.reqHeaders[name] = old + sep + value
-			return
-		}
-		st.reqHeaders[name] = value
-		return
+	headers, used := &st.reqHeaders, &st.reqHeaderBytes
+	if !request {
+		headers, used = &st.respHeaders, &st.respHeaderBytes
 	}
-	if st.respHeaders == nil {
-		st.respHeaders = map[string]string{}
+	if *headers == nil {
+		*headers = map[string]string{}
 	}
-	if old, ok := st.respHeaders[name]; ok {
-		sep := ", "
+	add := len(name) + len(value) + 2
+	sep := ""
+	if old, ok := (*headers)[name]; ok {
+		sep = ", "
 		if name == "cookie" || name == "set-cookie" {
 			sep = "; "
 		}
-		st.respHeaders[name] = old + sep + value
+		add = len(sep) + len(value)
+		_ = old
+	}
+	if *used+add > maxStreamHeaderBytes || p.headerBytes+add > maxTotalHeaderBytes {
 		return
 	}
-	st.respHeaders[name] = value
+	if sep != "" {
+		(*headers)[name] += sep + value
+	} else {
+		(*headers)[name] = value
+	}
+	*used += add
+	p.headerBytes += add
 }
 
 func (p *connectionParser) appendBody(st *streamState, request bool, chunk []byte) {
@@ -288,13 +301,22 @@ func (p *connectionParser) appendBody(st *streamState, request bool, chunk []byt
 }
 
 func (p *connectionParser) parseDirection(data []byte, request bool) {
-	for off := 0; off+9 <= len(data); {
+	off := 0
+	for off+9 <= len(data) {
 		length := int(data[off])<<16 | int(data[off+1])<<8 | int(data[off+2])
 		typ := data[off+3]
 		flags := data[off+4]
 		streamID := binary.BigEndian.Uint32(data[off+5:off+9]) & 0x7fffffff
 		off += 9
 		if length > len(data)-off {
+			if st := p.streams[streamID]; st != nil {
+				if request {
+					st.reqTruncated = true
+				} else {
+					st.respTruncated = true
+				}
+			}
+			p.markDirectionBroken(request)
 			break
 		}
 		payload := data[off : off+length]
@@ -371,6 +393,7 @@ func (p *connectionParser) parseDirection(data []byte, request bool) {
 				p.appendBody(st, true, chunk)
 				if flags&flagEndStream != 0 {
 					st.requestSeen = true
+					st.reqEnded = true
 				}
 			} else {
 				st.t.ResponseBodyLen += len(chunk)
@@ -378,11 +401,23 @@ func (p *connectionParser) parseDirection(data []byte, request bool) {
 				p.appendBody(st, false, chunk)
 				if flags&flagEndStream != 0 {
 					st.responseSeen = true
+					st.respEnded = true
 				}
 			}
 		case framePushPromise:
 			continue
 		}
+	}
+	if off != len(data) {
+		p.markDirectionBroken(request)
+	}
+}
+
+func (p *connectionParser) markDirectionBroken(request bool) {
+	if request {
+		p.clientBroken = true
+	} else {
+		p.serverBroken = true
 	}
 }
 
@@ -443,8 +478,8 @@ func ParseConnection(clientStream, serverStream []byte) []Transaction {
 		t.ResponseHeaders = st.respHeaders
 		t.RequestBody = append([]byte(nil), st.reqBody...)
 		t.ResponseBody = append([]byte(nil), st.respBody...)
-		t.RequestTruncated = st.reqTruncated
-		t.ResponseTruncated = st.respTruncated
+		t.RequestTruncated = st.reqTruncated || (len(st.reqBody) > 0 && (!st.reqEnded || p.clientBroken))
+		t.ResponseTruncated = st.respTruncated || (len(st.respBody) > 0 && (!st.respEnded || p.serverBroken))
 		out = append(out, t)
 	}
 	return out

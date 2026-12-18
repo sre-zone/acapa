@@ -365,3 +365,58 @@ func TestParseConnectionBodyCaps(t *testing.T) {
 		t.Errorf("small request body = %q truncated %v", tx.RequestBody, tx.RequestTruncated)
 	}
 }
+
+func TestParseConnectionIncompleteStreamsTruncated(t *testing.T) {
+	respHeaders := [][2]string{{":status", "200"}, {"content-type", "application/octet-stream"}}
+	t.Run("response without END_STREAM", func(t *testing.T) {
+		server := append(testpackets.H2SettingsFrame(), testpackets.H2HeadersFrame(1, respHeaders, false)...)
+		server = append(server, testpackets.H2DataFrame(1, []byte("partial"), false)...)
+		txs := ParseConnection([]byte(testpackets.H2ClientPreface), server)
+		if len(txs) != 1 || !txs[0].ResponseTruncated {
+			t.Fatalf("response without END_STREAM = %+v, want truncated", txs)
+		}
+	})
+	t.Run("response cut mid DATA frame", func(t *testing.T) {
+		data := testpackets.H2DataFrame(1, []byte("partial-payload"), true)
+		server := append(testpackets.H2SettingsFrame(), testpackets.H2HeadersFrame(1, respHeaders, false)...)
+		server = append(server, data[:len(data)-4]...)
+		txs := ParseConnection([]byte(testpackets.H2ClientPreface), server)
+		if len(txs) != 1 || !txs[0].ResponseTruncated {
+			t.Fatalf("response cut mid frame = %+v, want truncated", txs)
+		}
+	})
+	t.Run("request without END_STREAM", func(t *testing.T) {
+		client := append([]byte(testpackets.H2ClientPreface), testpackets.H2SettingsFrame()...)
+		client = append(client, testpackets.H2HeadersFrame(1, [][2]string{
+			{":method", "POST"}, {":scheme", "http"}, {":authority", "a"}, {":path", "/up"},
+		}, false)...)
+		client = append(client, testpackets.H2DataFrame(1, []byte("unterminated"), false)...)
+		txs := ParseConnection(client, nil)
+		if len(txs) != 1 || !txs[0].RequestTruncated || txs[0].ResponseTruncated {
+			t.Fatalf("request without END_STREAM = %+v, want request truncated only", txs)
+		}
+	})
+}
+
+func TestParseConnectionHeaderByteCap(t *testing.T) {
+	big := strings.Repeat("b", 30<<10)
+	var server bytes.Buffer
+	server.Write(testpackets.H2SettingsFrame())
+	for i := 0; i < 4; i++ {
+		server.Write(testpackets.H2HeadersFrame(1, [][2]string{{":status", "200"}, {"x-big", big}}, i == 3))
+	}
+	txs := ParseConnection([]byte(testpackets.H2ClientPreface), server.Bytes())
+	if len(txs) != 1 {
+		t.Fatalf("got %d transactions, want 1", len(txs))
+	}
+	got := len(txs[0].ResponseHeaders["x-big"])
+	if got == 0 {
+		t.Fatalf("expected first header value retained")
+	}
+	if got > maxStreamHeaderBytes {
+		t.Fatalf("retained header bytes = %d, want <= %d", got, maxStreamHeaderBytes)
+	}
+	if got >= 3*len(big) {
+		t.Fatalf("retained header bytes = %d, expected cap to drop repeated values", got)
+	}
+}
