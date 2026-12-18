@@ -836,7 +836,7 @@ v1 的 6 份计划（后端基础、解析引擎两期、应用层协议、入�
 | 4. TCP/UDP 流与取证基础 | 4a（第 13 份计划）：TCP/UDP 流聚合（状态/RTT/重传/排序）、Follow Stream 重组与 API、前端流分析与追踪流抽屉；4b（第 14 份计划）：主机清单/取证页面（主机/ARP/DHCP 浏览、搜索与数据包下钻，凭据/文件页已在第 12 份计划交付） | 4a **已完成**（第 13 份计划，2026-12-17 合并，提交 `bfbaacb`）；4b **已完成**（第 14 份计划，2026-12-17 合并，提交 `4ecf8ba`） |
 | 5. 安全分析与研判 | 5a（第 15 份计划）：内置安全诊断规则引擎（9 条规则）、IoC/ATT&CK 映射、态势摘要、资产风险榜与前端安全态势页面；5b-1（第 16 份计划）：研判裁决/备注持久化、抑制规则 CRUD 与报告集成、前端研判抽屉与抑制规则页签；5b-2（第 17 份计划）：案件管理、证据导出（Markdown/JSON）与审计追踪、前端案件/审计页签；5b-3（第 18 份计划）：扩展检测规则（ICMP 扫描/弱 TLS 密码套件/大流量外传）与资产/IoC 置信度评分、前端置信度列 | 5a **已完成**（第 15 份计划，2026-12-17 合并，提交 `15b06d1`）；5b-1 **已完成**（第 16 份计划，2026-12-17 合并，提交 `e25b54f`）；5b-2 **已完成**（第 17 份计划，2026-12-17 合并，提交 `9d1adb4`）；5b-3 **已完成**（第 18 份计划，2026-12-17 合并，提交 `945c9dc`） |
 | 6. 报告与平台能力 | 6a（第 19 份计划）：综合报告导出（Markdown/HTML/JSON/CSV/pcap/IoC）与前端分析报告页；6b-1（第 20 份计划）：工作区换文件、顶部吞吐缩略时间轴、帮助页面；6b-2a（第 21 份计划）：i18n 基础设施、语言切换与首页/工作区壳层翻译；6b-2b（第 22 份计划）：数据包工作台与流量分析页面翻译（总览/数据包/协议分层/会话端点/流/图表/拓扑）；6b-2c-1（第 23 份计划）：共享标签/格式化辅助与主机清单/分析报告/帮助页面翻译；6b-2c-2（第 24 份计划）：应用层页面（DNS/HTTP/TLS/凭据/文件）翻译；6b-2c-3（第 25 份计划）：安全态势页翻译、本地化选项切换与全站语言验收；6c-1（第 26 份计划）：TLS 密钥导入与 TLS 1.2/1.3 AES-GCM 解密（密钥管理 API、解密报告与 TLS 页解密面板）；6c-2（第 27 份计划）：HTTP/2 明文还原（HPACK 解码与 HTTP/2 事务）；6c-3（第 28 份计划）：pcapng DSB 密钥块与 ChaCha20-Poly1305 TLS 解密 | 6a **已完成**（第 19 份计划，2026-12-17 合并，提交 `59ead4a`）；6b-1 **已完成**（第 20 份计划，2026-12-17 合并，提交 `e9fdbf9`）；6b-2a **已完成**（第 21 份计划，2026-12-17 合并，提交 `919c9d0`）；6b-2b **已完成**（第 22 份计划，2026-12-17 合并，提交 `5526255`）；6b-2c-1 **已完成**（第 23 份计划，2026-12-17 合并，提交 `bfbf9fc`）；6b-2c-2 **已完成**（第 24 份计划，2026-12-17 合并，提交 `b7ad62c`）；6b-2c-3 **已完成**（第 25 份计划，2026-12-17 合并，提交 `6678036`）；6c-1 **已完成**（第 26 份计划，2026-12-18 合并，提交 `7595d12`）；6c-2 **已完成**（第 27 份计划，2026-12-18 合并，提交 `3d7f89e`）；6c-3 **已完成**（第 28 份计划，2026-12-18 合并，提交 `3f38b67`） |
-| 7. PacketLens 对标补全 | 6d-1（第 29 份计划）：HTTP/1.1 流式还原、响应体解压/预览与解密流量回灌 HTTP 事务；6d-2a（第 30 份计划）：HTTP 敏感信息提取扩展与解密 HTTP/1.1 凭据/文件/安全回灌；6d-2b（第 31 份计划）：Telnet/SMTP/POP3/IMAP/IRC/Redis/SNMP/RADIUS/MQTT/LDAP 凭据与 TFTP/SMB 文件提取；6d-3（待规划）：GeoIP/ASN、本地 IoC 库/白名单与外部情报；6d-4（待规划）：40+ 安全规则扩充；6d-5（待规划）：容器格式、正则过滤、报告导出补齐 | 6d-1 **已完成**（第 29 份计划，2026-12-18 合并，提交 `70395ad`）；6d-2a **已完成**（第 30 份计划，2026-12-18 合并，提交 `8418c40`）；6d-2b **已完成**（第 31 份计划，2026-12-18 合并，提交 `422b9f7`）；其余待规划 |
+| 7. PacketLens 对标补全 | 6d-1（第 29 份计划）：HTTP/1.1 流式还原、响应体解压/预览与解密流量回灌 HTTP 事务；6d-2a（第 30 份计划）：HTTP 敏感信息提取扩展与解密 HTTP/1.1 凭据/文件/安全回灌；6d-2b（第 31 份计划）：Telnet/SMTP/POP3/IMAP/IRC/Redis/SNMP/RADIUS/MQTT/LDAP 凭据与 TFTP/SMB 文件提取；6d-3（第 32 份计划）：GeoIP/ASN、本地 IoC 库/白名单与威胁情报页面；6d-4（待规划）：40+ 安全规则扩充；6d-5（待规划）：容器格式、正则过滤、报告导出补齐 | 6d-1 **已完成**（第 29 份计划，2026-12-18 合并，提交 `70395ad`）；6d-2a **已完成**（第 30 份计划，2026-12-18 合并，提交 `8418c40`）；6d-2b **已完成**（第 31 份计划，2026-12-18 合并，提交 `422b9f7`）；6d-3 **计划已编写**（第 32 份计划，2026-12-18，待执行）；其余待规划 |
 
 ### 17.1 阶段 1：解析事实与数据模型扩展
 
@@ -1840,3 +1840,42 @@ TCP 异常以方向流 `(src_ip, src_port, dst_ip, dst_port)` 为状态单位，
 - `AppCredentials/index.tsx`：新增 10 个来源颜色，行 key 增加 `detail`/`password`/`encrypted` 避免同一 token 不同字段重复；`AppFiles` 来源列继续显示原始 `tftp`/`smb`。
 - e2e：`fixtures.ts` 新增 `buildProtocolsPcap()` 4 帧（SNMP community `public`、Redis `AUTH secret`、TFTP RRQ `payload.exe`、TFTP DATA 含 `MZ\x90\x00protocol payload`）；`credentialFilter` 对 `snmp`/`radius` 使用 `udp.port`、其他保持 `tcp.port`；`app.files.subtitle` 中英更新为 HTTP/TFTP/SMB/TLS 解密来源；第 22 个中文用例 `extract protocol credentials and TFTP files` 上传 `protocols.pcap` → 明文凭据页 2 行含 `Redis`/`(default)`/`secret`/`SNMP`/`(community)`/`public` → 文件页唯一 `payload.exe` 来源 `tftp` 下载字节含 `protocol payload` → 态势研判页可见“可疑文件传输”；既有 21 个验收保留。
 - 本阶段限制：协议提取仅针对明文 TCP/UDP（TLS 内非 HTTP 协议不解析）；仅查询时分析，未写入 `capture_credentials`/`capture_files` 表；TCP 凭据使用流级首时间戳与 `firstSeq+i` 合成序号，文件使用 `lastTSNs`/`firstSeq` 近似；TFTP 仅连续 block 重组（重复/乱序块忽略、缺请求/缺终止短块不落文件，单文件 1 MiB，最多跟踪 128 个 transfer）；SMB2 仅未压缩 NBSS/直连帧的 WRITE 请求/READ 响应单消息数据（不处理 SMB1、加密、压缩、跨消息分片、compound request）；共享总上限 4096 凭据/256 文件/8 MiB 文件数据；被跟踪 TFTP 端点的 UDP 载荷按原始字节计入 16 MiB 预算；HTTP 敏感开启的 64 KiB JSON 上限等 6d-2a 限制不变；协议谓词按 service 或端口匹配（TFTP 数据包位于临时端口时仅初始请求匹配 `service=tftp/port=69`）；无缓存、无鉴权。
+
+### 17.26 阶段 6d-3：GeoIP/ASN、本地 IoC 库与威胁情报页面（第 32 份计划）
+
+本阶段对标 PacketLens 威胁研判：新增全局本地 IoC 库、白名单与 GeoIP/ASN 离线数据（SQLite 新表，可导入/替换/清空），从每捕获的主机/DNS/HTTP/TLS/证书/提取文件构建指标集，结合本地库、安全告警 IoC 与内网分类离线评分，提供外部情报查询链接；主机清单增加 Geo/ASN 列；前端新增“威胁情报”页面与第 23 个 Playwright 验收。**不新增 Go/前端依赖，新增迁移 010（仅创建 `intel_iocs`/`intel_allowlist`/`intel_geo` 三张全局表，不修改既有表）**；外部情报仅生成查询链接，不发起网络请求；无鉴权、无缓存。
+
+#### 17.26.1 本地情报解析与匹配包（`internal/intel`）
+
+- `DetectKind(value)`：IPv4/IPv6 与 CIDR（`netip.ParseAddr/ParsePrefix`）→ `ip`；`http://`/`https://` → `url`；32 位十六进制 → `ja3`；40/64 位十六进制 → `hash`；常见文件后缀（`.exe/.dll/.bin/.ps1/.bat/.cmd/.js/.jar/.msi/.doc/.docx/.pdf/.zip/.txt/.sh/.py/.php/.asp/.aspx/.jsp/.vbs/.scr/.so/.elf/.apk/.iso/.img`，不含 `.com` 以免误判域名）→ `file`；合法域名正则（标签字母数字下划线连字符，点分多标签）→ `domain`；否则空串。
+- `ParseList(text)`：按行解析，忽略空行、`#`/`//` 注释；每行按 `, ; Tab |` 分词并去除引号，对每个字段调用 `DetectKind`，有效字段生成 `IoCInput{Kind,Value}`，整行无有效字段计入 skipped；用于本地 IoC 库与白名单。
+- `MatchList(entries, kind, value)`：IP 支持精确规范化（`Unmap`）与 CIDR 包含（返回 `cidr:<prefix>`/`ip:<addr>`）；域名大小写不敏感、去尾点，支持精确与父域后缀（`a.b.evil.example` 命中 `evil.example`）；其余类型（hash/ja3/ja4/file/cert/url）按值大小写不敏感相等，不限制条目类别（32 字节哈希可匹配文件/证书哈希）。
+- `ParseGeoIP(text)`：按 `, ; Tab |` 解析 `cidr,country,country_code,asn,org`；跳过表头 `cidr`/`network` 与非法/空字段行计入 skipped；单 IP 转 /32 或 /128 前缀并 `Masked()`；`NewGeoDB` 按前缀位数降序稳定排序，`Lookup` 返回首个包含地址的最长前缀 `GeoInfo`；`ClassifyIP` 标记 Private/Loopback/Link-Local/Multicast/Unspecified。
+- 测试：`TestDetectKind`、`TestParseList`、`TestMatchList`、`TestParseGeoIPAndLookup`。
+
+#### 17.26.2 本地库、Intel 报告与主机 GeoIP 富化（`internal/model`、`internal/store`）
+
+- 迁移 `010_intel.sql`：`intel_iocs(id, kind, value, note, created_at)`+value 索引、`intel_allowlist(id, kind, value, note, created_at)`+value 索引、`intel_geo(id, cidr, country, country_code, asn, org, created_at)`+cidr 索引；既有表不变；`store_test.go` 表清单与迁移数更新为 10。
+- `model/intel.go`：`IntelLink`、`IntelIndicator{value,kind,sources,level,score,confidence,signals,techniques,country,country_code,asn,org,internal,allowlisted,local_match,local_note,external_urls}`、`IntelSummary{total,local_matches,allowlisted,internal,public,by_kind,by_level}`、`IntelLibraries{iocs,allowlist,geoip}`、`IntelReport{total,summary,libraries,items}`、`IntelImportResult{imported,skipped,total}`；`HostStat` 增加 `country/country_code/asn/org/internal` JSON 字段。
+- `store/intel.go`：`ImportIocs/ImportAllowlist/ImportGeoIP(ctx, text, mode)` 支持 append（默认）/replace（事务内清空后插入），返回导入/跳过/总数；`ClearIocs/ClearAllowlist/ClearGeoIP` 事务外删除；`IntelReport(ctx, captureID, kind, level, query, limit, offset)`：
+  - 采集指标（按 kind+value 合并 sources）：`capture_hosts` IP（host）、DNS qname（dns）、HTTP host（去端口）与 `http://host+uri` URL（http）、TLS SNI/JA3/JA4（tls）、证书 SHA-256 与去通配符 SubjectCN（tls_cert）、`FileReport` 文件名与 SHA-256（file）；上限 hosts 20000、DNS/HTTP 各 5000、files 1000。
+  - 结合 `SecurityReport` IoC（按 value 小写匹配）写入 level/score/confidence/signals/techniques；IP 调用 `ClassifyIP` 与 GeoDB Lookup 填充 country/code/asn/org/internal。
+  - 评分覆盖顺序：安全告警基础 → 本地 IoC 命中（`LocalMatch=true`、level `critical`、score 100、confidence 95、追加 `local_ioc`）→ 白名单（`Allowlisted=true`、level `allow`、score 0、confidence 100、追加 `allowlisted`，优先于本地 IoC）→ 仍为 clean 且内网（level `internal`、confidence 50、追加 `internal`），否则保留 clean(30)；外部链接按 kind 生成 AbuseIPDB/VirusTotal/Shodan/URLhaus 查询 URL。
+  - 汇总按全量指标计算；过滤 kind/level/q 后按 level 序（critical/high/medium/low/info/internal/clean/allow）→ score 降序 → value → kind 排序；`limit<=0` 返回汇总与空 `items`；分页使用 `paginate`。
+- `store/facts.go`：`HostStats` 读取 `geoDB`（`loadIntelLists` 读取 `intel_geo`）补全每个主机的 `country/country_code/asn/org/internal`（内网无 GeoIP 时 country 为分类标签如 Private）。
+- 测试：`TestImportAndIntelReport`（导入 GeoIP/IoC/白名单 + 追加/替换/清空；捕获含 hosts 10.0.0.1/8.8.8.8、DNS evil.example、HTTP example.com/path、TLS sni/ja3/ja4、证书、payload.exe 文件；断言 11 指标、汇总总数/本地命中 2/白名单 1/内网 1/公网 1、10.0.0.1 allow+Private、8.8.8.8 critical+US/AS15169/Google LLC、example.com 双来源 clean、payload.exe/hash high+techniques、URL 指标、kind/level/q 过滤、分页、limit 0、HostStats 富化、清空与缺失捕获）；既有 store/model 测试回归。
+
+#### 17.26.3 API（`internal/api`）
+
+- 路由：`GET /api/v1/captures/{id}/intel`（query `limit` 默认 200/1–1000、`offset` 默认 0/0–1<<30、`kind`/`level`/`q`）；`POST /api/v1/intel/iocs|allowlist|geoip`、`DELETE /api/v1/intel/iocs|allowlist|geoip`；方法表补齐 405。
+- 导入 handler：JSON `{text, mode}`，body 上限 1MiB；空文本、无效 mode、解析无有效条目返回 400 `bad_request`；成功返回 `IntelImportResult`；清空返回零值结果；报告缺失捕获 404、参数非法 400。
+- 测试：`TestIntelEndpoints`（POST 三库 replace、GET 报告与过滤、缺失捕获 404、GET 导入 405、空文本/无效模式/无有效条目/limit=0/offset 非法 400、DELETE 清空后库计数为 0）；既有 API 测试回归。
+
+#### 17.26.4 前端威胁情报页与第 23 个 Playwright 验收（`web/src`、`web/e2e`）
+
+- 类型与 API：`types.ts` `HostStat` 新字段与 intel 模型类型；`api/intel.ts` `getIntelReport`（kind/level/q/limit/offset）、`importIntelLibrary(which,{text,mode})`、`clearIntelLibrary`。
+- 辅助与词典：`lib/intel.ts` kind/level 标签与颜色、`intelKindOptions`/`intelLevelOptions`、`indicatorGeoText`；`lib/intel.test.ts` 覆盖中英标签/未知回退/颜色/Geo 文本；`messages.ts` 增加约 70 个中英成对 intel 键与 `nav.intel`、`hosts.col.geo`、`hosts.col.internal`；`messages.test.ts` 断言 `nav.intel`（zh）与 `intel.kind.domain`（en）。
+- 路由与导航：`App.tsx` 增加 `/captures/:id/intel` 路由；workspace 导航安全分组增加“威胁情报”项；任务完成时 invalidate `intel` 查询；`Hosts` 页面新增 Geo/ASN 列（显示 country · asn · org）且 `filterHosts` 搜索纳入 country/country_code/asn/org；`hosts.test.ts` 主机夹具补字段。
+- Intel 页面：KPI（指标总数/本地 IoC 命中/白名单/内网 IP/公网 IP）、库计数、kind/level 过滤器、搜索框、刷新按钮、导入 IoC/白名单/GeoIP 按钮与弹窗（textarea + append/replace 模式选择，成功提示 `intel.import.success` 并 invalidate intel/hosts 查询）、服务端分页表格（指标/类型/评级/评分/置信度/Geo/来源/信号/外部情报链接，外链新窗口打开）。
+- e2e：`acceptance.spec.ts` 全站语言用例列表增加 `['Threat Intel', /\/intel$/, 'Threat Intelligence']`；第 23 个中文用例 `score indicators with local IoC, allowlist and GeoIP` 上传 `buildDemoPcap(3)` 为 `intel.pcap`（3 包）→ 威胁情报页依次用替换模式导入 GeoIP `8.8.8.0/24,United States,US,AS15169,Google LLC`、IoC `example.com`、白名单 `10.0.0.1` → 断言 6 行指标、example.com 行含“严重”、8.8.8.8 行含 United States/AS15169/Google LLC、10.0.0.1 行含“白名单”、KPI 含“指标总数”→ 切到主机清单页断言表格含 United States/AS15169；既有 22 个验收保留。
+- 本阶段限制：GeoIP 为本地 CSV/TSV 规则而非 MMDB；外部情报仅查询链接不联网；Intel 报告指标采集上限 hosts 20000、DNS/HTTP 各 5000、files 1000；本地库为全局共享表（跨捕获）；白名单只影响情报评分不改安全告警；不做手动裁决/评分持久化；每次报告即时计算无缓存；无鉴权。
