@@ -413,6 +413,80 @@ func TestParseConnectionBodyCaps(t *testing.T) {
 		t.Errorf("small request body = %q truncated %v", tx.RequestBody, tx.RequestTruncated)
 	}
 }
+
+func TestParseConnectionIncompleteStreamsTruncated(t *testing.T) {
+	respHeaders := [][2]string{{":status", "200"}, {"content-type", "application/octet-stream"}}
+	t.Run("response without END_STREAM", func(t *testing.T) {
+		server := append(testpackets.H2SettingsFrame(), testpackets.H2HeadersFrame(1, respHeaders, false)...)
+		server = append(server, testpackets.H2DataFrame(1, []byte("partial"), false)...)
+		txs := ParseConnection([]byte(testpackets.H2ClientPreface), server)
+		if len(txs) != 1 || !txs[0].ResponseTruncated {
+			t.Fatalf("response without END_STREAM = %+v, want truncated", txs)
+		}
+	})
+	t.Run("response cut mid DATA frame", func(t *testing.T) {
+		data := testpackets.H2DataFrame(1, []byte("partial-payload"), true)
+		server := append(testpackets.H2SettingsFrame(), testpackets.H2HeadersFrame(1, respHeaders, false)...)
+		server = append(server, data[:len(data)-4]...)
+		txs := ParseConnection([]byte(testpackets.H2ClientPreface), server)
+		if len(txs) != 1 || !txs[0].ResponseTruncated {
+			t.Fatalf("response cut mid frame = %+v, want truncated", txs)
+		}
+	})
+	t.Run("completed stream unaffected by later cut stream", func(t *testing.T) {
+		var server bytes.Buffer
+		server.Write(testpackets.H2SettingsFrame())
+		server.Write(testpackets.H2HeadersFrame(1, respHeaders, false))
+		server.Write(testpackets.H2DataFrame(1, []byte("complete"), true))
+		server.Write(testpackets.H2HeadersFrame(3, respHeaders, false))
+		cut := testpackets.H2DataFrame(3, []byte("partial-payload"), true)
+		server.Write(cut[:len(cut)-4])
+		txs := ParseConnection([]byte(testpackets.H2ClientPreface), server.Bytes())
+		if len(txs) != 2 {
+			t.Fatalf("got %d transactions, want 2", len(txs))
+		}
+		if txs[0].StreamID != 1 || txs[0].ResponseTruncated {
+			t.Errorf("completed stream = %+v, want not truncated", txs[0])
+		}
+		if txs[1].StreamID != 3 || !txs[1].ResponseTruncated {
+			t.Errorf("cut stream = %+v, want truncated", txs[1])
+		}
+	})
+	t.Run("request without END_STREAM", func(t *testing.T) {
+		client := append([]byte(testpackets.H2ClientPreface), testpackets.H2SettingsFrame()...)
+		client = append(client, testpackets.H2HeadersFrame(1, [][2]string{
+			{":method", "POST"}, {":scheme", "http"}, {":authority", "a"}, {":path", "/up"},
+		}, false)...)
+		client = append(client, testpackets.H2DataFrame(1, []byte("unterminated"), false)...)
+		txs := ParseConnection(client, nil)
+		if len(txs) != 1 || !txs[0].RequestTruncated || txs[0].ResponseTruncated {
+			t.Fatalf("request without END_STREAM = %+v, want request truncated only", txs)
+		}
+	})
+}
+
+func TestParseConnectionHeaderByteCap(t *testing.T) {
+	big := strings.Repeat("b", 30<<10)
+	var server bytes.Buffer
+	server.Write(testpackets.H2SettingsFrame())
+	for i := 0; i < 4; i++ {
+		server.Write(testpackets.H2HeadersFrame(1, [][2]string{{":status", "200"}, {"x-big", big}}, i == 3))
+	}
+	txs := ParseConnection([]byte(testpackets.H2ClientPreface), server.Bytes())
+	if len(txs) != 1 {
+		t.Fatalf("got %d transactions, want 1", len(txs))
+	}
+	got := len(txs[0].ResponseHeaders["x-big"])
+	if got == 0 {
+		t.Fatalf("expected first header value retained")
+	}
+	if got > maxStreamHeaderBytes {
+		t.Fatalf("retained header bytes = %d, want <= %d", got, maxStreamHeaderBytes)
+	}
+	if got >= 3*len(big) {
+		t.Fatalf("retained header bytes = %d, expected cap to drop repeated values", got)
+	}
+}
 ```
 
 `internal/store/http2_forensics_test.go`（完整文件）：
@@ -445,6 +519,7 @@ package store
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"testing"
 
 	"github.com/sre-zone/acapa/internal/model"
@@ -632,6 +707,135 @@ func TestHTTP2ForensicsSkipsTruncatedResponseFile(t *testing.T) {
 		t.Errorf("truncated HTTP/2 response missing set-cookie credential: %+v", creds.Items)
 	}
 }
+
+func TestHTTP2ForensicsMissingEndStreamSkipsFile(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	c := createCapture(t, s, "h2-no-end-stream")
+	if err := s.StartCapture(ctx, c.ID, "pcap", 1, "Ethernet"); err != nil {
+		t.Fatal(err)
+	}
+	client := append([]byte(testpackets.H2ClientPreface), testpackets.H2SettingsFrame()...)
+	client = append(client, testpackets.H2HeadersFrame(1, [][2]string{
+		{":method", "GET"}, {":scheme", "http"}, {":authority", "cut.example"}, {":path", "/cut"},
+	}, true)...)
+	server := append(testpackets.H2SettingsFrame(), testpackets.H2HeadersFrame(1, [][2]string{
+		{":status", "200"}, {"content-type", "application/octet-stream"},
+		{"content-disposition", `attachment; filename="cut.bin"`}, {"set-cookie", "sid=cut-session"},
+	}, false)...)
+	server = append(server, testpackets.H2DataFrame(1, []byte("partial-data"), false)...)
+	var rows []PacketRow
+	rows = append(rows, tlsStreamRows("10.2.2.1", "10.2.2.2", 42000, 80, 1000, client, 1, t)...)
+	rows = append(rows, tlsStreamRows("10.2.2.2", "10.2.2.1", 80, 42000, 2000, server, 100, t)...)
+	if err := s.InsertBatch(ctx, c.ID, rows, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.FinishCapture(ctx, c.ID, model.StatusCompleted, ""); err != nil {
+		t.Fatal(err)
+	}
+	files, err := s.FileReport(ctx, c.ID, 100, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if files.Total != 0 {
+		t.Fatalf("unterminated HTTP/2 response produced file: %+v", files.Items)
+	}
+}
+
+func TestHTTP2ForensicsPerFlowSequence(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	c := createCapture(t, s, "h2-seq")
+	if err := s.StartCapture(ctx, c.ID, "pcap", 1, "Ethernet"); err != nil {
+		t.Fatal(err)
+	}
+	build := func(users ...string) ([]byte, []byte) {
+		client := append([]byte(testpackets.H2ClientPreface), testpackets.H2SettingsFrame()...)
+		server := append([]byte(nil), testpackets.H2SettingsFrame()...)
+		for i, user := range users {
+			id := uint32(i*2 + 1)
+			auth := "Basic " + base64.StdEncoding.EncodeToString([]byte(user+":pw"))
+			client = append(client, testpackets.H2HeadersFrame(id, [][2]string{
+				{":method", "GET"}, {":scheme", "http"}, {":authority", "seq.example"}, {":path", "/" + user},
+				{"authorization", auth},
+			}, true)...)
+			server = append(server, testpackets.H2HeadersFrame(id, [][2]string{{":status", "200"}}, true)...)
+		}
+		return client, server
+	}
+	client1, server1 := build("first", "second")
+	client2, server2 := build("third", "fourth")
+	var rows []PacketRow
+	rows = append(rows, tlsStreamRows("10.2.3.1", "10.2.3.2", 43000, 80, 1000, client1, 1, t)...)
+	rows = append(rows, tlsStreamRows("10.2.3.2", "10.2.3.1", 80, 43000, 2000, server1, 100, t)...)
+	rows = append(rows, tlsStreamRows("10.2.4.1", "10.2.4.2", 44000, 80, 1000, client2, 10, t)...)
+	rows = append(rows, tlsStreamRows("10.2.4.2", "10.2.4.1", 80, 44000, 2000, server2, 110, t)...)
+	if err := s.InsertBatch(ctx, c.ID, rows, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.FinishCapture(ctx, c.ID, model.StatusCompleted, ""); err != nil {
+		t.Fatal(err)
+	}
+	creds, err := s.CredentialReport(ctx, c.ID, 100, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]int64{"first": 1, "second": 3, "third": 10, "fourth": 12}
+	got := map[string]int64{}
+	for _, cred := range creds.Items {
+		if cred.Source == "http_basic" {
+			got[cred.Username] = cred.Seq
+		}
+	}
+	for user, seq := range want {
+		if got[user] != seq {
+			t.Errorf("credential %q seq = %d, want %d (all=%+v)", user, got[user], seq, creds.Items)
+		}
+	}
+}
+
+func TestHTTP2ForensicsCompletedStreamKeepsFileWhenAnotherCut(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	c := createCapture(t, s, "h2-multiplex-cut")
+	if err := s.StartCapture(ctx, c.ID, "pcap", 1, "Ethernet"); err != nil {
+		t.Fatal(err)
+	}
+	client := append([]byte(testpackets.H2ClientPreface), testpackets.H2SettingsFrame()...)
+	for _, id := range []uint32{1, 3} {
+		client = append(client, testpackets.H2HeadersFrame(id, [][2]string{
+			{":method", "GET"}, {":scheme", "http"}, {":authority", "mux.example"}, {":path", "/file"},
+		}, true)...)
+	}
+	server := append([]byte(nil), testpackets.H2SettingsFrame()...)
+	server = append(server, testpackets.H2HeadersFrame(1, [][2]string{
+		{":status", "200"}, {"content-type", "application/octet-stream"},
+		{"content-disposition", `attachment; filename="complete.bin"`},
+	}, false)...)
+	server = append(server, testpackets.H2DataFrame(1, []byte("complete-file"), true)...)
+	server = append(server, testpackets.H2HeadersFrame(3, [][2]string{
+		{":status", "200"}, {"content-type", "application/octet-stream"},
+		{"content-disposition", `attachment; filename="cut.bin"`},
+	}, false)...)
+	cut := testpackets.H2DataFrame(3, []byte("cut-file-payload"), true)
+	server = append(server, cut[:len(cut)-4]...)
+	var rows []PacketRow
+	rows = append(rows, tlsStreamRows("10.2.5.1", "10.2.5.2", 45000, 80, 1000, client, 1, t)...)
+	rows = append(rows, tlsStreamRows("10.2.5.2", "10.2.5.1", 80, 45000, 2000, server, 100, t)...)
+	if err := s.InsertBatch(ctx, c.ID, rows, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.FinishCapture(ctx, c.ID, model.StatusCompleted, ""); err != nil {
+		t.Fatal(err)
+	}
+	files, err := s.FileReport(ctx, c.ID, 100, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if files.Total != 1 || files.Items[0].Filename != "complete.bin" {
+		t.Fatalf("files = %+v, want only complete.bin", files.Items)
+	}
+}
 ```
 
 - [ ] **Step 2: 运行测试确认 RED**
@@ -699,6 +903,8 @@ const (
 	maxStreamsPerConnection = 4096
 	maxBodyBytes            = 1 << 20
 	maxTotalBodyBytes       = 8 << 20
+	maxStreamHeaderBytes    = 64 << 10
+	maxTotalHeaderBytes     = 512 << 10
 )
 
 // Transaction is one HTTP/2 request/response pair or partial exchange on a stream.
@@ -726,17 +932,21 @@ type Transaction struct {
 }
 
 type streamState struct {
-	t             Transaction
-	requestSeen   bool
-	responseSeen  bool
-	reqPreview    []byte
-	respPreview   []byte
-	reqHeaders    map[string]string
-	respHeaders   map[string]string
-	reqBody       []byte
-	respBody      []byte
-	reqTruncated  bool
-	respTruncated bool
+	t               Transaction
+	requestSeen     bool
+	responseSeen    bool
+	reqEnded        bool
+	respEnded       bool
+	reqPreview      []byte
+	respPreview     []byte
+	reqHeaders      map[string]string
+	respHeaders     map[string]string
+	reqHeaderBytes  int
+	respHeaderBytes int
+	reqBody         []byte
+	respBody        []byte
+	reqTruncated    bool
+	respTruncated   bool
 }
 
 type connectionParser struct {
@@ -750,6 +960,7 @@ type connectionParser struct {
 	clientEnd   bool
 	serverEnd   bool
 	bodyBytes   int
+	headerBytes int
 }
 
 func (p *connectionParser) stream(id uint32) *streamState {
@@ -820,7 +1031,7 @@ func (p *connectionParser) applyHeaders(request bool, streamID uint32, block []b
 	}
 	for _, field := range fields {
 		if !strings.HasPrefix(field.Name, ":") {
-			addHeader(st, request, field.Name, field.Value)
+			p.addHeader(st, request, field.Name, field.Value)
 		}
 		switch field.Name {
 		case ":method":
@@ -860,44 +1071,48 @@ func (p *connectionParser) applyHeaders(request bool, streamID uint32, block []b
 	}
 	if request && endStream {
 		st.requestSeen = true
+		st.reqEnded = true
 	}
-	if !request && !st.responseSeen {
+	if !request {
 		st.responseSeen = true
+		if endStream {
+			st.respEnded = true
+		}
 	}
 }
 
-func addHeader(st *streamState, request bool, name, value string) {
+func (p *connectionParser) addHeader(st *streamState, request bool, name, value string) {
 	name = strings.ToLower(strings.TrimSpace(name))
 	if name == "" {
 		return
 	}
-	if request {
-		if st.reqHeaders == nil {
-			st.reqHeaders = map[string]string{}
-		}
-		if old, ok := st.reqHeaders[name]; ok {
-			sep := ", "
-			if name == "cookie" || name == "set-cookie" {
-				sep = "; "
-			}
-			st.reqHeaders[name] = old + sep + value
-			return
-		}
-		st.reqHeaders[name] = value
-		return
+	headers, used := &st.reqHeaders, &st.reqHeaderBytes
+	if !request {
+		headers, used = &st.respHeaders, &st.respHeaderBytes
 	}
-	if st.respHeaders == nil {
-		st.respHeaders = map[string]string{}
+	if *headers == nil {
+		*headers = map[string]string{}
 	}
-	if old, ok := st.respHeaders[name]; ok {
-		sep := ", "
+	add := len(name) + len(value) + 2
+	sep := ""
+	if old, ok := (*headers)[name]; ok {
+		sep = ", "
 		if name == "cookie" || name == "set-cookie" {
 			sep = "; "
 		}
-		st.respHeaders[name] = old + sep + value
+		add = len(sep) + len(value)
+		_ = old
+	}
+	if *used+add > maxStreamHeaderBytes || p.headerBytes+add > maxTotalHeaderBytes {
 		return
 	}
-	st.respHeaders[name] = value
+	if sep != "" {
+		(*headers)[name] += sep + value
+	} else {
+		(*headers)[name] = value
+	}
+	*used += add
+	p.headerBytes += add
 }
 
 func (p *connectionParser) appendBody(st *streamState, request bool, chunk []byte) {
@@ -935,13 +1150,21 @@ func (p *connectionParser) appendBody(st *streamState, request bool, chunk []byt
 }
 
 func (p *connectionParser) parseDirection(data []byte, request bool) {
-	for off := 0; off+9 <= len(data); {
+	off := 0
+	for off+9 <= len(data) {
 		length := int(data[off])<<16 | int(data[off+1])<<8 | int(data[off+2])
 		typ := data[off+3]
 		flags := data[off+4]
 		streamID := binary.BigEndian.Uint32(data[off+5:off+9]) & 0x7fffffff
 		off += 9
 		if length > len(data)-off {
+			if st := p.streams[streamID]; st != nil {
+				if request {
+					st.reqTruncated = true
+				} else {
+					st.respTruncated = true
+				}
+			}
 			break
 		}
 		payload := data[off : off+length]
@@ -1018,6 +1241,7 @@ func (p *connectionParser) parseDirection(data []byte, request bool) {
 				p.appendBody(st, true, chunk)
 				if flags&flagEndStream != 0 {
 					st.requestSeen = true
+					st.reqEnded = true
 				}
 			} else {
 				st.t.ResponseBodyLen += len(chunk)
@@ -1025,6 +1249,7 @@ func (p *connectionParser) parseDirection(data []byte, request bool) {
 				p.appendBody(st, false, chunk)
 				if flags&flagEndStream != 0 {
 					st.responseSeen = true
+					st.respEnded = true
 				}
 			}
 		case framePushPromise:
@@ -1090,8 +1315,8 @@ func ParseConnection(clientStream, serverStream []byte) []Transaction {
 		t.ResponseHeaders = st.respHeaders
 		t.RequestBody = append([]byte(nil), st.reqBody...)
 		t.ResponseBody = append([]byte(nil), st.respBody...)
-		t.RequestTruncated = st.reqTruncated
-		t.ResponseTruncated = st.respTruncated
+		t.RequestTruncated = st.reqTruncated || (len(st.reqBody) > 0 && !st.reqEnded)
+		t.ResponseTruncated = st.respTruncated || (len(st.respBody) > 0 && !st.respEnded)
 		out = append(out, t)
 	}
 	return out
@@ -1138,6 +1363,7 @@ var maxHTTP2Transactions = 65536
 
 type http2Item struct {
 	firstSeq            int64
+	flowIndex           int
 	firstTSNs, lastTSNs int64
 	h2                  http2.Transaction
 	tx                  model.HTTP2Transaction
@@ -1210,13 +1436,13 @@ outer:
 		if !http2.StartsWithPreface(clientStream) {
 			continue
 		}
-		for _, tx := range http2.ParseConnection(clientStream, serverStream) {
+		for flowIndex, tx := range http2.ParseConnection(clientStream, serverStream) {
 			if len(items) >= limit {
 				break outer
 			}
 			cp, sp := clientPort, serverPort
 			items = append(items, http2Item{
-				firstSeq: f.firstSeq, firstTSNs: f.firstTSNs, lastTSNs: f.lastTSNs, h2: tx,
+				firstSeq: f.firstSeq, flowIndex: flowIndex, firstTSNs: f.firstTSNs, lastTSNs: f.lastTSNs, h2: tx,
 				tx: model.HTTP2Transaction{
 					StreamID: tx.StreamID, ClientIP: clientIP, ClientPort: &cp, ServerIP: serverIP, ServerPort: &sp,
 					Encrypted: encrypted, Method: tx.Method, Scheme: tx.Scheme, Authority: tx.Authority, Path: tx.Path,
@@ -1678,7 +1904,7 @@ func (s *Store) captureHasHTTP2Candidate(ctx context.Context, captureID int64) (
 }
 
 func extractHTTP2Analysis(out *analysisResult, items []http2Item) {
-	for i, item := range items {
+	for _, item := range items {
 		if len(out.credentials) >= maxAnalysisCredentials && len(out.files) >= maxAnalysisFiles {
 			break
 		}
@@ -1691,7 +1917,7 @@ func extractHTTP2Analysis(out *analysisResult, items []http2Item) {
 		if tx.ServerPort != nil {
 			serverPort = *tx.ServerPort
 		}
-		seq := item.firstSeq + int64(i*2)
+		seq := item.firstSeq + int64(item.flowIndex*2)
 		requestSeen := item.h2.Method != "" || item.h2.Path != "" || item.h2.Authority != "" || len(item.h2.RequestHeaders) > 0 || item.h2.RequestBodyLen > 0
 		if requestSeen {
 			creds, _ := app.ExtractHTTPParts(item.h2.RequestHeaders, item.h2.RequestBody, item.h2.Path, true)
@@ -4955,3 +5181,12 @@ Expected: PASS（Vitest 25/98；Playwright 25 个验收全部通过，第 18 个
 git add web/e2e/fixtures.ts web/e2e/acceptance.spec.ts
 git commit -m "test: verify HTTP/2 credential and file extraction in e2e"
 ```
+
+### 执行后修订
+
+按 Subagent-driven 方式在 worktree `http2-forensics` 执行 2 个任务并 fast-forward 合并到本地 `main`。实现提交：`c68b3a3`（Task 1 HTTP/2 头/正文保留与取证回灌）、`75e5671`（Task 2 HTTP/2 夹具与第 18 个 e2e 断言）、`1515c27`（终审修复：每流序号、流级截断/END_STREAM 完备性、头保留字节预算）、`014285f`（复审修复：移除连接级截断标记，避免误伤已完成复用流，补复用测试）。任务评审 Task 1/2 Approved；整分支终审 With fixes（3 Important：全局序号偏移；重装截断/END_STREAM 未传播可落半截文件；头 map 无字节预算）→ `1515c27` 后定向复审指出连接级 broken 标记会误判已完成复用流 → `014285f` 改为仅按流内切帧/缺 END_STREAM 判定并补解析器与存储复用测试 → 定向复审 READY。合并后 `main` 代码提交 `014285f`；本计划文件代码块已同步最终版，spec §17.30 与路线图同步更新。
+
+### 最终验证（合并后 main，`014285f`）
+
+- 后端：`gofmt -l internal cmd` 无输出，`go vet ./...` 通过，`go test ./...` 全部包通过（顶层 435 个测试 PASS，新增 HTTP/2 解析/存储测试 9 个）。
+- 前端：`npx tsc --noEmit` 通过，Vitest 25 文件/98 测试通过，Playwright 25/25 通过（第 18 个用例断言 HTTP/2 凭据页与文件页）。
