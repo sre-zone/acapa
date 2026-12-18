@@ -1214,3 +1214,29 @@ export function buildTLSHTTP1ForensicsPcap(): Buffer {
   });
   return Buffer.concat(records);
 }
+
+
+export function buildProtocolsPcap(): Buffer {
+  const snmpPayload = Buffer.from([0x30, 0x0b, 0x02, 0x01, 0x01, 0x04, 0x06, ...Buffer.from('public', 'ascii')]);
+  const snmpUdp = udpHeader(53000, 161, 8 + snmpPayload.length);
+  const snmpIp = ipv4Header(17, ipv4(10, 0, 0, 1), ipv4(10, 0, 0, 2), 20 + snmpUdp.length + snmpPayload.length, 1);
+  const snmpFrame = ethernet(Buffer.concat([snmpIp, snmpUdp, snmpPayload]));
+
+  const redisPayload = Buffer.from('*2\r\n$4\r\nAUTH\r\n$6\r\nsecret\r\n', 'ascii');
+  const redisTcp = tcpHeader(40001, 6379, 1000, 0x18);
+  const redisIp = ipv4Header(6, ipv4(10, 0, 0, 1), ipv4(10, 0, 0, 2), 20 + redisTcp.length + redisPayload.length, 2);
+  const redisFrame = ethernet(Buffer.concat([redisIp, redisTcp, redisPayload]));
+
+  const tftpReqPayload = Buffer.concat([Buffer.from([0, 1]), Buffer.from('payload.exe\x00octet\x00', 'ascii')]);
+  const tftpReqUdp = udpHeader(53001, 69, 8 + tftpReqPayload.length);
+  const tftpReqIp = ipv4Header(17, ipv4(10, 0, 0, 3), ipv4(10, 0, 0, 4), 20 + tftpReqUdp.length + tftpReqPayload.length, 3);
+  const tftpReqFrame = ethernet(Buffer.concat([tftpReqIp, tftpReqUdp, tftpReqPayload]));
+
+  const tftpFile = Buffer.concat([Buffer.from([0x4d, 0x5a, 0x90, 0x00]), Buffer.from('protocol payload', 'ascii')]);
+  const tftpDataPayload = Buffer.concat([Buffer.from([0, 3, 0, 1]), tftpFile]);
+  const tftpDataUdp = udpHeader(50000, 53001, 8 + tftpDataPayload.length);
+  const tftpDataIp = ipv4Header(17, ipv4(10, 0, 0, 4), ipv4(10, 0, 0, 3), 20 + tftpDataUdp.length + tftpDataPayload.length, 4);
+  const tftpDataFrame = ethernet(Buffer.concat([tftpDataIp, tftpDataUdp, tftpDataPayload]));
+
+  return plainPcap([snmpFrame, redisFrame, tftpReqFrame, tftpDataFrame]);
+}

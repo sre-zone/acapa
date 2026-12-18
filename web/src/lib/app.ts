@@ -17,7 +17,30 @@ const CREDENTIAL_SOURCE_KEYS: Record<string, MessageKey> = {
   token_accesskey: 'app.credentials.source.token_accesskey',
   sensitive_phone: 'app.credentials.source.sensitive_phone',
   sensitive_idcard: 'app.credentials.source.sensitive_idcard',
+  telnet: 'app.credentials.source.telnet',
+  smtp: 'app.credentials.source.smtp',
+  pop3: 'app.credentials.source.pop3',
+  imap: 'app.credentials.source.imap',
+  irc: 'app.credentials.source.irc',
+  redis: 'app.credentials.source.redis',
+  snmp: 'app.credentials.source.snmp',
+  radius: 'app.credentials.source.radius',
+  mqtt: 'app.credentials.source.mqtt',
+  ldap: 'app.credentials.source.ldap',
   ftp: 'app.credentials.source.ftp',
+};
+
+const PROTOCOL_CREDENTIAL_PREDICATES: Record<string, string> = {
+  telnet: 'telnet',
+  smtp: 'smtp',
+  pop3: 'pop3',
+  imap: 'imap',
+  irc: 'irc',
+  redis: 'redis',
+  snmp: 'snmp',
+  radius: 'radius',
+  mqtt: 'mqtt',
+  ldap: 'ldap',
 };
 
 export function credentialSourceLabel(source: string, lang: Lang = 'zh'): string {
@@ -76,7 +99,13 @@ export function credentialFilter(tx: CredentialInfo): string {
   if (tx.src_port !== null) ports.add(tx.src_port);
   if (tx.dst_port !== null) ports.add(tx.dst_port);
   for (const port of ports) parts.push(`tcp.port==${port}`);
-  const proto = tx.encrypted ? 'tls' : tx.source === 'ftp' ? 'ftp' : 'http';
+  const proto = tx.encrypted
+    ? 'tls'
+    : tx.source === 'ftp'
+      ? 'ftp'
+      : Object.hasOwn(PROTOCOL_CREDENTIAL_PREDICATES, tx.source)
+        ? PROTOCOL_CREDENTIAL_PREDICATES[tx.source]
+        : 'http';
   if (parts.length > 0) parts.push(proto);
   return parts.length > 0 ? parts.join(' && ') : proto;
 }

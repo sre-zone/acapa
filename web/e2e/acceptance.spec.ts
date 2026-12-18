@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
-import { buildCredsPcap, buildDemoPcap, buildDSBChaChaPcapng, buildExtendedPcap, buildFlowsPcap, buildHostsPcap, buildHTTP2Pcap, buildSecurityPcap, buildTLSDecryptPcap, buildTLSHTTP1ForensicsPcap, buildTLSHTTP1GzipPcap, buildTLSPcap, HTTP2_KEYLOG, TLS_DECRYPT_KEYLOG, TLS_HTTP1_FORENSICS_KEYLOG, TLS_HTTP1_GZIP_KEYLOG } from './fixtures';
+import { buildCredsPcap, buildDemoPcap, buildDSBChaChaPcapng, buildExtendedPcap, buildFlowsPcap, buildHostsPcap, buildHTTP2Pcap, buildProtocolsPcap, buildSecurityPcap, buildTLSDecryptPcap, buildTLSHTTP1ForensicsPcap, buildTLSHTTP1GzipPcap, buildTLSPcap, HTTP2_KEYLOG, TLS_DECRYPT_KEYLOG, TLS_HTTP1_FORENSICS_KEYLOG, TLS_HTTP1_GZIP_KEYLOG } from './fixtures';
 
 test('upload, browse, link tree and hex, and delete a capture', async ({ page }) => {
   await page.goto('/');
@@ -1575,5 +1575,51 @@ test('reanalyze decrypted TLS credentials, files and alerts', async ({ page }) =
   await expect(page).toHaveURL(/\/captures\/\d+\/security$/);
   const secCard = page.locator('.ant-card', { hasText: '安全分析与态势研判' });
   await expect(secCard).toContainText('TLS 解密凭据');
+  await expect(secCard).toContainText('可疑文件传输');
+});
+
+test('extract protocol credentials and TFTP files', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'protocols.pcap',
+    mimeType: 'application/vnd.tcpdump.pcap',
+    buffer: buildProtocolsPcap(),
+  });
+  const row = page.locator('tr', { hasText: 'protocols.pcap' }).first();
+  await expect(row).toBeVisible();
+  await expect(row.locator('td').nth(2)).toHaveText('4', { timeout: 15_000 });
+  await row.getByRole('button', { name: '打开' }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/overview$/);
+
+  const nav = page.locator('.workspace-view-switch');
+  await nav.getByText('明文凭据', { exact: true }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/app\/credentials$/);
+  const credCard = page.locator('.ant-card', { hasText: '明文凭据' });
+  const credRows = credCard.locator('.packet-table tbody tr.ant-table-row');
+  await expect(credRows).toHaveCount(2);
+  await expect(credCard.locator('.packet-table')).toContainText('Redis');
+  await expect(credCard.locator('.packet-table')).toContainText('(default)');
+  await expect(credCard.locator('.packet-table')).toContainText('secret');
+  await expect(credCard.locator('.packet-table')).toContainText('SNMP');
+  await expect(credCard.locator('.packet-table')).toContainText('(community)');
+  await expect(credCard.locator('.packet-table')).toContainText('public');
+
+  await nav.getByText('提取的文件', { exact: true }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/app\/files$/);
+  const fileCard = page.locator('.ant-card', { hasText: '提取的文件' });
+  const fileRows = fileCard.locator('.packet-table tbody tr.ant-table-row');
+  await expect(fileRows).toHaveCount(1);
+  await expect(fileCard.locator('.packet-table')).toContainText('payload.exe');
+  await expect(fileCard.locator('.packet-table')).toContainText('tftp');
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    fileCard.getByRole('link', { name: '下载' }).click(),
+  ]);
+  const bytes = await readFile((await download.path()) as string);
+  expect(bytes.includes(Buffer.from('protocol payload'))).toBe(true);
+
+  await nav.getByText('态势研判', { exact: true }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/security$/);
+  const secCard = page.locator('.ant-card', { hasText: '安全分析与态势研判' });
   await expect(secCard).toContainText('可疑文件传输');
 });

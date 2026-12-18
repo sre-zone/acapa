@@ -26,6 +26,16 @@ const CREDENTIAL_SOURCE_COLORS: Record<string, string> = {
   token_accesskey: 'orange',
   sensitive_phone: 'lime',
   sensitive_idcard: 'green',
+  telnet: 'geekblue',
+  smtp: 'purple',
+  pop3: 'cyan',
+  imap: 'blue',
+  irc: 'magenta',
+  redis: 'volcano',
+  snmp: 'orange',
+  radius: 'gold',
+  mqtt: 'green',
+  ldap: 'geekblue',
   ftp: 'orange',
 };
 
@@ -123,7 +133,7 @@ export default function AppCredentials() {
           <div className="kpi-card"><div className="kpi-label">{t('app.credentials.kpi.withToken')}</div><div className="kpi-value mono">{formatCount(query.data.with_token)}</div></div>
         </div>
         <Table<CredentialInfo>
-          rowKey={(tx) => `${tx.seq}-${tx.source}-${tx.username}-${tx.token}`}
+          rowKey={(tx) => `${tx.seq}-${tx.source}-${tx.username}-${tx.token}-${tx.detail}-${tx.password}-${tx.encrypted}`}
           size="small"
           className="packet-table"
           columns={columns}
