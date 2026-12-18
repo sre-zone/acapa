@@ -115,7 +115,7 @@ func TestMoreRulesTriggerIndividually(t *testing.T) {
 			return out
 		}()}},
 		{"http_suspicious_method", SeverityLow, CategoryRecon, Facts{Packets: morePackets(base, "10.2.6.1", "10.2.6.2", 1, func(_ int, p *PacketFact) { p.HTTPMethod = "TRACE"; p.HTTPURI = "/" })}},
-		{"http_large_upload", SeverityHigh, CategoryExfiltration, Facts{Packets: morePackets(base, "10.2.7.1", "10.2.7.2", 1, func(_ int, p *PacketFact) { p.HTTPMethod = "POST"; p.HTTPURI = "/upload"; p.PayloadLen = 70000 })}},
+		{"http_large_upload", SeverityHigh, CategoryExfiltration, Facts{Packets: morePackets(base, "10.2.7.1", "10.2.7.2", 50, func(_ int, p *PacketFact) { p.HTTPMethod = "POST"; p.HTTPURI = "/upload"; p.PayloadLen = 1500 })}},
 		{"cert_weak_key", SeverityHigh, CategoryTLS, Facts{Certs: []CertFact{{SHA256: "weak-key-cert", Seq: 1, TSNs: ns(1), SubjectCN: "old.example", PublicKeyAlgorithm: "RSA", KeyBits: 1024, SignatureAlgorithm: "SHA256-RSA"}}}},
 		{"cert_sha1_signature", SeverityHigh, CategoryTLS, Facts{Certs: []CertFact{{SHA256: "sha1-cert", Seq: 1, TSNs: ns(1), SubjectCN: "sha1.example", PublicKeyAlgorithm: "RSA", KeyBits: 2048, SignatureAlgorithm: "SHA1-RSA"}}}},
 		{"tls_ja3_known_bad", SeverityHigh, CategoryTLS, Facts{TLS: []TLSFact{{Seq: 1, TSNs: ns(1), SrcIP: "10.3.0.1", DstIP: "10.3.0.2", SNI: "c2.example", JA3: "2f4d6b1c3a5e7f9012345678abcdef01"}}}},
@@ -218,6 +218,7 @@ func TestMoreRuleBoundaries(t *testing.T) {
 			}
 			return out
 		}()},
+		"http_large_upload": {Packets: morePackets(base, "10.2.7.1", "10.2.7.2", 40, func(_ int, p *PacketFact) { p.HTTPMethod = "POST"; p.HTTPURI = "/upload"; p.PayloadLen = 1500 })},
 	}
 	for rule, facts := range below {
 		if hasRule(facts, rule) {
@@ -256,7 +257,10 @@ func TestMoreRulesEmptyAndHostileInputs(t *testing.T) {
 			{Seq: 1, TSNs: moreFactsNS(base, 1), QName: "", QType: "", RCode: "NXDOMAIN"},
 			{Seq: 2, TSNs: moreFactsNS(base, 2), SrcIP: "10.9.9.7", QName: "example.com", QType: "TXT"},
 		},
-		TLS: []TLSFact{{Seq: 1, TSNs: moreFactsNS(base, 1), SrcIP: "10.9.9.6", SNI: "", JA3: ""}},
+		TLS: []TLSFact{
+			{Seq: 1, TSNs: moreFactsNS(base, 1), SrcIP: "10.9.9.6", SNI: "", JA3: ""},
+			{Seq: 2, TSNs: moreFactsNS(base, 2), SrcIP: "", SNI: "xq7v9k2m4z8b1n6p3.bad", JA3: "2f4d6b1c3a5e7f9012345678abcdef01"},
+		},
 		Certs: []CertFact{
 			{Seq: 1, TSNs: moreFactsNS(base, 1), PublicKeyAlgorithm: "ECDSA", KeyBits: 0, SignatureAlgorithm: ""},
 			{Seq: 2, TSNs: moreFactsNS(base, 2), PublicKeyAlgorithm: "Ed25519", KeyBits: 256, SignatureAlgorithm: "PureEd25519"},
@@ -270,7 +274,7 @@ func TestMoreRulesEmptyAndHostileInputs(t *testing.T) {
 	for _, a := range Report(facts, Options{Limit: 200}).Items {
 		if a.RuleID == "cert_weak_key" || a.RuleID == "file_script_transfer" || a.RuleID == "dns_nxdomain_burst" ||
 			a.RuleID == "http_large_upload" || a.RuleID == "http_suspicious_method" || a.RuleID == "snmp_default_community" ||
-			a.RuleID == "telnet_plaintext" {
+			a.RuleID == "telnet_plaintext" || a.RuleID == "tls_ja3_known_bad" || a.RuleID == "tls_sni_suspicious" {
 			t.Errorf("degenerate input triggered %s: %+v", a.RuleID, a)
 		}
 	}

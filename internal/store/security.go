@@ -216,14 +216,14 @@ func loadSecurityFacts(ctx context.Context, tx *sql.Tx, captureID int64) (securi
 	}
 	certRows.Close()
 
-	credRows, err := tx.QueryContext(ctx, `SELECT seq, ts_ns, src_ip, dst_ip, source, username, password, detail
+	credRows, err := tx.QueryContext(ctx, `SELECT seq, ts_ns, src_ip, dst_ip, source, username, password, token, detail
 		FROM capture_credentials WHERE capture_id = ? ORDER BY seq, id`, captureID)
 	if err != nil {
 		return facts, fmt.Errorf("query credentials for security report of capture %d: %w", captureID, err)
 	}
 	for credRows.Next() {
 		var c security.CredFact
-		if err := credRows.Scan(&c.Seq, &c.TSNs, &c.SrcIP, &c.DstIP, &c.Source, &c.Username, &c.Password, &c.Detail); err != nil {
+		if err := credRows.Scan(&c.Seq, &c.TSNs, &c.SrcIP, &c.DstIP, &c.Source, &c.Username, &c.Password, &c.Token, &c.Detail); err != nil {
 			credRows.Close()
 			return facts, fmt.Errorf("scan credential for security report of capture %d: %w", captureID, err)
 		}

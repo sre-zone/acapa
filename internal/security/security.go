@@ -167,6 +167,7 @@ type CredFact struct {
 	Source    string
 	Username  string
 	Password  string
+	Token     string
 	Detail    string
 	Encrypted bool
 }

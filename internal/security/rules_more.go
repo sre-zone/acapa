@@ -385,6 +385,9 @@ func dnsSuspiciousTLD(facts Facts, b *alertBuilder, out *[]model.Alert) {
 	}
 	states := map[string]*state{}
 	for _, d := range facts.DNS {
+		if d.IsResponse {
+			continue
+		}
 		q := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(d.QName), "."))
 		if q == "" {
 			continue
@@ -434,6 +437,9 @@ func dnsExcessiveQueryLength(facts Facts, b *alertBuilder, out *[]model.Alert) {
 	}
 	states := map[string]*state{}
 	for _, d := range facts.DNS {
+		if d.IsResponse {
+			continue
+		}
 		q := strings.TrimSpace(d.QName)
 		if len(q) <= dnsLongQueryLen {
 			continue
@@ -696,7 +702,7 @@ func httpLargeUpload(facts Facts, b *alertBuilder, out *[]model.Alert) {
 	bySrc := map[string]*state{}
 	for _, p := range facts.Packets {
 		method := strings.ToUpper(strings.TrimSpace(p.HTTPMethod))
-		if p.SrcIP == "" || p.PayloadLen < httpLargeUploadBytes || (method != "POST" && method != "PUT" && method != "PATCH") {
+		if p.SrcIP == "" || p.PayloadLen <= 0 || (method != "POST" && method != "PUT" && method != "PATCH") {
 			continue
 		}
 		st := bySrc[p.SrcIP]
@@ -710,6 +716,9 @@ func httpLargeUpload(facts Facts, b *alertBuilder, out *[]model.Alert) {
 	}
 	for _, src := range sortedStringKeys(bySrc) {
 		st := bySrc[src]
+		if st.bytes < httpLargeUploadBytes {
+			continue
+		}
 		seen := map[entityKey]bool{}
 		var entities []model.SecurityEntity
 		appendEntity(&entities, seen, model.EntityIP, src)
@@ -720,7 +729,7 @@ func httpLargeUpload(facts Facts, b *alertBuilder, out *[]model.Alert) {
 			Remediation: "核实上传接口与目的主机，检查是否存在敏感数据外泄并限制异常大文件上传",
 			Technique:   "T1041", TechniqueName: "Exfiltration Over C2 Channel", Tactic: "Exfiltration", KillChain: KillChainExfiltration,
 			Entities: entities, EvidenceSeq: st.firstSeq, Filter: "http && ip.addr==" + src,
-			Count: st.bytes, FirstTS: nanoPtr(st.firstTS), LastTS: nanoPtr(st.lastTS),
+			Count: st.count, FirstTS: nanoPtr(st.firstTS), LastTS: nanoPtr(st.lastTS),
 		}
 		b.add(out, alert, src)
 	}
@@ -789,7 +798,7 @@ func tlsJa3KnownBad(facts Facts, b *alertBuilder, out *[]model.Alert) {
 	states := map[string]*state{}
 	for _, t := range facts.TLS {
 		ja3 := strings.ToLower(strings.TrimSpace(t.JA3))
-		if !knownBadJA3[ja3] {
+		if t.SrcIP == "" || !knownBadJA3[ja3] {
 			continue
 		}
 		st := states[ja3]
@@ -830,7 +839,7 @@ func tlsSuspiciousSNI(facts Facts, b *alertBuilder, out *[]model.Alert) {
 	states := map[string]*state{}
 	for _, t := range facts.TLS {
 		sni := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(t.SNI), "."))
-		if sni == "" {
+		if t.SrcIP == "" || sni == "" {
 			continue
 		}
 		if _, ok := isDGAqname(sni); !ok {

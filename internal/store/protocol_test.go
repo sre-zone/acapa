@@ -131,7 +131,7 @@ func TestCaptureAnalysisProtocols(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	foundRedis, foundSNMP, foundFile := false, false, false
+	foundRedis, foundSNMP, foundFile, foundSNMPDefault := false, false, false, false
 	for _, alert := range report.Items {
 		if alert.RuleID == "cleartext_credentials" {
 			if strings.Contains(alert.Filter, "redis") {
@@ -141,12 +141,15 @@ func TestCaptureAnalysisProtocols(t *testing.T) {
 				foundSNMP = true
 			}
 		}
+		if alert.RuleID == "snmp_default_community" && strings.Contains(alert.Filter, "snmp") {
+			foundSNMPDefault = true
+		}
 		if alert.RuleID == "suspicious_file" && alert.Filter == "tftp" {
 			foundFile = true
 		}
 	}
-	if !foundRedis || !foundSNMP || !foundFile {
-		t.Errorf("security alerts redis=%v snmp=%v file=%v in %+v", foundRedis, foundSNMP, foundFile, report.Items)
+	if !foundRedis || !foundSNMP || !foundFile || !foundSNMPDefault {
+		t.Errorf("security alerts redis=%v snmp=%v file=%v snmp_default=%v in %+v", foundRedis, foundSNMP, foundFile, foundSNMPDefault, report.Items)
 	}
 }
 

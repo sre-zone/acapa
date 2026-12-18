@@ -460,7 +460,7 @@ func mergeAnalysisSecurityFacts(facts *security.Facts, analysis *analysisResult)
 		}
 		facts.Credentials = append(facts.Credentials, security.CredFact{
 			Seq: c.Seq, TSNs: ts, SrcIP: c.SrcIP, DstIP: c.DstIP,
-			Source: c.Source, Username: c.Username, Detail: c.Detail, Encrypted: c.Encrypted,
+			Source: c.Source, Username: c.Username, Password: c.Password, Token: c.Token, Detail: c.Detail, Encrypted: c.Encrypted,
 		})
 	}
 	for _, f := range analysis.files {
