@@ -9378,5 +9378,5 @@ git commit -m "feat: add advanced suppression controls to security page and e2e"
 
 ### 最终验证（合并后 main，`6f4e9f3`）
 
-- 后端：`gofmt -l internal cmd` 无输出，`go vet ./...` 通过，`go test ./...` 全部包通过（顶层 456 个测试 PASS；新增 `TestNormalizeSuppression`、`TestAdvancedSuppressionMatching`、`TestSuppressionExpiryRange`、`TestAdvancedSuppressionStore`、`TestAdvancedSuppressionEndpoint`）。
+- 后端：`gofmt -l internal cmd` 无输出，`go vet ./...` 通过，`go test ./...` 全部包通过（顶层 457 个测试 PASS；新增 `TestNormalizeSuppression`、`TestAdvancedSuppressionMatching`、`TestSuppressionExpiryRange`、`TestAdvancedSuppressionStore`、`TestAdvancedSuppressionEndpoint`）。
 - 前端：`npx tsc --noEmit` 通过，Vitest 25 文件/98 测试通过，Playwright 26/26 通过（既有抑制工作流用例含 CIDR+过期高级抑制断言）。
