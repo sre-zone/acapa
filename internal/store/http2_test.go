@@ -32,7 +32,7 @@ import (
 	"github.com/sre-zone/acapa/internal/tlsdec"
 )
 
-func seedHTTP2Capture(t *testing.T, s *Store) *model.Capture {
+func seedHTTP2Capture(t *testing.T, s *Store, importKeys bool) *model.Capture {
 	t.Helper()
 	ctx := context.Background()
 	c := createCapture(t, s, "h2")
@@ -60,6 +60,12 @@ func seedHTTP2Capture(t *testing.T, s *Store) *model.Capture {
 		{":method", "GET"}, {":scheme", "http"}, {":authority", "pending.example"}, {":path", "/slow"},
 	}, true)...)
 
+	reverseReq := [][2]string{
+		{":method", "GET"}, {":scheme", "http"}, {":authority", "reverse.example"}, {":path", "/reverse"},
+	}
+	reverseResp := [][2]string{{":status", "503"}, {"content-type", "text/plain"}}
+	reverseClient, reverseServer := testpackets.H2PlainConnection(reverseReq, reverseResp, nil, []byte("down"))
+
 	var rows []PacketRow
 	rows = append(rows, tlsStreamRows("10.0.1.1", "10.0.1.2", 40000, 80, 1000, plainClient, 1, t)...)
 	rows = append(rows, tlsStreamRows("10.0.1.2", "10.0.1.1", 80, 40000, 2000, plainServer, 40, t)...)
@@ -68,13 +74,17 @@ func seedHTTP2Capture(t *testing.T, s *Store) *model.Capture {
 	rows = append(rows, tlsStreamRows("10.0.2.3", "10.0.2.4", 40002, 443, 5000, tlsHTTP1.ClientStream, 160, t)...)
 	rows = append(rows, tlsStreamRows("10.0.2.4", "10.0.2.3", 443, 40002, 6000, tlsHTTP1.ServerStream, 200, t)...)
 	rows = append(rows, tlsStreamRows("10.0.1.3", "10.0.1.4", 40003, 80, 7000, incompleteClient, 220, t)...)
+	rows = append(rows, tlsStreamRows("10.0.3.9", "10.0.3.1", 45000, 8080, 8000, reverseClient, 300, t)...)
+	rows = append(rows, tlsStreamRows("10.0.3.1", "10.0.3.9", 8080, 45000, 9000, reverseServer, 400, t)...)
 	if err := s.InsertBatch(ctx, c.ID, rows, nil, nil); err != nil {
 		t.Fatal(err)
 	}
-	for _, fixture := range []testpackets.TLSDecryptFixture{tlsH2, tlsHTTP1} {
-		parsed := tlsdec.ParseKeylog(fixture.Keylog, "keys.log")
-		if err := s.ImportTLSKeys(ctx, c.ID, parsed.Keys); err != nil {
-			t.Fatalf("ImportTLSKeys: %v", err)
+	if importKeys {
+		for _, fixture := range []testpackets.TLSDecryptFixture{tlsH2, tlsHTTP1} {
+			parsed := tlsdec.ParseKeylog(fixture.Keylog, "keys.log")
+			if err := s.ImportTLSKeys(ctx, c.ID, parsed.Keys); err != nil {
+				t.Fatalf("ImportTLSKeys: %v", err)
+			}
 		}
 	}
 	if err := s.FinishCapture(ctx, c.ID, model.StatusCompleted, ""); err != nil {
@@ -86,13 +96,13 @@ func seedHTTP2Capture(t *testing.T, s *Store) *model.Capture {
 func TestHTTP2Report(t *testing.T) {
 	s := newTestStore(t)
 	ctx := context.Background()
-	c := seedHTTP2Capture(t, s)
+	c := seedHTTP2Capture(t, s, true)
 	report, err := s.HTTP2Report(ctx, c.ID, 10, 0)
 	if err != nil {
 		t.Fatalf("HTTP2Report: %v", err)
 	}
-	if report.Total != 3 || len(report.Items) != 3 {
-		t.Fatalf("report total/items = %d/%d, want 3/3", report.Total, len(report.Items))
+	if report.Total != 4 || len(report.Items) != 4 {
+		t.Fatalf("report total/items = %d/%d, want 4/4", report.Total, len(report.Items))
 	}
 	plain := report.Items[0]
 	if plain.Encrypted || plain.ClientIP != "10.0.1.1" || plain.ClientPort == nil || *plain.ClientPort != 40000 ||
@@ -115,7 +125,14 @@ func TestHTTP2Report(t *testing.T) {
 	if pending.Method != "GET" || pending.Path != "/slow" || pending.Responded || pending.StatusCode != 0 {
 		t.Errorf("incomplete transaction = %+v", pending)
 	}
-	wantSummary := model.HTTP2Summary{Total: 3, Matched: 2, Incomplete: 1, Encrypted: 1, Plaintext: 2, Status4xx: 1}
+	reverse := report.Items[3]
+	if reverse.Encrypted || reverse.ClientIP != "10.0.3.9" || reverse.ClientPort == nil || *reverse.ClientPort != 45000 ||
+		reverse.ServerIP != "10.0.3.1" || reverse.ServerPort == nil || *reverse.ServerPort != 8080 ||
+		reverse.Method != "GET" || reverse.Path != "/reverse" || reverse.StatusCode != 503 ||
+		reverse.ResponseBodyLen != 4 || reverse.ResponsePreview != "down" || !reverse.Responded {
+		t.Errorf("reversed plaintext transaction = %+v", reverse)
+	}
+	wantSummary := model.HTTP2Summary{Total: 4, Matched: 3, Incomplete: 1, Encrypted: 1, Plaintext: 3, Status4xx: 1, Status5xx: 1}
 	if report.Summary != wantSummary {
 		t.Errorf("summary = %+v, want %+v", report.Summary, wantSummary)
 	}
@@ -123,14 +140,66 @@ func TestHTTP2Report(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if page.Total != 3 || len(page.Items) != 1 || page.Items[0].Path != "/secure" || page.Summary != wantSummary {
+	if page.Total != 4 || len(page.Items) != 1 || page.Items[0].Path != "/secure" || page.Summary != wantSummary {
 		t.Errorf("paged report = %+v", page)
 	}
 	empty, err := s.HTTP2Report(ctx, c.ID, 1, 10)
-	if err != nil || empty.Total != 3 || empty.Items == nil || len(empty.Items) != 0 {
+	if err != nil || empty.Total != 4 || empty.Items == nil || len(empty.Items) != 0 {
 		t.Errorf("offset report = %+v, %v", empty, err)
 	}
 	if _, err := s.HTTP2Report(ctx, 999, 10, 0); !errors.Is(err, ErrNotFound) {
 		t.Errorf("missing capture error = %v, want ErrNotFound", err)
+	}
+}
+
+func TestHTTP2ReportWithoutKeys(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	c := seedHTTP2Capture(t, s, false)
+	report, err := s.HTTP2Report(ctx, c.ID, 10, 0)
+	if err != nil {
+		t.Fatalf("HTTP2Report: %v", err)
+	}
+	if report.Total != 3 || len(report.Items) != 3 {
+		t.Fatalf("report total/items = %d/%d, want 3/3", report.Total, len(report.Items))
+	}
+	wantPaths := []string{"/submit", "/slow", "/reverse"}
+	for i, item := range report.Items {
+		if item.Encrypted {
+			t.Errorf("item %d unexpectedly encrypted: %+v", i, item)
+		}
+		if item.Path == "/secure" {
+			t.Errorf("encrypted /secure item should be excluded: %+v", item)
+		}
+		if item.Path != wantPaths[i] {
+			t.Errorf("item %d path = %q, want %q", i, item.Path, wantPaths[i])
+		}
+	}
+	wantSummary := model.HTTP2Summary{Total: 3, Matched: 2, Incomplete: 1, Plaintext: 3, Status5xx: 1}
+	if report.Summary != wantSummary {
+		t.Errorf("summary = %+v, want %+v", report.Summary, wantSummary)
+	}
+}
+
+func TestHTTP2ReportTransactionCap(t *testing.T) {
+	prev := maxHTTP2Transactions
+	t.Cleanup(func() { maxHTTP2Transactions = prev })
+	maxHTTP2Transactions = 1
+	s := newTestStore(t)
+	ctx := context.Background()
+	c := seedHTTP2Capture(t, s, true)
+	report, err := s.HTTP2Report(ctx, c.ID, 10, 0)
+	if err != nil {
+		t.Fatalf("HTTP2Report: %v", err)
+	}
+	if report.Total != 1 || len(report.Items) != 1 {
+		t.Fatalf("report total/items = %d/%d, want 1/1", report.Total, len(report.Items))
+	}
+	if report.Items[0].Path != "/submit" {
+		t.Errorf("retained item = %+v, want /submit", report.Items[0])
+	}
+	wantSummary := model.HTTP2Summary{Total: 1, Matched: 1, Plaintext: 1}
+	if report.Summary != wantSummary {
+		t.Errorf("summary = %+v, want %+v", report.Summary, wantSummary)
 	}
 }

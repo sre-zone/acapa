@@ -31,6 +31,8 @@ import (
 	"github.com/sre-zone/acapa/internal/tlsdec"
 )
 
+var maxHTTP2Transactions = 65536
+
 type http2Item struct {
 	firstSeq int64
 	tx       model.HTTP2Transaction
@@ -73,7 +75,11 @@ func (s *Store) HTTP2Report(ctx context.Context, captureID int64, limit, offset 
 		return out, err
 	}
 	var items []http2Item
+outer:
 	for _, f := range flows {
+		if len(items) >= maxHTTP2Transactions {
+			break
+		}
 		var (
 			clientStream, serverStream []byte
 			clientIP, serverIP         string
@@ -111,6 +117,9 @@ func (s *Store) HTTP2Report(ctx context.Context, captureID int64, limit, offset 
 			continue
 		}
 		for _, tx := range http2.ParseConnection(clientStream, serverStream) {
+			if len(items) >= maxHTTP2Transactions {
+				break outer
+			}
 			cp, sp := clientPort, serverPort
 			items = append(items, http2Item{
 				firstSeq: f.firstSeq,

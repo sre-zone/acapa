@@ -181,3 +181,131 @@ func TestParseConnectionRequestOnlyAndInvalidPreface(t *testing.T) {
 		t.Fatalf("non-HTTP/2 stream parsed %d transactions", len(got))
 	}
 }
+
+func TestParseConnectionResourceCaps(t *testing.T) {
+	t.Run("too many header fields", func(t *testing.T) {
+		headers := [][2]string{
+			{":method", "GET"}, {":scheme", "http"}, {":authority", "a"}, {":path", "/many"},
+		}
+		for len(headers) <= maxHeaderFields {
+			headers = append(headers, [2]string{"x-pad", "v"})
+		}
+		client := append([]byte(testpackets.H2ClientPreface), testpackets.H2SettingsFrame()...)
+		client = append(client, testpackets.H2HeadersFrame(1, headers, true)...)
+		if txs := ParseConnection(client, nil); len(txs) != 0 {
+			t.Fatalf("got %d transactions, want 0", len(txs))
+		}
+	})
+
+	t.Run("oversized header block", func(t *testing.T) {
+		block := oversizedHeaderBlock("/big")
+		client := append([]byte(testpackets.H2ClientPreface), testpackets.H2SettingsFrame()...)
+		client = append(client, testpackets.H2Frame(1, 0x4|0x1, 1, block)...)
+		if txs := ParseConnection(client, nil); len(txs) != 0 {
+			t.Fatalf("single oversized HEADERS got %d transactions, want 0", len(txs))
+		}
+	})
+
+	t.Run("oversized continuation accumulation", func(t *testing.T) {
+		block := oversizedHeaderBlock("/split-big")
+		split := len(block) / 2
+		var client bytes.Buffer
+		client.WriteString(testpackets.H2ClientPreface)
+		client.Write(testpackets.H2SettingsFrame())
+		client.Write(testpackets.H2Frame(1, 0, 1, block[:split]))
+		client.Write(testpackets.H2Frame(9, 0x4, 1, block[split:]))
+		if txs := ParseConnection(client.Bytes(), nil); len(txs) != 0 {
+			t.Fatalf("oversized CONTINUATION block got %d transactions, want 0", len(txs))
+		}
+	})
+
+	t.Run("max streams per connection", func(t *testing.T) {
+		var client bytes.Buffer
+		client.WriteString(testpackets.H2ClientPreface)
+		client.Write(testpackets.H2SettingsFrame())
+		headers := [][2]string{
+			{":method", "GET"}, {":scheme", "http"}, {":authority", "a"}, {":path", "/many"},
+		}
+		for i := 0; i < maxStreamsPerConnection+8; i++ {
+			id := uint32(i*2 + 1)
+			client.Write(testpackets.H2HeadersFrame(id, headers, false))
+			client.Write(testpackets.H2DataFrame(id, []byte("x"), true))
+		}
+		txs := ParseConnection(client.Bytes(), nil)
+		if len(txs) != maxStreamsPerConnection {
+			t.Fatalf("got %d transactions, want %d", len(txs), maxStreamsPerConnection)
+		}
+		lastID := uint32((maxStreamsPerConnection-1)*2 + 1)
+		if txs[0].StreamID != 1 || txs[len(txs)-1].StreamID != lastID {
+			t.Fatalf("unexpected stream range: first=%d last=%d", txs[0].StreamID, txs[len(txs)-1].StreamID)
+		}
+	})
+}
+
+func TestParseConnectionResponseOnly(t *testing.T) {
+	server := append(testpackets.H2SettingsFrame(), testpackets.H2HeadersFrame(1, [][2]string{
+		{":status", "200"}, {"content-type", "text/plain"},
+	}, false)...)
+	server = append(server, testpackets.H2DataFrame(1, []byte("hello"), true)...)
+	txs := ParseConnection([]byte(testpackets.H2ClientPreface), server)
+	if len(txs) != 1 {
+		t.Fatalf("got %d transactions, want 1", len(txs))
+	}
+	tx := txs[0]
+	if tx.Method != "" || tx.Responded || tx.StatusCode != 200 || tx.ResponseBodyLen != 5 || tx.ResponsePreview != "hello" {
+		t.Fatalf("unexpected response-only transaction: %+v", tx)
+	}
+}
+
+func TestParseConnectionMultiDataFrames(t *testing.T) {
+	var client bytes.Buffer
+	client.WriteString(testpackets.H2ClientPreface)
+	client.Write(testpackets.H2SettingsFrame())
+	client.Write(testpackets.H2HeadersFrame(1, [][2]string{
+		{":method", "POST"}, {":scheme", "http"}, {":authority", "a"}, {":path", "/multi"},
+	}, false))
+	client.Write(testpackets.H2DataFrame(1, []byte("abc\x00"), false))
+	client.Write(testpackets.H2DataFrame(1, []byte("def"), true))
+
+	var server bytes.Buffer
+	server.Write(testpackets.H2SettingsFrame())
+	server.Write(testpackets.H2HeadersFrame(1, [][2]string{{":status", "200"}}, false))
+	server.Write(testpackets.H2DataFrame(1, []byte("hel\x01"), false))
+	server.Write(testpackets.H2DataFrame(1, []byte("lo"), true))
+
+	txs := ParseConnection(client.Bytes(), server.Bytes())
+	if len(txs) != 1 {
+		t.Fatalf("got %d transactions, want 1", len(txs))
+	}
+	tx := txs[0]
+	if tx.RequestBodyLen != 7 || tx.ResponseBodyLen != 6 || tx.RequestPreview != "abc.def" ||
+		tx.ResponsePreview != "hel.lo" || !tx.Responded {
+		t.Fatalf("unexpected multi-DATA transaction: %+v", tx)
+	}
+}
+
+func appendHPACKString(dst []byte, s string) []byte {
+	n := len(s)
+	if n < 127 {
+		dst = append(dst, byte(n))
+	} else {
+		dst = append(dst, 127)
+		n -= 127
+		for n >= 128 {
+			dst = append(dst, byte(n%128|0x80))
+			n /= 128
+		}
+		dst = append(dst, byte(n))
+	}
+	return append(dst, s...)
+}
+
+func oversizedHeaderBlock(path string) []byte {
+	block := testpackets.H2HeaderBlock([][2]string{
+		{":method", "GET"}, {":scheme", "http"}, {":authority", "a"}, {":path", path},
+	})
+	block = append(block, 0x00) // literal header field without indexing, new name
+	block = appendHPACKString(block, "x-big")
+	block = appendHPACKString(block, strings.Repeat("a", maxHeaderBlockBytes+1))
+	return block
+}

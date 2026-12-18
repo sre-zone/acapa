@@ -46,6 +46,10 @@ const (
 	flagPriority   = 0x20
 
 	previewLimit = 256
+
+	maxHeaderBlockBytes     = 64 << 10
+	maxHeaderFields         = 512
+	maxStreamsPerConnection = 4096
 )
 
 // Transaction is one HTTP/2 request/response pair or partial exchange on a stream.
@@ -88,6 +92,9 @@ type connectionParser struct {
 func (p *connectionParser) stream(id uint32) *streamState {
 	st := p.streams[id]
 	if st == nil {
+		if len(p.streams) >= maxStreamsPerConnection {
+			return nil
+		}
 		st = &streamState{t: Transaction{StreamID: id}}
 		p.streams[id] = st
 	}
@@ -141,10 +148,13 @@ func (p *connectionParser) applyHeaders(request bool, streamID uint32, block []b
 		dec = p.clientDec
 	}
 	fields, err := dec.DecodeFull(block)
-	if err != nil {
+	if err != nil || len(fields) > maxHeaderFields {
 		return
 	}
 	st := p.stream(streamID)
+	if st == nil {
+		return
+	}
 	for _, field := range fields {
 		switch field.Name {
 		case ":method":
@@ -171,7 +181,6 @@ func (p *connectionParser) applyHeaders(request bool, streamID uint32, block []b
 					st.t.StatusCode = code
 				}
 				st.responseSeen = true
-				st.t.Responded = true
 			}
 		case "content-type":
 			if !request && st.t.ContentType == "" {
@@ -188,7 +197,6 @@ func (p *connectionParser) applyHeaders(request bool, streamID uint32, block []b
 	}
 	if !request && !st.responseSeen {
 		st.responseSeen = true
-		st.t.Responded = true
 	}
 }
 
@@ -210,11 +218,11 @@ func (p *connectionParser) parseDirection(data []byte, request bool) {
 				continue
 			}
 			fragment, ok := headerFragment(payload, flags)
-			if !ok {
+			if !ok || len(fragment) > maxHeaderBlockBytes {
 				if request {
-					p.clientPend, p.clientBlock = 0, nil
+					p.clientPend, p.clientBlock, p.clientEnd = 0, nil, false
 				} else {
-					p.serverPend, p.serverBlock = 0, nil
+					p.serverPend, p.serverBlock, p.serverEnd = 0, nil, false
 				}
 				continue
 			}
@@ -231,23 +239,31 @@ func (p *connectionParser) parseDirection(data []byte, request bool) {
 		case frameContinuation:
 			if request {
 				if p.clientPend == 0 || p.clientPend != streamID {
-					p.clientPend, p.clientBlock = 0, nil
+					p.clientPend, p.clientBlock, p.clientEnd = 0, nil, false
+					continue
+				}
+				if len(p.clientBlock)+len(payload) > maxHeaderBlockBytes {
+					p.clientPend, p.clientBlock, p.clientEnd = 0, nil, false
 					continue
 				}
 				p.clientBlock = append(p.clientBlock, payload...)
 				if flags&flagEndHeaders != 0 {
 					p.applyHeaders(true, p.clientPend, p.clientBlock, p.clientEnd)
-					p.clientPend, p.clientBlock = 0, nil
+					p.clientPend, p.clientBlock, p.clientEnd = 0, nil, false
 				}
 			} else {
 				if p.serverPend == 0 || p.serverPend != streamID {
-					p.serverPend, p.serverBlock = 0, nil
+					p.serverPend, p.serverBlock, p.serverEnd = 0, nil, false
+					continue
+				}
+				if len(p.serverBlock)+len(payload) > maxHeaderBlockBytes {
+					p.serverPend, p.serverBlock, p.serverEnd = 0, nil, false
 					continue
 				}
 				p.serverBlock = append(p.serverBlock, payload...)
 				if flags&flagEndHeaders != 0 {
 					p.applyHeaders(false, p.serverPend, p.serverBlock, p.serverEnd)
-					p.serverPend, p.serverBlock = 0, nil
+					p.serverPend, p.serverBlock, p.serverEnd = 0, nil, false
 				}
 			}
 		case frameData:
@@ -259,6 +275,9 @@ func (p *connectionParser) parseDirection(data []byte, request bool) {
 				continue
 			}
 			st := p.stream(streamID)
+			if st == nil {
+				continue
+			}
 			if request {
 				st.t.RequestBodyLen += len(chunk)
 				st.reqPreview = appendPreview(st.reqPreview, chunk)
@@ -270,7 +289,6 @@ func (p *connectionParser) parseDirection(data []byte, request bool) {
 				st.respPreview = appendPreview(st.respPreview, chunk)
 				if flags&flagEndStream != 0 {
 					st.responseSeen = true
-					st.t.Responded = true
 				}
 			}
 		case framePushPromise:
@@ -329,6 +347,7 @@ func ParseConnection(clientStream, serverStream []byte) []Transaction {
 	for _, id := range ids {
 		st := p.streams[id]
 		t := st.t
+		t.Responded = st.requestSeen && st.responseSeen
 		t.RequestPreview = previewText(st.reqPreview)
 		t.ResponsePreview = previewText(st.respPreview)
 		out = append(out, t)

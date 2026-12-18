@@ -123,13 +123,12 @@ func TestAppHTTP2API(t *testing.T) {
 		t.Errorf("paged http2 = %+v", paged)
 	}
 
-	if res := call(t, h, http.MethodGet, base+"?limit=0"); res.status != http.StatusBadRequest {
-		t.Errorf("invalid limit status = %d, want 400", res.status)
-	}
-	if res := call(t, h, http.MethodGet, "/api/v1/captures/999/app/http2"); res.status != http.StatusNotFound {
-		t.Errorf("missing capture status = %d, want 404", res.status)
-	}
-	if res := call(t, h, http.MethodPost, base); res.status != http.StatusMethodNotAllowed {
-		t.Errorf("wrong method status = %d, want 405", res.status)
+	wantError(t, call(t, h, http.MethodGet, base+"?limit=0"), http.StatusBadRequest, "bad_request")
+	wantError(t, call(t, h, http.MethodGet, base+"?offset=-1"), http.StatusBadRequest, "bad_request")
+	wantError(t, call(t, h, http.MethodGet, "/api/v1/captures/999/app/http2"), http.StatusNotFound, "not_found")
+	res = call(t, h, http.MethodPost, base)
+	wantError(t, res, http.StatusMethodNotAllowed, "method_not_allowed")
+	if allow := res.header.Get("Allow"); allow != "GET" {
+		t.Errorf("POST http2 Allow = %q, want GET", allow)
 	}
 }
