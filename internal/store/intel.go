@@ -325,7 +325,86 @@ func indicatorMatchesQuery(ind model.IntelIndicator, q string) bool {
 
 var intelLevelRank = map[string]int{
 	"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4,
-	"internal": 5, "clean": 6, "allow": 7,
+	"internal": 5, "clean": 6, "allow": 7, "benign": 8,
+}
+
+var validIntelKinds = map[string]bool{
+	intel.KindIP: true, intel.KindDomain: true, intel.KindURL: true, intel.KindHash: true,
+	intel.KindJA3: true, intel.KindJA4: true, intel.KindFile: true, intel.KindCert: true,
+}
+
+func intelVerdictKey(kind, value string) string {
+	return kind + "\x00" + strings.ToLower(strings.TrimSpace(value))
+}
+
+// SetIntelVerdict stores or clears one analyst verdict for a capture indicator.
+func (s *Store) SetIntelVerdict(ctx context.Context, captureID int64, kind, value, verdict, note string) (model.IntelVerdict, error) {
+	kind = strings.ToLower(strings.TrimSpace(kind))
+	value = strings.TrimSpace(value)
+	verdict = strings.ToLower(strings.TrimSpace(verdict))
+	note = strings.TrimSpace(note)
+	if !validIntelKinds[kind] {
+		return model.IntelVerdict{}, fmt.Errorf("invalid indicator kind %q", kind)
+	}
+	if value == "" {
+		return model.IntelVerdict{}, fmt.Errorf("indicator value is required")
+	}
+	if len(value) > 512 {
+		return model.IntelVerdict{}, fmt.Errorf("indicator value is longer than 512 bytes")
+	}
+	if len(note) > 2000 {
+		return model.IntelVerdict{}, fmt.Errorf("verdict note is longer than 2000 bytes")
+	}
+	if verdict != "" && !model.ValidIntelVerdict(verdict) {
+		return model.IntelVerdict{}, fmt.Errorf("invalid verdict %q: want benign, suspicious or malicious", verdict)
+	}
+	if _, err := s.GetCapture(ctx, captureID); err != nil {
+		return model.IntelVerdict{}, err
+	}
+	now := time.Now().UTC()
+	storedValue := strings.ToLower(value)
+	if verdict == "" {
+		if _, err := s.db.ExecContext(ctx, `DELETE FROM capture_intel_verdicts WHERE capture_id = ? AND kind = ? AND value = ?`,
+			captureID, kind, storedValue); err != nil {
+			return model.IntelVerdict{}, fmt.Errorf("clear intel verdict: %w", err)
+		}
+		return model.IntelVerdict{Kind: kind, Value: value}, nil
+	}
+	upd := model.NewNanoTime(now)
+	if _, err := s.db.ExecContext(ctx, `INSERT INTO capture_intel_verdicts (capture_id, kind, value, verdict, note, updated_at_ns)
+		VALUES (?, ?, ?, ?, ?, ?)
+		ON CONFLICT(capture_id, kind, value) DO UPDATE SET
+			verdict = excluded.verdict, note = excluded.note, updated_at_ns = excluded.updated_at_ns`,
+		captureID, kind, storedValue, verdict, note, upd.Time.UnixNano()); err != nil {
+		return model.IntelVerdict{}, fmt.Errorf("save intel verdict: %w", err)
+	}
+	return model.IntelVerdict{Kind: kind, Value: value, Verdict: verdict, Note: note, UpdatedAt: upd}, nil
+}
+
+func (s *Store) loadIntelVerdicts(ctx context.Context, captureID int64) (map[string]model.IntelVerdict, error) {
+	out := map[string]model.IntelVerdict{}
+	rows, err := s.db.QueryContext(ctx, `SELECT kind, value, verdict, note, updated_at_ns FROM capture_intel_verdicts WHERE capture_id = ?`, captureID)
+	if err != nil {
+		return nil, fmt.Errorf("query intel verdicts of capture %d: %w", captureID, err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var (
+			v       model.IntelVerdict
+			updated int64
+		)
+		if err := rows.Scan(&v.Kind, &v.Value, &v.Verdict, &v.Note, &updated); err != nil {
+			return nil, fmt.Errorf("scan intel verdict of capture %d: %w", captureID, err)
+		}
+		if updated > 0 {
+			v.UpdatedAt = model.NewNanoTime(time.Unix(0, updated).UTC())
+		}
+		out[intelVerdictKey(v.Kind, v.Value)] = v
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("query intel verdicts of capture %d: %w", captureID, err)
+	}
+	return out, nil
 }
 
 // IntelReport builds the capture's indicator list with local IoC/allowlist matching, GeoIP/ASN enrichment and external lookup links.
@@ -339,6 +418,10 @@ func (s *Store) IntelReport(ctx context.Context, captureID int64, kind, level, q
 		return out, err
 	}
 	out.Libraries = libs
+	verdicts, err := s.loadIntelVerdicts(ctx, captureID)
+	if err != nil {
+		return out, err
+	}
 	iocMatcher := intel.NewMatcher(iocs)
 	allowMatcher := intel.NewMatcher(allow)
 	dec, err := s.captureAnalysis(ctx, captureID)
@@ -490,6 +573,21 @@ func (s *Store) IntelReport(ctx context.Context, captureID int64, kind, level, q
 			ind.Level = "internal"
 			ind.Confidence = 50
 			ind.Signals = appendUnique(ind.Signals, "internal")
+		}
+		if verdict, ok := verdicts[intelVerdictKey(e.kind, e.value)]; ok && verdict.Verdict != "" {
+			ind.Verdict = verdict.Verdict
+			ind.VerdictNote = verdict.Note
+			switch verdict.Verdict {
+			case model.IntelVerdictMalicious:
+				ind.Level, ind.Score, ind.Confidence = "critical", 100, 95
+				ind.Signals = appendUnique(ind.Signals, "analyst_malicious")
+			case model.IntelVerdictSuspicious:
+				ind.Level, ind.Score, ind.Confidence = "high", 80, 85
+				ind.Signals = appendUnique(ind.Signals, "analyst_suspicious")
+			case model.IntelVerdictBenign:
+				ind.Level, ind.Score, ind.Confidence = "benign", 0, 100
+				ind.Signals = appendUnique(ind.Signals, "analyst_benign")
+			}
 		}
 		sort.Strings(ind.Signals)
 		sort.Strings(ind.Techniques)

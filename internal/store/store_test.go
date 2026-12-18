@@ -74,7 +74,7 @@ func TestOpenCreatesSchemaAndAppliesPragmas(t *testing.T) {
 		}
 		tables = append(tables, name)
 	}
-	if got, want := strings.Join(tables, ","), "capture_alert_triage,capture_arp,capture_audit_events,capture_case_alerts,capture_cases,capture_certs,capture_credentials,capture_dhcp,capture_dns_messages,capture_files,capture_host_macs,capture_host_ports,capture_hosts,capture_http_messages,capture_layers,capture_suppressions,capture_tls_keys,capture_tls_messages,captures,intel_allowlist,intel_geo,intel_iocs,packet_details,packets,schema_migrations"; got != want {
+	if got, want := strings.Join(tables, ","), "capture_alert_triage,capture_arp,capture_audit_events,capture_case_alerts,capture_cases,capture_certs,capture_credentials,capture_dhcp,capture_dns_messages,capture_files,capture_host_macs,capture_host_ports,capture_hosts,capture_http_messages,capture_intel_verdicts,capture_layers,capture_suppressions,capture_tls_keys,capture_tls_messages,captures,intel_allowlist,intel_geo,intel_iocs,packet_details,packets,schema_migrations"; got != want {
 		t.Errorf("tables = %q, want %q", got, want)
 	}
 }
@@ -97,7 +97,7 @@ func TestOpenReusesExistingDatabase(t *testing.T) {
 		t.Fatalf("second Open: %v", err)
 	}
 	defer s2.Close()
-	for table, want := range map[string]int{"captures": 1, "schema_migrations": 10} {
+	for table, want := range map[string]int{"captures": 1, "schema_migrations": 11} {
 		var count int
 		if err := s2.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM "+table).Scan(&count); err != nil {
 			t.Fatal(err)
@@ -168,8 +168,8 @@ func TestOpenUpgradesVersion1Database(t *testing.T) {
 	}
 	defer s.Close()
 	var applied int
-	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM schema_migrations`).Scan(&applied); err != nil || applied != 10 {
-		t.Fatalf("schema_migrations count = %d, %v; want 10", applied, err)
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM schema_migrations`).Scan(&applied); err != nil || applied != 11 {
+		t.Fatalf("schema_migrations count = %d, %v; want 11", applied, err)
 	}
 	page, err := s.ListPackets(ctx, 1, model.PacketFilter{Page: 1, PageSize: 10})
 	if err != nil || page.Total != 1 || len(page.Items) != 1 {

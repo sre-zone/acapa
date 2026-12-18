@@ -46,7 +46,34 @@ type IntelIndicator struct {
 	Allowlisted  bool        `json:"allowlisted"`
 	LocalMatch   bool        `json:"local_match"`
 	LocalNote    string      `json:"local_note"`
+	Verdict      string      `json:"verdict"`
+	VerdictNote  string      `json:"verdict_note"`
 	ExternalURLs []IntelLink `json:"external_urls"`
+}
+
+// Analyst indicator verdicts that override the automatic intel grade.
+const (
+	IntelVerdictBenign     = "benign"
+	IntelVerdictSuspicious = "suspicious"
+	IntelVerdictMalicious  = "malicious"
+)
+
+// ValidIntelVerdict reports whether s is one of the persisted analyst verdicts.
+func ValidIntelVerdict(s string) bool {
+	switch s {
+	case IntelVerdictBenign, IntelVerdictSuspicious, IntelVerdictMalicious:
+		return true
+	}
+	return false
+}
+
+// IntelVerdict is the persisted analyst verdict for one capture indicator.
+type IntelVerdict struct {
+	Kind      string   `json:"kind"`
+	Value     string   `json:"value"`
+	Verdict   string   `json:"verdict"`
+	Note      string   `json:"note"`
+	UpdatedAt NanoTime `json:"updated_at"`
 }
 
 // IntelSummary is the capture-wide indicator summary before kind/level/query filtering.

@@ -95,6 +95,7 @@ func (a *API) Routes() http.Handler {
 	mux.HandleFunc("GET /api/v1/captures/{id}/report", a.captureReport)
 	mux.HandleFunc("GET /api/v1/captures/{id}/report/export", a.exportReport)
 	mux.HandleFunc("GET /api/v1/captures/{id}/intel", a.intelReport)
+	mux.HandleFunc("PATCH /api/v1/captures/{id}/intel/verdicts", a.setIntelVerdict)
 	mux.HandleFunc("POST /api/v1/intel/iocs", a.importIntelIocs)
 	mux.HandleFunc("DELETE /api/v1/intel/iocs", a.clearIntelIocs)
 	mux.HandleFunc("POST /api/v1/intel/allowlist", a.importIntelAllowlist)
@@ -150,6 +151,7 @@ func (a *API) Routes() http.Handler {
 		"/api/v1/captures/{id}/report":                          "GET",
 		"/api/v1/captures/{id}/report/export":                   "GET",
 		"/api/v1/captures/{id}/intel":                           "GET",
+		"/api/v1/captures/{id}/intel/verdicts":                  "PATCH",
 		"/api/v1/intel/iocs":                                    "POST, DELETE",
 		"/api/v1/intel/allowlist":                               "POST, DELETE",
 		"/api/v1/intel/geoip":                                   "POST, DELETE",

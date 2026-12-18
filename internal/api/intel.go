@@ -31,11 +31,24 @@ import (
 
 	"github.com/sre-zone/acapa/internal/intel"
 	"github.com/sre-zone/acapa/internal/model"
+	"github.com/sre-zone/acapa/internal/store"
 )
 
 type intelImportRequest struct {
 	Text string `json:"text"`
 	Mode string `json:"mode"`
+}
+
+type intelVerdictRequest struct {
+	Kind    string `json:"kind"`
+	Value   string `json:"value"`
+	Verdict string `json:"verdict"`
+	Note    string `json:"note"`
+}
+
+var intelVerdictKinds = map[string]bool{
+	intel.KindIP: true, intel.KindDomain: true, intel.KindURL: true, intel.KindHash: true,
+	intel.KindJA3: true, intel.KindJA4: true, intel.KindFile: true, intel.KindCert: true,
 }
 
 func decodeIntelBody(w http.ResponseWriter, r *http.Request, dst any) *Error {
@@ -166,4 +179,51 @@ func (a *API) clearIntelAllowlist(w http.ResponseWriter, r *http.Request) {
 
 func (a *API) clearIntelGeoIP(w http.ResponseWriter, r *http.Request) {
 	a.clearIntel(w, r, "geoip")
+}
+
+func (a *API) setIntelVerdict(w http.ResponseWriter, r *http.Request) {
+	captureID, apiErr := pathID(r, "id")
+	if apiErr != nil {
+		writeError(w, r, apiErr)
+		return
+	}
+	var req intelVerdictRequest
+	if apiErr := decodeIntelBody(w, r, &req); apiErr != nil {
+		writeError(w, r, apiErr)
+		return
+	}
+	kind := strings.ToLower(strings.TrimSpace(req.Kind))
+	value := strings.TrimSpace(req.Value)
+	verdict := strings.ToLower(strings.TrimSpace(req.Verdict))
+	note := strings.TrimSpace(req.Note)
+	if !intelVerdictKinds[kind] {
+		writeError(w, r, badRequest("invalid indicator kind %q", req.Kind))
+		return
+	}
+	if value == "" {
+		writeError(w, r, badRequest("value is required"))
+		return
+	}
+	if len(value) > 512 {
+		writeError(w, r, badRequest("value is longer than 512 bytes"))
+		return
+	}
+	if len(note) > 2000 {
+		writeError(w, r, badRequest("note is longer than 2000 bytes"))
+		return
+	}
+	if verdict != "" && !model.ValidIntelVerdict(verdict) {
+		writeError(w, r, badRequest("invalid verdict %q: want benign, suspicious or malicious", req.Verdict))
+		return
+	}
+	res, err := a.store.SetIntelVerdict(r.Context(), captureID, kind, value, verdict, note)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			writeError(w, r, storeError(err, "capture", captureID))
+			return
+		}
+		writeError(w, r, internal(err))
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
 }
