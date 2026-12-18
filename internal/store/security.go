@@ -123,6 +123,7 @@ func loadSecurityFacts(ctx context.Context, tx *sql.Tx, captureID int64) (securi
 		return facts, fmt.Errorf("query packets for security report of capture %d: %w", captureID, err)
 	}
 	packetRows.Close()
+	facts.Connections = buildConnectionFacts(facts.Packets)
 
 	arpRows, err := tx.QueryContext(ctx, `SELECT ip, mac, packets, first_ts_ns, last_ts_ns
 		FROM capture_arp WHERE capture_id = ? ORDER BY ip, mac`, captureID)

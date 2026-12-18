@@ -185,6 +185,19 @@ type FileFact struct {
 }
 
 // Facts is the per-capture snapshot evaluated by the diagnosis engine.
+// ConnectionFact is one client-initiated connection observed in the capture, used by behavioural rules.
+type ConnectionFact struct {
+	Transport string
+	SrcIP     string
+	DstIP     string
+	DstPort   int
+	StartNS   int64
+	EndNS     int64
+	Bytes     int64
+	Packets   int64
+	FirstSeq  int64
+}
+
 type Facts struct {
 	Packets     []PacketFact
 	ARP         []ARPFact
@@ -193,6 +206,7 @@ type Facts struct {
 	Certs       []CertFact
 	Credentials []CredFact
 	Files       []FileFact
+	Connections []ConnectionFact
 }
 
 // Options controls alert filtering, pagination and workflow state of a report.
@@ -228,6 +242,7 @@ var ruleIDs = map[string]bool{
 	"port_scan": true, "suspicious_port": true, "arp_spoof": true, "cleartext_credentials": true,
 	"dns_tunnel": true, "dga_domain": true, "weak_tls": true, "suspicious_cert": true, "suspicious_file": true,
 	"icmp_sweep": true, "weak_cipher": true, "large_transfer": true,
+	"beacon_regular": true, "beacon_jitter": true, "long_connection": true,
 }
 
 // ValidRuleID reports whether id is one of the built-in diagnostic rule IDs.
@@ -360,6 +375,7 @@ func evaluate(facts Facts) []model.Alert {
 	weakCipher(facts, b, &alerts)
 	largeTransfer(facts, b, &alerts)
 	evaluateMore(facts, b, &alerts)
+	evaluateBehavior(facts, b, &alerts)
 	sort.SliceStable(alerts, func(i, j int) bool {
 		a, c := alerts[i], alerts[j]
 		if severityRank(a.Severity) != severityRank(c.Severity) {
