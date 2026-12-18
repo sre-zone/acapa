@@ -49,7 +49,7 @@ func captureExistsTx(ctx context.Context, tx *sql.Tx, id int64) error {
 // CredentialReport lists a capture's extracted plaintext credentials and their password/token counts.
 func (s *Store) CredentialReport(ctx context.Context, captureID int64, limit, offset int) (*model.CredentialReport, error) {
 	out := &model.CredentialReport{Items: []model.CredentialInfo{}}
-	dec, err := s.decryptedAnalysis(ctx, captureID)
+	dec, err := s.captureAnalysis(ctx, captureID)
 	if err != nil {
 		return out, err
 	}
@@ -104,7 +104,7 @@ func (s *Store) CredentialReport(ctx context.Context, captureID int64, limit, of
 	return out, nil
 }
 
-func (s *Store) credentialReportMerged(ctx context.Context, captureID int64, dec *decryptedAnalysis, limit, offset int) (*model.CredentialReport, error) {
+func (s *Store) credentialReportMerged(ctx context.Context, captureID int64, dec *analysisResult, limit, offset int) (*model.CredentialReport, error) {
 	out := &model.CredentialReport{Items: []model.CredentialInfo{}}
 	rows, err := s.db.QueryContext(ctx, `SELECT seq, ts_ns, src_ip, dst_ip, src_port, dst_port, source, username, password, token, detail
 		FROM capture_credentials WHERE capture_id = ? ORDER BY seq, id`, captureID)
@@ -154,7 +154,7 @@ func (s *Store) credentialReportMerged(ctx context.Context, captureID int64, dec
 // FileReport lists metadata of a capture's extracted files and their total size.
 func (s *Store) FileReport(ctx context.Context, captureID int64, limit, offset int) (*model.FileReport, error) {
 	out := &model.FileReport{Items: []model.FileInfo{}}
-	dec, err := s.decryptedAnalysis(ctx, captureID)
+	dec, err := s.captureAnalysis(ctx, captureID)
 	if err != nil {
 		return out, err
 	}
@@ -204,7 +204,7 @@ func (s *Store) FileReport(ctx context.Context, captureID int64, limit, offset i
 	return out, nil
 }
 
-func (s *Store) fileReportMerged(ctx context.Context, captureID int64, dec *decryptedAnalysis, limit, offset int) (*model.FileReport, error) {
+func (s *Store) fileReportMerged(ctx context.Context, captureID int64, dec *analysisResult, limit, offset int) (*model.FileReport, error) {
 	out := &model.FileReport{Items: []model.FileInfo{}}
 	rows, err := s.db.QueryContext(ctx, `SELECT seq, ts_ns, source, filename, content_type, size, sha256, magic
 		FROM capture_files WHERE capture_id = ? ORDER BY seq, sha256`, captureID)
@@ -253,7 +253,7 @@ func (s *Store) FileDownload(ctx context.Context, captureID int64, sha256 string
 	err := s.db.QueryRowContext(ctx, `SELECT filename, content_type, data FROM capture_files WHERE capture_id = ? AND sha256 = ?`,
 		captureID, digest).Scan(&f.Filename, &f.ContentType, &f.Data)
 	if err == sql.ErrNoRows {
-		dec, derr := s.decryptedAnalysis(ctx, captureID)
+		dec, derr := s.captureAnalysis(ctx, captureID)
 		if derr != nil {
 			return nil, derr
 		}

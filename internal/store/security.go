@@ -39,7 +39,7 @@ var ErrAlertNotFound = errors.New("alert not found")
 // SecurityReport evaluates the built-in diagnosis rules over a capture's stored facts in a read-only transaction.
 func (s *Store) SecurityReport(ctx context.Context, captureID int64, severity, category string, limit, offset int) (*model.SecurityReport, error) {
 	out := &model.SecurityReport{Items: []model.Alert{}}
-	dec, err := s.decryptedAnalysis(ctx, captureID)
+	dec, err := s.captureAnalysis(ctx, captureID)
 	if err != nil {
 		return out, err
 	}
@@ -55,7 +55,7 @@ func (s *Store) SecurityReport(ctx context.Context, captureID int64, severity, c
 	if err != nil {
 		return out, err
 	}
-	mergeDecryptedSecurityFacts(&facts, dec)
+	mergeAnalysisSecurityFacts(&facts, dec)
 	triage, err := loadSecurityTriage(ctx, tx, captureID)
 	if err != nil {
 		return out, err
@@ -203,14 +203,14 @@ func loadSecurityFacts(ctx context.Context, tx *sql.Tx, captureID int64) (securi
 	}
 	credRows.Close()
 
-	fileRows, err := tx.QueryContext(ctx, `SELECT seq, ts_ns, filename, content_type, magic, sha256, size
+	fileRows, err := tx.QueryContext(ctx, `SELECT seq, ts_ns, source, filename, content_type, magic, sha256, size
 		FROM capture_files WHERE capture_id = ? ORDER BY seq, sha256`, captureID)
 	if err != nil {
 		return facts, fmt.Errorf("query files for security report of capture %d: %w", captureID, err)
 	}
 	for fileRows.Next() {
 		var f security.FileFact
-		if err := fileRows.Scan(&f.Seq, &f.TSNs, &f.Filename, &f.ContentType, &f.Magic, &f.SHA256, &f.Size); err != nil {
+		if err := fileRows.Scan(&f.Seq, &f.TSNs, &f.Source, &f.Filename, &f.ContentType, &f.Magic, &f.SHA256, &f.Size); err != nil {
 			fileRows.Close()
 			return facts, fmt.Errorf("scan file for security report of capture %d: %w", captureID, err)
 		}
@@ -284,7 +284,7 @@ func (s *Store) SetAlertTriage(ctx context.Context, captureID int64, alertID, st
 	if !model.ValidTriageStatus(status) {
 		return nil, fmt.Errorf("invalid triage status %q", status)
 	}
-	dec, err := s.decryptedAnalysis(ctx, captureID)
+	dec, err := s.captureAnalysis(ctx, captureID)
 	if err != nil {
 		return nil, err
 	}
@@ -300,7 +300,7 @@ func (s *Store) SetAlertTriage(ctx context.Context, captureID int64, alertID, st
 	if err != nil {
 		return nil, err
 	}
-	mergeDecryptedSecurityFacts(&facts, dec)
+	mergeAnalysisSecurityFacts(&facts, dec)
 	found := false
 	for _, a := range security.Evaluate(facts) {
 		if a.ID == alertID {

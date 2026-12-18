@@ -146,6 +146,7 @@ type CredFact struct {
 type FileFact struct {
 	Seq         int64
 	TSNs        int64
+	Source      string
 	Filename    string
 	ContentType string
 	Magic       string
@@ -563,6 +564,11 @@ func arpSpoof(facts Facts, b *alertBuilder, out *[]model.Alert) {
 	}
 }
 
+var protocolCredentialPredicates = map[string]string{
+	"telnet": "telnet", "smtp": "smtp", "pop3": "pop3", "imap": "imap", "irc": "irc",
+	"redis": "redis", "mqtt": "mqtt", "ldap": "ldap", "snmp": "snmp", "radius": "radius", "smb": "smb",
+}
+
 func credentialFilter(c CredFact) string {
 	source := strings.ToLower(strings.TrimSpace(c.Source))
 	parts := []string{}
@@ -574,6 +580,10 @@ func credentialFilter(c CredFact) string {
 			parts = append(parts, "http")
 		case strings.HasPrefix(source, "ftp"):
 			parts = append(parts, "ftp")
+		default:
+			if predicate, ok := protocolCredentialPredicates[source]; ok {
+				parts = append(parts, predicate)
+			}
 		}
 	}
 	if c.SrcIP != "" {
@@ -957,8 +967,13 @@ func suspiciousFiles(facts Facts, b *alertBuilder, out *[]model.Alert) {
 			name = f.SHA256
 		}
 		filter := "http"
-		if f.Encrypted {
+		switch {
+		case f.Encrypted:
 			filter = "tls"
+		case f.Source == "tftp":
+			filter = "tftp"
+		case f.Source == "smb":
+			filter = "smb"
 		}
 		alert := model.Alert{
 			RuleID: "suspicious_file", Title: "可疑文件传输", Severity: SeverityHigh, Category: CategoryFile,

@@ -164,8 +164,8 @@ func TestDecryptedAnalysisSkipsTruncatedResponseFiles(t *testing.T) {
 	if len(msgs) != 1 || !msgs[0].Truncated {
 		t.Fatalf("oversized response = %+v", msgs)
 	}
-	out := &decryptedAnalysis{fileData: map[string][]byte{}}
-	addDecryptedMessage(out, msgs[0], false, 1, 1000, "10.0.0.2", 443, "10.0.0.1", 40000)
+	out := &analysisResult{fileData: map[string][]byte{}}
+	addAnalysisMessage(out, msgs[0], false, 1, 1000, "10.0.0.2", 443, "10.0.0.1", 40000)
 	if len(out.files) != 0 || len(out.fileData) != 0 || out.fileBytes != 0 {
 		t.Errorf("oversized truncated response stored files: files=%d data=%d bytes=%d", len(out.files), len(out.fileData), out.fileBytes)
 	}
@@ -175,23 +175,23 @@ func TestDecryptedAnalysisSkipsTruncatedResponseFiles(t *testing.T) {
 	if len(msgs) != 1 || !msgs[0].Truncated {
 		t.Fatalf("partial response = %+v", msgs)
 	}
-	addDecryptedMessage(out, msgs[0], false, 2, 1000, "10.0.0.2", 443, "10.0.0.1", 40000)
+	addAnalysisMessage(out, msgs[0], false, 2, 1000, "10.0.0.2", 443, "10.0.0.1", 40000)
 	if len(out.files) != 0 || len(out.fileData) != 0 || out.fileBytes != 0 {
 		t.Errorf("partial truncated response stored files: files=%d data=%d bytes=%d", len(out.files), len(out.fileData), out.fileBytes)
 	}
 }
 
 func TestAddDecryptedMessageEnforcesFileByteBudget(t *testing.T) {
-	old := maxDecryptedFileBytes
-	maxDecryptedFileBytes = 10
-	defer func() { maxDecryptedFileBytes = old }()
-	out := &decryptedAnalysis{fileData: map[string][]byte{}}
+	old := maxAnalysisFileBytes
+	maxAnalysisFileBytes = 10
+	defer func() { maxAnalysisFileBytes = old }()
+	out := &analysisResult{fileData: map[string][]byte{}}
 	msg := func(body string) http1.Message {
 		return http1.Message{Headers: map[string]string{"content-type": "application/octet-stream"}, Body: []byte(body)}
 	}
-	addDecryptedMessage(out, msg("AAAAAA"), false, 1, 1000, "10.0.0.2", 443, "10.0.0.1", 40000)
-	addDecryptedMessage(out, msg("AAAAAA"), false, 2, 1000, "10.0.0.2", 443, "10.0.0.1", 40000)
-	addDecryptedMessage(out, msg("BBBBBB"), false, 3, 1000, "10.0.0.2", 443, "10.0.0.1", 40000)
+	addAnalysisMessage(out, msg("AAAAAA"), false, 1, 1000, "10.0.0.2", 443, "10.0.0.1", 40000)
+	addAnalysisMessage(out, msg("AAAAAA"), false, 2, 1000, "10.0.0.2", 443, "10.0.0.1", 40000)
+	addAnalysisMessage(out, msg("BBBBBB"), false, 3, 1000, "10.0.0.2", 443, "10.0.0.1", 40000)
 	if len(out.files) != 1 {
 		t.Fatalf("stored files = %d, want 1", len(out.files))
 	}
