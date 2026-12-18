@@ -71,6 +71,14 @@ func TestParseKeylog(t *testing.T) {
 	}
 }
 
+func TestParseKeylogStripsBOM(t *testing.T) {
+	fixture := testpackets.TLS12AES128GCMFixture()
+	got := ParseKeylog("\ufeff"+fixture.Keylog, "test")
+	if got.Lines != 1 || got.Accepted != 1 || got.Skipped != 0 || len(got.Keys) != 1 {
+		t.Errorf("BOM keylog = %+v, want lines 1 accepted 1 skipped 0 keys 1", got)
+	}
+}
+
 func splitRecords(data []byte) [][]byte {
 	var out [][]byte
 	for off := 0; off+5 <= len(data); {
@@ -147,6 +155,42 @@ func TestDecryptTLS13AES128GCM(t *testing.T) {
 	}
 }
 
+func TestDecryptTLS12AES256GCM(t *testing.T) {
+	fixture := testpackets.TLS12AES256GCMFixture()
+	keys := storeFromKeylog(t, fixture.Keylog)
+	res := DecryptConnection(fixture.ClientStream, fixture.ServerStream, keys)
+	if res.Status != StatusDecrypted {
+		t.Fatalf("status = %q reason = %q", res.Status, res.Reason)
+	}
+	if res.Version != "TLS 1.2" || res.Cipher != "0xc030" || res.SNI != "example.com" || res.ALPN != "http/1.1" {
+		t.Errorf("metadata = %+v", res)
+	}
+	if !bytes.Equal(res.ClientPlaintext, fixture.ClientApp) || !bytes.Equal(res.ServerPlaintext, fixture.ServerApp) {
+		t.Errorf("plaintext mismatch: client=%q server=%q", res.ClientPlaintext, res.ServerPlaintext)
+	}
+	if res.Protocol != "http/1.1" || res.AppRecords != 2 || res.DecryptedRecords != 2 {
+		t.Errorf("protocol/records = %+v", res)
+	}
+}
+
+func TestDecryptTLS13AES256GCM(t *testing.T) {
+	fixture := testpackets.TLS13AES256GCMFixture()
+	keys := storeFromKeylog(t, fixture.Keylog)
+	res := DecryptConnection(fixture.ClientStream, fixture.ServerStream, keys)
+	if res.Status != StatusDecrypted {
+		t.Fatalf("status = %q reason = %q", res.Status, res.Reason)
+	}
+	if res.Version != "TLS 1.3" || res.Cipher != "0x1302" || res.SNI != "example.com" || res.ALPN != "h2" {
+		t.Errorf("metadata = %+v", res)
+	}
+	if !bytes.Equal(res.ClientPlaintext, fixture.ClientApp) || !bytes.Equal(res.ServerPlaintext, fixture.ServerApp) {
+		t.Errorf("plaintext mismatch: client=%x server=%x", res.ClientPlaintext, res.ServerPlaintext)
+	}
+	if res.Protocol != "http/2" || res.AppRecords != 2 || res.DecryptedRecords != 2 {
+		t.Errorf("protocol/records = %+v", res)
+	}
+}
+
 func TestDecryptFailures(t *testing.T) {
 	fixture := testpackets.TLS12AES128GCMFixture()
 	keys := storeFromKeylog(t, fixture.Keylog)
@@ -168,6 +212,15 @@ func TestDecryptFailures(t *testing.T) {
 	res = DecryptConnection(tampered, fixture.ServerStream, keys)
 	if res.Status != StatusDecryptFailed {
 		t.Errorf("tampered result = %+v", res)
+	}
+
+	tls13 := testpackets.TLS13AES128GCMFixture()
+	tls13Keys := storeFromKeylog(t, tls13.Keylog)
+	tamperedTLS13 := append([]byte(nil), tls13.ClientStream...)
+	tamperedTLS13[len(tamperedTLS13)-1] ^= 0xff
+	res = DecryptConnection(tamperedTLS13, tls13.ServerStream, tls13Keys)
+	if res.Status != StatusDecryptFailed {
+		t.Errorf("tampered TLS 1.3 result = %+v", res)
 	}
 
 	noAppClient := joinRecords(splitRecords(fixture.ClientStream), 3)

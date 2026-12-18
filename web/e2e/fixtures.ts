@@ -703,6 +703,12 @@ function tls12Prf(secret: Buffer, label: string, seed: Buffer, length: number): 
   return Buffer.concat(chunks).subarray(0, length);
 }
 
+function tls12ExplicitNonce(seq: number): Buffer {
+  const nonce = Buffer.alloc(8);
+  nonce.writeBigUInt64BE(BigInt(seq), 0);
+  return nonce;
+}
+
 function tls12EncryptedRecord(
   type: number,
   seq: number,
@@ -764,19 +770,17 @@ export function buildTLSDecryptPcap(): Buffer {
   const ccs = wrapTlsRecord(0x14, 0x0303, Buffer.from([1]));
   const clientFinished = Buffer.from([0x14, 0x00, 0x00, 0x0c, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
   const serverFinished = Buffer.from([0x14, 0x00, 0x00, 0x0c, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1]);
-  const clientExplicit = Buffer.from([0, 0, 0, 0, 0, 0, 0, 1]);
-  const serverExplicit = Buffer.from([0, 0, 0, 0, 0, 0, 0, 2]);
   const clientStream = Buffer.concat([
     clientHello,
     ccs,
-    tls12EncryptedRecord(0x16, 0, clientKey, clientIv, clientExplicit, clientFinished),
-    tls12EncryptedRecord(0x17, 1, clientKey, clientIv, clientExplicit, TLS_DECRYPT_CLIENT_APP),
+    tls12EncryptedRecord(0x16, 0, clientKey, clientIv, tls12ExplicitNonce(0), clientFinished),
+    tls12EncryptedRecord(0x17, 1, clientKey, clientIv, tls12ExplicitNonce(1), TLS_DECRYPT_CLIENT_APP),
   ]);
   const serverStream = Buffer.concat([
     serverHello,
     ccs,
-    tls12EncryptedRecord(0x16, 0, serverKey, serverIv, serverExplicit, serverFinished),
-    tls12EncryptedRecord(0x17, 1, serverKey, serverIv, serverExplicit, TLS_DECRYPT_SERVER_APP),
+    tls12EncryptedRecord(0x16, 0, serverKey, serverIv, tls12ExplicitNonce(0), serverFinished),
+    tls12EncryptedRecord(0x17, 1, serverKey, serverIv, tls12ExplicitNonce(1), TLS_DECRYPT_SERVER_APP),
   ]);
   const frames = [
     tlsDecryptFrame([10, 0, 0, 1], [10, 0, 0, 2], 40000, 443, 1000, clientStream),

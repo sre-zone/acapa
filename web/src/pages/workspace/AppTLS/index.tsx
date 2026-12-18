@@ -65,6 +65,7 @@ export default function AppTLS() {
   const keysQuery = useQuery({
     queryKey: ['app', 'tls-keys', capture.id],
     queryFn: () => getTLSKeys(capture.id),
+    refetchInterval: polling,
   });
   const decryptQuery = useQuery({
     queryKey: ['app', 'tls-decrypt', capture.id, decryptPage, decryptPageSize],
@@ -83,9 +84,19 @@ export default function AppTLS() {
   const onKeyFile = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
+    if (file.size > 1024 * 1024) {
+      message.error(t('app.tls.decrypt.keys.tooLarge'));
+      event.target.value = '';
+      return;
+    }
     setKeylogName(file.name);
-    setKeylogText(await file.text());
-    event.target.value = '';
+    try {
+      setKeylogText(await file.text());
+    } catch (err) {
+      message.error(t('app.tls.decrypt.keys.importFailed', { error: errorMessage(err) }));
+    } finally {
+      event.target.value = '';
+    }
   };
 
   const importKeys = async () => {
@@ -452,13 +463,15 @@ export default function AppTLS() {
   }
 
   const keySummary = keysQuery.data;
+  const keySummaryLabel =
+    keysQuery.isPending || keysQuery.isError
+      ? ''
+      : keySummary && keySummary.total > 0
+        ? t('app.tls.decrypt.keys.summary', { count: formatCount(keySummary.total) })
+        : t('app.tls.decrypt.keys.none');
   const decryptExtra = (
     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-      <span className="page-subtitle">
-        {keySummary && keySummary.total > 0
-          ? t('app.tls.decrypt.keys.summary', { count: formatCount(keySummary.total) })
-          : t('app.tls.decrypt.keys.none')}
-      </span>
+      <span className="page-subtitle">{keySummaryLabel}</span>
       <Button size="small" type="primary" onClick={openKeyModal}>
         {t('app.tls.decrypt.keys.import')}
       </Button>
@@ -486,6 +499,7 @@ export default function AppTLS() {
         {certBody}
       </Card>
       <Card title={t('app.tls.decrypt.title')} style={{ marginTop: 16 }} extra={decryptExtra}>
+        <div className="page-subtitle" style={{ marginBottom: 12 }}>{t('app.tls.decrypt.subtitle')}</div>
         {keysQuery.isError && (
           <Alert
             type="error"

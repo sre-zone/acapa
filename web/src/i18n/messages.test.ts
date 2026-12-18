@@ -57,6 +57,7 @@ describe('i18n messages', () => {
       'Imported 1 valid keys, skipped 0 lines',
     );
     expect(translate('zh', 'app.tls.decrypt.status.decrypted')).toBe('已解密');
+    expect(translate('en', 'app.tls.decrypt.keys.tooLarge')).toBe('Keylog file is too large (max 1 MiB)');
   });
 
   it('normalizes and loads a stored language with safe fallbacks', () => {

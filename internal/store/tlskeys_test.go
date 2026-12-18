@@ -270,3 +270,19 @@ func TestTLSDecryptReport(t *testing.T) {
 		t.Errorf("missing capture error = %v, want ErrNotFound", err)
 	}
 }
+
+func TestTLSDecryptReportGlobalBudget(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	c := seedTLSDecryptCapture(t, s)
+	prev := maxTLSDecryptTotalBytes
+	t.Cleanup(func() { maxTLSDecryptTotalBytes = prev })
+	maxTLSDecryptTotalBytes = 1
+	report, err := s.TLSDecryptReport(ctx, c.ID, 10, 0)
+	if err != nil {
+		t.Fatalf("TLSDecryptReport with global budget: %v", err)
+	}
+	if report.Total != 0 || len(report.Items) != 0 || report.Items == nil {
+		t.Errorf("report with global budget = %+v", report)
+	}
+}

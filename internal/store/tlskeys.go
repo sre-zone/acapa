@@ -35,6 +35,8 @@ import (
 
 const maxTLSStreamInputBytes = flow.MaxStreamBytes + 64*1024
 
+var maxTLSDecryptTotalBytes = 64 << 20
+
 // ImportTLSKeys upserts keylog entries for a capture without removing keys imported earlier.
 func (s *Store) ImportTLSKeys(ctx context.Context, captureID int64, keys []tlsdec.Key) error {
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -205,6 +207,7 @@ func (s *Store) TLSDecryptReport(ctx context.Context, captureID int64, limit, of
 	}
 	defer rows.Close()
 	flows := map[tlsFlowKey]*tlsFlowAccum{}
+	totalRetained := 0
 	for rows.Next() {
 		var (
 			seq              int64
@@ -241,6 +244,10 @@ func (s *Store) TLSDecryptReport(ctx context.Context, captureID int64, limit, of
 		if acc.inputBytes[dir]+len(segment.Payload) > maxTLSStreamInputBytes {
 			continue
 		}
+		if totalRetained+len(segment.Payload) > maxTLSDecryptTotalBytes {
+			continue
+		}
+		totalRetained += len(segment.Payload)
 		acc.inputBytes[dir] += len(segment.Payload)
 		seqStart := segment.TCPSeq
 		if segment.SYN {

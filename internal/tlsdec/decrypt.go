@@ -201,7 +201,6 @@ type helloInfo struct {
 	hasVersion     bool
 	sni            string
 	alpn           string
-	ciphers        []uint16
 	selectedCipher uint16
 }
 
@@ -256,12 +255,8 @@ func parseHelloBody(body []byte, client bool) (*helloInfo, bool) {
 		if !ok || cipherLen%2 != 0 {
 			return nil, false
 		}
-		raw, ok := r.take(int(cipherLen))
-		if !ok {
+		if _, ok := r.take(int(cipherLen)); !ok {
 			return nil, false
-		}
-		for i := 0; i+1 < len(raw); i += 2 {
-			info.ciphers = append(info.ciphers, binary.BigEndian.Uint16(raw[i:i+2]))
 		}
 		compLen, ok := r.u8()
 		if !ok {
@@ -403,7 +398,7 @@ func tls12Suite(id uint16) (keyLen int, hashFunc func() hash.Hash, ok bool) {
 	case tls12SuiteAES128GCM, tls12ECDHEECDA128, tls12ECDHERSA128:
 		return 16, sha256.New, true
 	case tls12SuiteAES256GCM, tls12ECDHEECDA256, tls12ECDHERSA256:
-		return 32, sha512.New, true
+		return 32, sha512.New384, true
 	default:
 		return 0, nil, false
 	}
@@ -414,7 +409,7 @@ func tls13Suite(id uint16) (keyLen int, hashFunc func() hash.Hash, ok bool) {
 	case tls13AES128GCM:
 		return 16, sha256.New, true
 	case tls13AES256GCM:
-		return 32, sha512.New, true
+		return 32, sha512.New384, true
 	default:
 		return 0, nil, false
 	}
@@ -470,9 +465,6 @@ func decryptTLS12Direction(stream []byte, key, iv []byte) (directionResult, erro
 			continue
 		}
 		if !ccs {
-			continue
-		}
-		if rec.typ == recordChangeCipherSpec {
 			continue
 		}
 		if len(rec.payload) < 8+gcm.Overhead() {

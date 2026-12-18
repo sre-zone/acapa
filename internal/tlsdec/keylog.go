@@ -70,6 +70,7 @@ type KeylogResult struct {
 
 // ParseKeylog parses SSLKEYLOGFILE text (LABEL <hex client random> <hex secret>) into normalized unique keys.
 func ParseKeylog(text, source string) KeylogResult {
+	text = strings.TrimPrefix(text, "\ufeff")
 	result := KeylogResult{Keys: []Key{}}
 	source = strings.TrimSpace(source)
 	type id struct{ label, random string }
