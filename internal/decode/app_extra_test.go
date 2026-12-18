@@ -30,11 +30,13 @@ import (
 	"github.com/gopacket/gopacket/layers"
 )
 
-func smb2TestPayload() []byte {
+func smb2TestPayload(command uint16, status uint32) []byte {
 	b := make([]byte, 68)
 	b[3] = 64
 	copy(b[4:], []byte{0xfe, 'S', 'M', 'B'})
 	b[4+4] = 64
+	b[4+8], b[4+9], b[4+10], b[4+11] = byte(status), byte(status>>8), byte(status>>16), byte(status>>24)
+	b[4+12], b[4+13] = byte(command), byte(command>>8)
 	b[4+24] = 1
 	return b
 }
@@ -75,11 +77,14 @@ func TestExtraApplicationProtocols(t *testing.T) {
 		info     string
 	}{
 		{"QUIC long header", appUDP(40000, 443, quic), "QUIC", "quic", []string{"eth", "ipv4", "udp", "quic"}, "QUIC Long Header, Version 0x00000001"},
-		{"SMB2 negotiate", appTCP(40000, 445, smb2TestPayload()), "SMB", "smb", []string{"eth", "ipv4", "tcp", "smb"}, "SMB2 Negotiate (0x00000000)"},
+		{"SMB2 negotiate", appTCP(40000, 445, smb2TestPayload(0, 0)), "SMB", "smb", []string{"eth", "ipv4", "tcp", "smb"}, "SMB2 Negotiate (0x00000000)"},
+		{"SMB2 tree connect denied", appTCP(40000, 445, smb2TestPayload(3, 0xc0000022)), "SMB", "smb", []string{"eth", "ipv4", "tcp", "smb"}, "SMB2 Tree Connect (0xc0000022)"},
 		{"MQTT CONNECT", appTCP(40000, 1883, mqttConnect), "MQTT", "mqtt", []string{"eth", "ipv4", "tcp", "mqtt"}, "MQTT CONNECT"},
 		{"MQTT PUBLISH", appTCP(40000, 1883, mqttPublish), "MQTT", "mqtt", []string{"eth", "ipv4", "tcp", "mqtt"}, "MQTT PUBLISH a/b"},
 		{"MySQL query", appTCP(40000, 3306, []byte{8, 0, 0, 0, 3, 'S', 'E', 'L', 'E', 'C', 'T', 1}), "MySQL", "mysql", []string{"eth", "ipv4", "tcp", "mysql"}, "MySQL COM_QUERY"},
 		{"PostgreSQL startup", appTCP(40000, 5432, []byte{0, 0, 0, 8, 0, 3, 0, 0}), "PostgreSQL", "postgresql", []string{"eth", "ipv4", "tcp", "pgsql"}, "PostgreSQL Startup"},
+		{"PostgreSQL SSLRequest", appTCP(40000, 5432, []byte{0, 0, 0, 8, 4, 210, 22, 47}), "PostgreSQL", "postgresql", []string{"eth", "ipv4", "tcp", "pgsql"}, "PostgreSQL SSLRequest"},
+		{"PostgreSQL Sync five bytes", appTCP(40000, 5432, []byte{'S', 0, 0, 0, 4}), "PostgreSQL", "postgresql", []string{"eth", "ipv4", "tcp", "pgsql"}, "PostgreSQL Sync"},
 		{"PostgreSQL query", appTCP(40000, 5432, pgQuery), "PostgreSQL", "postgresql", []string{"eth", "ipv4", "tcp", "pgsql"}, "PostgreSQL Query: SELECT 1"},
 		{"PostgreSQL query without NUL", appTCP(40000, 5432, pgQueryNoNUL), "PostgreSQL", "postgresql", []string{"eth", "ipv4", "tcp", "pgsql"}, "PostgreSQL Query: SELECT 1"},
 		{"Syslog", appUDP(40000, 514, []byte("<34>Oct 11 22:14:15 host app: hello")), "Syslog", "syslog", []string{"eth", "ipv4", "udp", "syslog"}, "Syslog [2] Oct 11 22:14:15 host app: hello"},

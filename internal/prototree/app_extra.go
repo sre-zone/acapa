@@ -240,17 +240,19 @@ func looksNBNS(b []byte) bool {
 }
 
 func looksPostgreSQL(b []byte) bool {
-	if len(b) < 8 {
+	if len(b) < 5 {
 		return false
 	}
-	n := int(binary.BigEndian.Uint32(b[:4]))
-	if n >= 8 && n <= len(b) {
-		if binary.BigEndian.Uint32(b[4:8]) == 0x00030000 || binary.BigEndian.Uint32(b[4:8]) == 80877103 {
-			return true
+	if len(b) >= 8 {
+		n := int(binary.BigEndian.Uint32(b[:4]))
+		if n >= 8 && n <= len(b) {
+			if binary.BigEndian.Uint32(b[4:8]) == 0x00030000 || binary.BigEndian.Uint32(b[4:8]) == 80877103 {
+				return true
+			}
 		}
 	}
-	if len(b) >= 5 && b[0] >= 'A' && b[0] <= 'Z' {
-		n = int(binary.BigEndian.Uint32(b[1:5]))
+	if b[0] >= 'A' && b[0] <= 'Z' {
+		n := int(binary.BigEndian.Uint32(b[1:5]))
 		return n >= 4 && n <= len(b)-1
 	}
 	return false
@@ -271,7 +273,7 @@ func looksPrintableLine(b []byte) bool {
 	if len(b) == 0 {
 		return false
 	}
-	line := printableLine(b, 256)
+	line := printableLine(b, 512)
 	if line == "" {
 		return false
 	}
@@ -391,8 +393,8 @@ func decodeSMB(b *builder) {
 		if !b.has(lead, 64) {
 			return
 		}
-		command := b.u16(lead + 12)
-		status := b.u32(lead + 8)
+		command := binary.LittleEndian.Uint16(b.buf[lead+12 : lead+14])
+		status := binary.LittleEndian.Uint32(b.buf[lead+8 : lead+12])
 		msgID := binary.LittleEndian.Uint64(b.buf[lead+24 : lead+32])
 		b.field(n, lead+8, 4, "Status", "smb2.status", fmt.Sprintf("0x%08x", status), fmt.Sprintf("0x%08x", status))
 		b.field(n, lead+12, 2, "Command", "smb2.command", dec(command), smb2CommandName(command))
@@ -404,7 +406,7 @@ func decodeSMB(b *builder) {
 }
 
 func smb2CommandName(cmd uint16) string {
-	names := map[uint16]string{0: "Negotiate", 1: "Session Setup", 2: "Logoff", 3: "Tree Connect", 4: "Tree Disconnect", 5: "Create", 6: "Close", 8: "Read", 9: "Write", 10: "Lock", 11: "IOCTL", 12: "Cancel", 14: "Echo", 15: "Query Directory", 16: "Change Notify", 17: "Query Info", 18: "Set Info", 19: "Oplock Break"}
+	names := map[uint16]string{0: "Negotiate", 1: "Session Setup", 2: "Logoff", 3: "Tree Connect", 4: "Tree Disconnect", 5: "Create", 6: "Close", 7: "Flush", 8: "Read", 9: "Write", 10: "Lock", 11: "IOCTL", 12: "Cancel", 13: "Echo", 14: "Query Directory", 15: "Change Notify", 16: "Query Info", 17: "Set Info", 18: "Oplock Break"}
 	if name, ok := names[cmd]; ok {
 		return name
 	}

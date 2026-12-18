@@ -1902,7 +1902,7 @@ test('decode additional application protocols in packet list and tree', async ({
   });
   const captureRow = page.locator('tr', { hasText: 'extra-protocols.pcap' });
   await expect(captureRow).toBeVisible();
-  await expect(captureRow).toContainText('8', { timeout: 15_000 });
+  await expect(captureRow.locator('td').nth(2)).toHaveText('8', { timeout: 15_000 });
   await captureRow.getByRole('button', { name: '打开' }).click();
   await expect(page).toHaveURL(/\/captures\/\d+\/overview$/);
 
@@ -1911,19 +1911,24 @@ test('decode additional application protocols in packet list and tree', async ({
   await expect(page).toHaveURL(/\/captures\/\d+\/packets$/);
   await expect(page.getByText('共 8 个包')).toBeVisible();
   const table = page.locator('.packet-table');
-  for (const want of ['QUIC', 'SMB', 'MQTT', 'MySQL', 'PostgreSQL', 'Syslog', 'NBNS', 'FTP']) {
-    await expect(table).toContainText(want);
+  const rows = table.locator('tbody tr.ant-table-row');
+  await expect(rows).toHaveCount(8);
+  const expected = [
+    ['QUIC', 'QUIC Long Header, Version 0x00000001'],
+    ['SMB', 'SMB2 Negotiate (0x00000000)'],
+    ['MQTT', 'MQTT CONNECT'],
+    ['MySQL', 'MySQL COM_QUERY'],
+    ['PostgreSQL', 'PostgreSQL Startup'],
+    ['Syslog', 'Syslog [2]'],
+    ['NBNS', 'NBNS Query TEST'],
+    ['FTP', 'FTP USER bob'],
+  ];
+  for (let i = 0; i < expected.length; i += 1) {
+    await expect(rows.nth(i).locator('td').nth(6)).toHaveText(expected[i][0]);
+    await expect(rows.nth(i).locator('td').nth(8)).toContainText(expected[i][1]);
   }
-  await expect(table).toContainText('QUIC Long Header, Version 0x00000001');
-  await expect(table).toContainText('SMB2 Negotiate (0x00000000)');
-  await expect(table).toContainText('MQTT CONNECT');
-  await expect(table).toContainText('MySQL COM_QUERY');
-  await expect(table).toContainText('PostgreSQL Startup');
-  await expect(table).toContainText('Syslog [2]');
-  await expect(table).toContainText('NBNS Query TEST');
-  await expect(table).toContainText('FTP USER bob');
 
-  await table.locator('tbody tr.ant-table-row', { hasText: 'MQTT CONNECT' }).click();
+  await rows.filter({ hasText: 'MQTT CONNECT' }).click();
   await expect(page).toHaveURL(/packet=\d+/);
   const treePanel = page.locator('.tree-panel');
   await expect(treePanel).toContainText('MQTT');
