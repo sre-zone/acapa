@@ -4,13 +4,13 @@
 
 **Goal:** 承接 6d-1，把 TLS 解密出的 HTTP/1.1 流量真正用于取证：扩展 HTTP 敏感信息提取（Digest、通用 Authorization、API Key 头、查询/表单/JSON 嵌套字段、JWT/云 AccessKey/手机号/身份证），并让解密流量的凭据、文件与安全告警回灌到明文凭据、提取文件、文件下载与安全态势/裁决/案件/导出报告，前端展示“已解密”标签与新来源文案、下钻过滤器指向 `tls`。
 
-**Architecture:** `internal/http1.Message` 暴露小写头映射 `Headers`；`internal/app` 重构出 `ExtractHTTPParts(headers, body, uri, isRequest)` 供单包与流式共用，新增查询/表单/JSON 扁平化与敏感令牌正则、字段名归类（用户/口令/令牌）；`internal/model` 与 `internal/security` 增量 `encrypted` 标记并按明文/TLS 区分告警标题与过滤谓词；`internal/store/decrypted.go` 复用 `collectTCPFlows`+`http1Orient`+`tlsdec` 对解密成功的 HTTP/1.1 流以 `KeepBody:true` 解析并提取凭据/文件（上限 4096 凭据/256 文件/8 MiB 文件字节），凭据/文件报告在解密项存在时合并数据库行后稳定排序分页，`FileDownload` 支持解密文件回退，安全报告/裁决/案件/导出把解密事实并入规则评估；前端增补类型、10 个来源 i18n 键、凭据下钻 `tls` 谓词与“已解密”标签，e2e 新增 TLS 1.2 AES-GCM 取证夹具与第 21 个 Playwright 用例。**不新增 Go/前端依赖，无数据库迁移**；明文数据库路径与旧 API 字段语义不变。
+**Architecture:** `internal/http1.Message` 暴露小写头映射 `Headers`；`internal/app` 重构出 `ExtractHTTPParts(headers, body, uri, isRequest)` 供单包与流式共用，新增查询/表单/JSON 扁平化与敏感令牌正则、字段名归类（用户/口令/令牌）；`internal/model` 与 `internal/security` 增量 `encrypted` 标记并按明文/TLS 区分告警标题与过滤谓词；`internal/store/decrypted.go` 复用 `collectTCPFlows`+`http1Orient`+`tlsdec` 对解密成功的 HTTP/1.1 流以 `KeepBody:true` 解析并提取凭据/文件（上限 4096 凭据/256 文件/8 MiB 文件字节），凭据/文件报告在解密项存在时合并数据库行后稳定排序分页，`FileDownload` 支持解密文件回退，安全报告/裁决/案件/导出把解密事实并入规则评估；前端增补类型、9 个来源 i18n 键、凭据下钻 `tls` 谓词与“已解密”标签，e2e 新增 TLS 1.2 AES-GCM 取证夹具与第 21 个 Playwright 用例。**不新增 Go/前端依赖，无数据库迁移**；明文数据库路径与旧 API 字段语义不变。
 
 **Tech Stack:** Go 1.27 标准库（`encoding/json`、`regexp`、`sort`、`bytes` 无新增依赖）+ 既有 SQLite/tlsdec/http1/security + React 19/TypeScript/antd 6/Vite + Playwright。
 
 **Spec:** `docs/superpowers/specs/2026-12-14-pcap-analysis-platform-design.md` 第 17.24 节（阶段 6d-2a），以及第 17.6 节明文凭据/文件提取、第 17.9/17.10/17.11 节安全规则/研判/案件与第 17.20/17.23 节 TLS 解密/HTTP/1.1 流解析。
 
-**验证记录:** 计划写完后把本文档中的代码块原样抽出，在仓库外的临时副本按任务重放：任务 1–3 的 RED/GREEN 检查点按预期（任务 1/2 为 Go 编译或断言 RED→GREEN，任务 3 为 messages/app 测试 RED→GREEN 并跑通第 21 个 e2e）；Go 顶层 `--- PASS` 最终为 381（起点 378，新增 3 个测试：app 2、store 1）；Vitest 24 个文件 96 个通过（起点 24/96，仅既有测试内新增断言）；Playwright 21 个验收通过（约 1.1 分钟）。
+**验证记录:** 计划写完后把本文档中的代码块原样抽出，在仓库外的临时副本按任务重放：任务 1–3 的 RED/GREEN 检查点按预期（任务 1/2 为 Go 编译或断言 RED→GREEN，任务 3 为 messages/app 测试 RED→GREEN 并跑通第 21 个 e2e）；初版重放 Go 顶层 `--- PASS` 为 381（起点 378，新增 3 个测试：app 2、store 1）；执行后修复轮补充 4 个测试（Task 2 文件字节预算 1、终审修复敏感令牌多匹配 1、HTTP/1.1 截断标记 1、解密截断文件跳过 1），最终为 385。Vitest 24 个文件 96 个通过（起点 24/96，仅既有测试内新增断言）；Playwright 21 个验收通过（约 1.2 分钟）。
 
 ## Spec 覆盖
 
@@ -38,7 +38,7 @@
 2. **解密报告合并与回退**：仅导入密钥且解密 HTTP/1.1 流时追加解密凭据/文件；数据库既有条目与解密条目按 `Seq` 合并、总数/带口令/带令牌/总字节与分页正确；未导入密钥不产生解密项并保持旧快路径；解密文件下载字节、缺失 SHA-256 返回未找到；头映射大小写/空头容错。测试在任务 2 的 `TestDecryptedCredentialFileAndSecurityReports` 与既有 `TestCredentialReport`/`TestFileReportAndDownload`。
 3. **安全事实与聚合动作**：解密凭据触发 `cleartext_credentials` 但标题为“TLS 解密凭据”、描述含“TLS 解密还原凭据”且过滤器含 `tls` 不含 `http`；解密可执行文件触发 `suspicious_file` 且过滤器为 `tls`；`SetAlertTriage`/`CreateCase`/`CaseExport` 能识别解密告警 ID（否则这些动作会报告警不存在）。测试在任务 2 的 `TestDecryptedCredentialFileAndSecurityReports` 与既有规则测试。
 4. **API/模型增量契约**：`CredentialInfo`/`FileInfo` 新增 `encrypted` JSON 字段（明文为 `false`）；既有 JSON 字段、分页字段与错误行为不变；`http1.Message.Headers` 为小写键映射且不影响既有流解析行为。测试在任务 1 的 `TestParseRequestAndResponseStreams` 头断言、任务 2 的 `internal/model/app_test.go` 与既有 API 测试。
-5. **前端展示、下钻与端到端互操作**：10 个新来源文案中英成对；加密凭据过滤器用 `tls` 替换 `http`，明文凭据仍按来源 `ftp`/`http`；凭据/文件页显示“已解密”标签且来源列不丢原文；新 e2e 用 TLS 1.2 AES-GCM 夹具上传 `decforensics.pcap`，导入密钥后凭据页 6 行（API Key、JSON 账号口令、查询/刷新令牌、JWT、Set-Cookie）带已解密标签，文件页仅 `payload.exe` 可下载出 `decrypted payload`，态势研判页出现“TLS 解密凭据”与“可疑文件传输”；既有 20 个 e2e 不回归。测试在任务 3。
+5. **前端展示、下钻与端到端互操作**：9 个新来源文案中英成对；加密凭据过滤器用 `tls` 替换 `http`，明文凭据仍按来源 `ftp`/`http`；凭据/文件页显示“已解密”标签且来源列不丢原文；新 e2e 用 TLS 1.2 AES-GCM 夹具上传 `decforensics.pcap`，导入密钥后凭据页 6 行（API Key、JSON 账号口令、查询/刷新令牌、JWT、Set-Cookie）带已解密标签，文件页仅 `payload.exe` 可下载出 `decrypted payload`，态势研判页出现“TLS 解密凭据”与“可疑文件传输”；既有 20 个 e2e 不回归。测试在任务 3。
 
 ---
 
@@ -233,6 +233,48 @@ func TestParseStreamCaps(t *testing.T) {
 	}
 	if resps[0].Body != nil || resps[0].BodyLen != 100 || resps[0].Preview != strings.Repeat("A", 100) || !resps[0].Decoded {
 		t.Errorf("capped response = %+v", resps[0])
+	}
+}
+
+func TestParseMarksTruncatedBodies(t *testing.T) {
+	complete := []byte("HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello")
+	resps := ParseStream(complete, false)
+	if len(resps) != 1 || resps[0].Truncated {
+		t.Errorf("complete response = %+v, want Truncated false", resps)
+	}
+
+	big := bytes.Repeat([]byte("A"), maxBodyBytes+1)
+	resp := append([]byte("HTTP/1.1 200 OK\r\nContent-Length: "+strconv.Itoa(len(big))+"\r\n\r\n"), big...)
+	resps = ParseStream(resp, false)
+	if len(resps) != 1 || !resps[0].Truncated || resps[0].BodyLen != maxBodyBytes {
+		t.Errorf("oversized content-length response = %+v", resps)
+	}
+
+	partial := []byte("HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\nabc")
+	resps = ParseStream(partial, false)
+	if len(resps) != 1 || !resps[0].Truncated {
+		t.Errorf("incomplete content-length response = %+v, want Truncated true", resps)
+	}
+
+	var chunked bytes.Buffer
+	chunked.WriteString("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n")
+	chunked.WriteString(strconv.FormatInt(int64(len(big)), 16))
+	chunked.WriteString("\r\n")
+	chunked.Write(big)
+	chunked.WriteString("\r\n0\r\n\r\n")
+	resps = ParseStream(chunked.Bytes(), false)
+	if len(resps) != 1 || !resps[0].Truncated || resps[0].BodyLen != maxBodyBytes {
+		t.Errorf("oversized chunked response = %+v", resps)
+	}
+
+	var gz bytes.Buffer
+	zw := gzip.NewWriter(&gz)
+	_, _ = zw.Write(big)
+	_ = zw.Close()
+	resp = append([]byte("HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nContent-Length: "+strconv.Itoa(gz.Len())+"\r\n\r\n"), gz.Bytes()...)
+	resps = ParseStream(resp, false)
+	if len(resps) != 1 || !resps[0].Truncated || !resps[0].Decoded || resps[0].BodyLen != maxBodyBytes {
+		t.Errorf("oversized gzip response = %+v", resps)
 	}
 }
 
@@ -556,6 +598,64 @@ func TestExtractHTTPResponseSensitiveTokens(t *testing.T) {
 		t.Errorf("response sensitive credentials = %+v", creds)
 	}
 }
+
+func TestExtractHTTPSensitiveTokensAllMatches(t *testing.T) {
+	body := "phones 13800138000,13900139000,13900139000 113800138000 " +
+		"ids 110105199001011234,11010519900101123X " +
+		"aks LTAI1234567890abcdef,LTAIabcdef1234567890 " +
+		"jwts eyJhbGciOiJub25lIn0.e30.sig1,eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIyIn0.dupjwt,eyJhbGciOiJub25lIn0.e30.sig1"
+	raw := "HTTP/1.1 200 OK\r\nContent-Length: " + strconv.Itoa(len(body)) + "\r\n\r\n" + body
+	creds, _ := ExtractHTTP([]byte(raw), ParseHTTP([]byte(raw), false))
+	countSource := func(source string) int {
+		n := 0
+		for _, c := range creds {
+			if c.Source == source {
+				n++
+			}
+		}
+		return n
+	}
+	for source, want := range map[string]int{
+		"token_jwt": 2, "token_accesskey": 2, "sensitive_phone": 2, "sensitive_idcard": 2,
+	} {
+		if got := countSource(source); got != want {
+			t.Errorf("%s count = %d, want %d (%+v)", source, got, want, creds)
+		}
+	}
+	if findCred(creds, "sensitive_phone", "113800138000", "") != nil {
+		t.Errorf("digit-run false positive credential present in %+v", creds)
+	}
+	for _, c := range creds {
+		if c.Source == "sensitive_phone" && c.Token != "13800138000" && c.Token != "13900139000" {
+			t.Errorf("unexpected sensitive_phone credential = %+v", c)
+		}
+	}
+	for _, token := range []string{"eyJhbGciOiJub25lIn0.e30.sig1", "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIyIn0.dupjwt"} {
+		if findCred(creds, "token_jwt", token, "") == nil {
+			t.Errorf("jwt token %q missing in %+v", token, creds)
+		}
+	}
+	for _, token := range []string{"LTAI1234567890abcdef", "LTAIabcdef1234567890"} {
+		if findCred(creds, "token_accesskey", token, "") == nil {
+			t.Errorf("access key %q missing in %+v", token, creds)
+		}
+	}
+	for _, token := range []string{"13800138000", "13900139000"} {
+		if findCred(creds, "sensitive_phone", token, "") == nil {
+			t.Errorf("phone %q missing in %+v", token, creds)
+		}
+	}
+	for _, token := range []string{"110105199001011234", "11010519900101123X"} {
+		if findCred(creds, "sensitive_idcard", token, "") == nil {
+			t.Errorf("id card %q missing in %+v", token, creds)
+		}
+	}
+	falsePositive := []byte("HTTP/1.1 200 OK\r\nContent-Length: 12\r\n\r\n113800138000")
+	fpCreds, _ := ExtractHTTP(falsePositive, ParseHTTP(falsePositive, false))
+	if findCred(fpCreds, "sensitive_phone", "", "") != nil {
+		t.Errorf("digit-run false positive extracted phone credential: %+v", fpCreds)
+	}
+}
 ```
 - [ ] **Step 2: 运行测试确认 RED**
 
@@ -638,6 +738,7 @@ type Message struct {
 	BodyLen         int
 	Preview         string
 	Decoded         bool
+	Truncated       bool
 }
 
 // StartsWithRequest reports whether stream begins with an HTTP/1.x request line.
@@ -710,12 +811,12 @@ func appendLimited(dst, src []byte, limit int) []byte {
 	return append(dst, src...)
 }
 
-func parseChunked(data []byte) (body []byte, consumed int, complete bool) {
+func parseChunked(data []byte) (body []byte, consumed int, complete bool, truncated bool) {
 	off := 0
 	for {
 		lineEnd := bytes.Index(data[off:], []byte("\r\n"))
 		if lineEnd < 0 {
-			return body, off, false
+			return body, off, false, truncated
 		}
 		line := strings.TrimSpace(string(data[off : off+lineEnd]))
 		if semi := strings.IndexByte(line, ';'); semi >= 0 {
@@ -723,71 +824,80 @@ func parseChunked(data []byte) (body []byte, consumed int, complete bool) {
 		}
 		size, err := strconv.ParseInt(line, 16, 64)
 		if err != nil || size < 0 {
-			return body, off, false
+			return body, off, false, truncated
 		}
 		off += lineEnd + 2
 		if size == 0 {
 			if bytes.HasPrefix(data[off:], []byte("\r\n")) {
-				return body, off + 2, true
+				return body, off + 2, true, truncated
 			}
 			if idx := bytes.Index(data[off:], []byte("\r\n\r\n")); idx >= 0 {
-				return body, off + idx + 4, true
+				return body, off + idx + 4, true, truncated
 			}
-			return body, len(data), false
+			return body, len(data), false, truncated
 		}
 		if size > int64(len(data)-off) {
+			if len(body)+len(data[off:]) > maxBodyBytes {
+				truncated = true
+			}
 			body = appendLimited(body, data[off:], maxBodyBytes)
-			return body, len(data), false
+			return body, len(data), false, truncated
+		}
+		if len(body)+int(size) > maxBodyBytes {
+			truncated = true
 		}
 		body = appendLimited(body, data[off:off+int(size)], maxBodyBytes)
 		off += int(size)
 		if off+2 > len(data) || data[off] != '\r' || data[off+1] != '\n' {
-			return body, off, false
+			return body, off, false, truncated
 		}
 		off += 2
 	}
 }
 
-func readLimited(r io.Reader) ([]byte, bool) {
+func readLimited(r io.Reader) ([]byte, bool, bool) {
 	defer func() {
 		if closer, ok := r.(io.Closer); ok {
 			_ = closer.Close()
 		}
 	}()
-	data, err := io.ReadAll(io.LimitReader(r, maxBodyBytes))
+	data, err := io.ReadAll(io.LimitReader(r, maxBodyBytes+1))
 	if err != nil {
-		return nil, false
+		return nil, false, false
 	}
-	return data, true
+	if len(data) > maxBodyBytes {
+		return data[:maxBodyBytes], true, true
+	}
+	return data, true, false
 }
 
-func decodeBody(raw []byte, contentEncoding string) ([]byte, bool) {
+func decodeBody(raw []byte, contentEncoding string) ([]byte, bool, bool) {
 	enc := strings.ToLower(strings.TrimSpace(contentEncoding))
 	if enc == "" || enc == "identity" {
-		return raw, false
+		return raw, false, false
 	}
 	if strings.Contains(enc, "gzip") {
 		if zr, err := gzip.NewReader(bytes.NewReader(raw)); err == nil {
-			if body, ok := readLimited(zr); ok {
-				return body, true
+			if body, ok, truncated := readLimited(zr); ok {
+				return body, true, truncated
 			}
 		}
-		return raw, false
+		return raw, false, false
 	}
 	if strings.Contains(enc, "deflate") {
 		if zr, err := zlib.NewReader(bytes.NewReader(raw)); err == nil {
-			if body, ok := readLimited(zr); ok {
-				return body, true
+			if body, ok, truncated := readLimited(zr); ok {
+				return body, true, truncated
 			}
 		}
 		if fr := flate.NewReader(bytes.NewReader(raw)); fr != nil {
-			if body, ok := readLimited(fr); ok {
-				return body, true
+			if body, ok, truncated := readLimited(fr); ok {
+				return body, true, truncated
 			}
 		}
-		return raw, false
+		return raw, false, false
 	}
-	return raw, false
+	return raw, false, false
 }
 
 // ParseStream parses consecutive HTTP/1.x messages from one direction of a reassembled TCP stream.
@@ -856,9 +966,10 @@ func ParseStreamWithOptions(data []byte, isRequest bool, opts ParseOptions) []Me
 		noBody := !isRequest && (method == "HEAD" || msg.StatusCode == 204 || msg.StatusCode == 205 || msg.StatusCode == 304)
 		remaining := data[bodyStart:]
 		var (
-			body     []byte
-			next     int
-			complete = true
+			body      []byte
+			next      int
+			complete  = true
+			truncated = false
 		)
 		chunked := strings.Contains(strings.ToLower(headers["transfer-encoding"]), "chunked")
 		switch {
@@ -866,10 +977,13 @@ func ParseStreamWithOptions(data []byte, isRequest bool, opts ParseOptions) []Me
 			next = bodyStart
 		case chunked:
 			var consumed int
-			body, consumed, complete = parseChunked(remaining)
+			body, consumed, complete, truncated = parseChunked(remaining)
 			next = bodyStart + consumed
 		case hasContentLength:
 			if msg.ContentLength <= len(remaining) {
+				if msg.ContentLength > maxBodyBytes {
+					truncated = true
+				}
 				body = remaining[:msg.ContentLength]
 				next = bodyStart + msg.ContentLength
 			} else {
@@ -879,20 +993,30 @@ func ParseStreamWithOptions(data []byte, isRequest bool, opts ParseOptions) []Me
 			}
 			body = appendLimited(nil, body, maxBodyBytes)
 		case !isRequest:
+			if len(remaining) > maxBodyBytes {
+				truncated = true
+			}
 			body = appendLimited(nil, remaining, maxBodyBytes)
 			next = len(data)
 		default:
 			next = bodyStart
 		}
 		if len(body) > 0 && !isRequest {
-			if decoded, ok := decodeBody(body, msg.ContentEncoding); ok {
+			if decoded, ok, decTruncated := decodeBody(body, msg.ContentEncoding); ok {
 				body = decoded
 				msg.Decoded = true
+				if decTruncated {
+					truncated = true
+				}
 			}
 		}
 		if len(body) > maxBodyBytes {
 			body = body[:maxBodyBytes]
 		}
+		if !complete {
+			truncated = true
+		}
+		msg.Truncated = truncated
 		if decodedBytes+len(body) > maxDecoded {
 			break
 		}
@@ -986,10 +1110,10 @@ const (
 
 var (
 	digestUsernameRe = regexp.MustCompile(`(?i)username\s*=\s*"?([^",\s]+)"?`)
-	jwtTokenRe       = regexp.MustCompile(`eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+`)
+	jwtTokenRe       = regexp.MustCompile(`eyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+`)
 	aliyunKeyRe      = regexp.MustCompile(`LTAI[0-9a-zA-Z]{16,}`)
-	phoneRe          = regexp.MustCompile(`(?:^|[^0-9])(1[3-9][0-9]{9})(?:[^0-9]|$)`)
-	idCardRe         = regexp.MustCompile(`(?:^|[^0-9])([1-9][0-9]{5}(?:18|19|20)[0-9]{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[1-2][0-9]|3[0-1])[0-9]{3}[0-9Xx])(?:[^0-9]|$)`)
+	phoneRe          = regexp.MustCompile(`1[3-9][0-9]{9}`)
+	idCardRe         = regexp.MustCompile(`[1-9][0-9]{5}(?:18|19|20)[0-9]{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[1-2][0-9]|3[0-1])[0-9]{3}[0-9Xx]`)
 )
 
 func sanitizeText(s string, limit int) string {
@@ -1233,21 +1357,31 @@ func appendSensitiveTokens(creds *[]model.Credential, body []byte) {
 		*creds = append(*creds, model.Credential{Source: source, Token: token, Detail: detail})
 	}
 	if strings.Contains(text, "eyJ") {
-		if match := jwtTokenRe.FindString(text); match != "" {
+		for _, match := range jwtTokenRe.FindAllString(text, -1) {
 			add("token_jwt", match, "JWT Token")
 		}
 	}
 	if strings.Contains(text, "LTAI") {
-		if match := aliyunKeyRe.FindString(text); match != "" {
+		for _, match := range aliyunKeyRe.FindAllString(text, -1) {
 			add("token_accesskey", match, "Alibaba Cloud AccessKey")
 		}
 	}
-	if match := phoneRe.FindStringSubmatch(text); len(match) > 1 {
-		add("sensitive_phone", match[1], "Phone Number")
+	for _, loc := range phoneRe.FindAllStringIndex(text, -1) {
+		if isDigitAt(text, loc[0]-1) || isDigitAt(text, loc[1]) {
+			continue
+		}
+		add("sensitive_phone", text[loc[0]:loc[1]], "Phone Number")
 	}
-	if match := idCardRe.FindStringSubmatch(text); len(match) > 1 {
-		add("sensitive_idcard", match[1], "ID Card")
+	for _, loc := range idCardRe.FindAllStringIndex(text, -1) {
+		if isDigitAt(text, loc[0]-1) || isDigitAt(text, loc[1]) {
+			continue
+		}
+		add("sensitive_idcard", text[loc[0]:loc[1]], "ID Card")
 	}
+}
+
+func isDigitAt(s string, i int) bool {
+	return i >= 0 && i < len(s) && s[i] >= '0' && s[i] <= '9'
 }
 
 // ExtractHTTPParts extracts credentials/tokens and, for responses, an extracted file body from parsed HTTP parts.
@@ -1745,6 +1879,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sre-zone/acapa/internal/http1"
 	"github.com/sre-zone/acapa/internal/model"
 	"github.com/sre-zone/acapa/internal/testpackets"
 	"github.com/sre-zone/acapa/internal/tlsdec"
@@ -1867,6 +2002,52 @@ func TestDecryptedCredentialFileAndSecurityReports(t *testing.T) {
 		t.Errorf("CreateCase decrypted alert: %v", err)
 	} else if exported, err := s.CaseExport(ctx, c.ID, created.ID); err != nil || len(exported.Alerts) != 1 || exported.Alerts[0].ID != decryptedAlertID {
 		t.Errorf("CaseExport decrypted case = %+v, %v", exported, err)
+	}
+}
+
+func TestDecryptedAnalysisSkipsTruncatedResponseFiles(t *testing.T) {
+	bigBody := bytes.Repeat([]byte("A"), (1<<20)+1)
+	resp := append([]byte(fmt.Sprintf("HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Disposition: attachment; filename=\"big.bin\"\r\nContent-Length: %d\r\n\r\n", len(bigBody))), bigBody...)
+	msgs := http1.ParseStream(resp, false)
+	if len(msgs) != 1 || !msgs[0].Truncated {
+		t.Fatalf("oversized response = %+v", msgs)
+	}
+	out := &decryptedAnalysis{fileData: map[string][]byte{}}
+	addDecryptedMessage(out, msgs[0], false, 1, 1000, "10.0.0.2", 443, "10.0.0.1", 40000)
+	if len(out.files) != 0 || len(out.fileData) != 0 || out.fileBytes != 0 {
+		t.Errorf("oversized truncated response stored files: files=%d data=%d bytes=%d", len(out.files), len(out.fileData), out.fileBytes)
+	}
+
+	partialResp := append([]byte("HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Disposition: attachment; filename=\"partial.exe\"\r\nContent-Length: 10\r\n\r\n"), []byte("MZ\x90\x00")...)
+	msgs = http1.ParseStream(partialResp, false)
+	if len(msgs) != 1 || !msgs[0].Truncated {
+		t.Fatalf("partial response = %+v", msgs)
+	}
+	addDecryptedMessage(out, msgs[0], false, 2, 1000, "10.0.0.2", 443, "10.0.0.1", 40000)
+	if len(out.files) != 0 || len(out.fileData) != 0 || out.fileBytes != 0 {
+		t.Errorf("partial truncated response stored files: files=%d data=%d bytes=%d", len(out.files), len(out.fileData), out.fileBytes)
+	}
+}
+
+func TestAddDecryptedMessageEnforcesFileByteBudget(t *testing.T) {
+	old := maxDecryptedFileBytes
+	maxDecryptedFileBytes = 10
+	defer func() { maxDecryptedFileBytes = old }()
+	out := &decryptedAnalysis{fileData: map[string][]byte{}}
+	msg := func(body string) http1.Message {
+		return http1.Message{Headers: map[string]string{"content-type": "application/octet-stream"}, Body: []byte(body)}
+	}
+	addDecryptedMessage(out, msg("AAAAAA"), false, 1, 1000, "10.0.0.2", 443, "10.0.0.1", 40000)
+	addDecryptedMessage(out, msg("AAAAAA"), false, 2, 1000, "10.0.0.2", 443, "10.0.0.1", 40000)
+	addDecryptedMessage(out, msg("BBBBBB"), false, 3, 1000, "10.0.0.2", 443, "10.0.0.1", 40000)
+	if len(out.files) != 1 {
+		t.Fatalf("stored files = %d, want 1", len(out.files))
+	}
+	if out.fileBytes != 6 {
+		t.Errorf("stored file bytes = %d, want 6", out.fileBytes)
+	}
+	if len(out.fileData) != 1 {
+		t.Errorf("stored file digests = %d, want 1", len(out.fileData))
 	}
 }
 ```
@@ -3367,6 +3548,7 @@ type decryptedAnalysis struct {
 	credentials []model.CredentialInfo
 	files       []model.FileInfo
 	fileData    map[string][]byte
+	fileBytes   int
 }
 
 func nanoFromNS(tsNS int64) model.NanoTime {
@@ -3378,6 +3560,9 @@ func nanoFromNS(tsNS int64) model.NanoTime {
 
 func addDecryptedMessage(out *decryptedAnalysis, msg http1.Message, isRequest bool, seq, tsNS int64, srcIP string, srcPort uint16, dstIP string, dstPort uint16) {
 	creds, file := app.ExtractHTTPParts(msg.Headers, msg.Body, msg.URI, isRequest)
+	if msg.Truncated {
+		file = nil
+	}
 	for _, c := range creds {
 		if len(out.credentials) >= maxDecryptedCredentials {
 			break
@@ -3395,7 +3580,7 @@ func addDecryptedMessage(out *decryptedAnalysis, msg http1.Message, isRequest bo
 	if _, exists := out.fileData[file.SHA256]; exists {
 		return
 	}
-	if len(out.fileData)+len(file.Data) > maxDecryptedFileBytes {
+	if out.fileBytes+len(file.Data) > maxDecryptedFileBytes {
 		return
 	}
 	filename := file.Filename
@@ -3408,6 +3593,7 @@ func addDecryptedMessage(out *decryptedAnalysis, msg http1.Message, isRequest bo
 		Encrypted: true,
 	})
 	out.fileData[file.SHA256] = append([]byte(nil), file.Data...)
+	out.fileBytes += len(file.Data)
 }
 
 // decryptedAnalysis decodes TLS HTTP/1.1 flows of a capture using stored keys and extracts credentials, tokens and files.
@@ -10329,3 +10515,34 @@ git add web/src/api/types.ts web/src/i18n/messages.ts web/src/i18n/messages.test
 git commit -m "feat: show decrypted forensic sources in UI and e2e"
 ```
 
+
+---
+
+## 执行后修订（2026-12-18）
+
+按 Subagent-driven 方式在 worktree `decrypted-forensics` 执行 3 个任务并 fast-forward 合并到本地 `main`。实现提交：`fc7bdff`（Task 1 HTTP/1.1 头映射与敏感提取扩展）、`1608fa3`（Task 2 解密凭据/文件/安全回灌）、`a6db5ea`（Task 2 修复：8 MiB 解密文件数据预算按累计字节计数并新增边界测试）、`de0d70d`（Task 3 前端已解密标签/来源/下钻与第 21 个 Playwright 验收）、`8418c40`（终审修复：敏感令牌全匹配/非消费边界/JWT 三段识别，HTTP/1.1 截断/不完整响应标记与解密文件跳过）。任务评审 Task 1/3 Approved；Task 2 初评 Needs fixes（Important：文件字节预算误用条目数）→ 修复 `a6db5ea` 定向复审全部 ADDRESSED；整分支终审 With fixes（无 Critical；2 个 Important：敏感令牌仅取首个匹配、截断/超限响应被提取为坏文件；4 项 Minor）→ 修复 `8418c40` 并经定向复审：全部 ADDRESSED、无新增 Critical/Important。合并后 `main` 代码提交为 `8418c40`；本计划修改文件的代码块已与合并后实现同步（含两轮修复），spec §17.24 同步修正 9 个来源键计数、`limit<=0` 文案与截断行为说明。
+
+### 最终验证（合并后 main，`8418c40`）
+
+- Go：`gofmt -l internal cmd` 无输出，`go vet ./...` 无输出，`go test -count=1 -v ./...` 全通过，顶层 `--- PASS` 385 行、`--- FAIL` 0 行（起点 378；本计划最终新增 7 个测试：app 3、http1 1、store 3，另 model 既有断言扩展）；`go.mod`、`go.sum`、`web/package.json`、`web/pnpm-lock.yaml` 未变化；无数据库迁移。
+- 前端：`npx tsc --noEmit` 通过；`pnpm test` 24 个文件 96 个测试通过（起点 24/96，仅既有测试内新增断言）；`pnpm build` 成功；`pnpm e2e` 21 个 Playwright 验收通过（约 1.2 分钟，含既有 20 个与第 21 个 `reanalyze decrypted TLS credentials, files and alerts`）。
+- 任务评审：Task 1/3 Approved；Task 2 修复后 Approved；终审 With fixes；终审修复定向复审 All findings addressed, no new Critical/Important breakage。
+
+### 裁决与修复记录
+
+1. **Task 2 Important 修复（`a6db5ea`）**：
+   - 计划示例代码 `len(out.fileData)+len(file.Data) > maxDecryptedFileBytes` 误用文件条目数比较预算；按 spec 8 MiB 总文件数据预算裁决为计划缺陷，`decryptedAnalysis` 增加 `fileBytes int` 累计字节并在存储后递增，新增 `TestAddDecryptedMessageEnforcesFileByteBudget`。
+2. **终审 Important 修复（`8418c40`）**：
+   - `appendSensitiveTokens` 改为 JWT/AccessKey 全匹配、手机号/身份证 `FindAllStringIndex` + 非消费数字边界 `isDigitAt`，JWT 正则放宽为 `eyJ...` 三段 base64url，`seen` 去重生效；新增 `TestExtractHTTPSensitiveTokensAllMatches`。
+   - `http1.Message` 增加 `Truncated`，覆盖超限/不完整 Content-Length、chunked 截断/不完整、close-delimited 超限与 gzip/deflate 解压超 1 MiB；`addDecryptedMessage` 对 `Truncated` 消息不提取文件（仍保留凭据/令牌/Set-Cookie 提取）；新增 `TestParseMarksTruncatedBodies` 与 `TestDecryptedAnalysisSkipsTruncatedResponseFiles`。
+3. **接受的非阻塞 Minor / 残余观察（留待后续）**：
+   - 单次报告路径仍会多次重算解密分析且保留最多 8 MiB 文件字节（spec 明确无缓存）；合并报告在 Go 侧对行排序分页，非 SQL 分页；解密文件按 SHA-256 仅与解密项去重、未与明文数据库文件行合并去重；前端凭据行 key 未含 detail 可能同 token 不同字段重复；PII/令牌类来源仍复用凭据高优先级告警语义；超过 64 KiB 的 JSON 正文会因整段解析失败而不做字段提取；close-delimited 响应在流尾无法区分正常结束与截断（仅 >1 MiB 标 Truncated）；Content-Encoding 完整但压缩流损坏时仍按既有契约保留原始字节且不标 Truncated。
+4. **产物与清理**：worktree 的 `web/node_modules` 符号链接与构建/e2e 产物未入库，合并前已清理（恢复受跟踪的 `internal/webui/dist/.gitkeep`）；合并后清理 worktree、分支、SDD 工作区与 `/tmp/acapa-plan30`。
+
+### 明确阶段限制
+
+见 spec §17.24.3：解密回灌仅 TLS 解密成功且 HTTP/1.1 的流；不新增非 HTTP 协议提取（留 6d-2b）；HTTP 敏感扫描正文前 8 KiB、字段 256（查询与 JSON 各最多 256）、单消息 `http_param` 16；不解析 multipart；API Key 头只匹配 `x-api-key`/`api-key`/`x-auth-token`；解密提取上限 4096 凭据/256 文件/8 MiB 文件字节；截断/超限响应不落解密文件；无缓存、无鉴权。
+
+### 下一阶段交接
+
+阶段 6d-2a 已交付：HTTP/1.1 敏感信息提取扩展、解密 HTTP/1.1 凭据/文件/安全/下载/裁决/案件/导出回灌、前端已解密标签与下钻、第 21 个 e2e。路线图第 7 阶段后续计划：6d-2b Telnet/SMTP/POP3/IMAP/Redis/MQTT/LDAP/SMB/TFTP 等协议凭据与文件提取；6d-3 GeoIP/ASN 与本地 IoC/白名单/外部情报；6d-4 40+ 安全规则扩充；6d-5 容器格式、正则过滤、报告导出补齐。
