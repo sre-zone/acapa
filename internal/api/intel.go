@@ -172,7 +172,7 @@ func (a *API) importIntelMMDB(w http.ResponseWriter, r *http.Request) {
 	}
 	filename := strings.TrimSpace(queryText(r, "filename"))
 	if filename == "" {
-		filename = "database.mmdb"
+		filename = "import.mmdb"
 	}
 	if len(filename) > 255 {
 		writeError(w, r, badRequest("filename is longer than 255 bytes"))

@@ -235,3 +235,15 @@ func TestMMDBDecodeBudget(t *testing.T) {
 		t.Fatalf("decode with exhausted budget succeeded")
 	}
 }
+
+func TestMMDBShortUint128(t *testing.T) {
+	// Extended type 10 (uint128) with a 4-byte payload.
+	d := mmdbDecoder{data: []byte{0x04, 0x03, 1, 2, 3, 4, 0x42, 'o', 'k'}, base: 0, dataStart: 0, dataEnd: 9, budget: 100}
+	v, next, err := d.decode(0, 0)
+	if err != nil || next != 6 {
+		t.Fatalf("short uint128 = %v next=%d err=%v", v, next, err)
+	}
+	if b, ok := v.([]byte); !ok || len(b) != 4 || b[0] != 1 || b[3] != 4 {
+		t.Fatalf("short uint128 value = %#v", v)
+	}
+}

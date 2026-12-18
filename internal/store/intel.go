@@ -280,16 +280,16 @@ func (s *Store) loadMMDBs(ctx context.Context) (*intel.MMDB, *intel.MMDB, int64,
 	return country, asn, count, nil
 }
 
-func (s *Store) loadGeoDB(ctx context.Context) (intel.GeoDB, int64, error) {
+func (s *Store) loadGeoDB(ctx context.Context) (intel.GeoDB, int64, int64, error) {
 	geoEntries, err := s.loadGeoEntries(ctx)
 	if err != nil {
-		return intel.GeoDB{}, 0, err
+		return intel.GeoDB{}, 0, 0, err
 	}
 	country, asn, count, err := s.loadMMDBs(ctx)
 	if err != nil {
-		return intel.GeoDB{}, 0, err
+		return intel.GeoDB{}, 0, 0, err
 	}
-	return intel.NewGeoDB(geoEntries).WithMMDB(country, asn), count, nil
+	return intel.NewGeoDB(geoEntries).WithMMDB(country, asn), int64(len(geoEntries)), count, nil
 }
 
 func (s *Store) loadIntelLists(ctx context.Context) ([]intel.IoCInput, []intel.IoCInput, intel.GeoDB, model.IntelLibraries, error) {
@@ -302,20 +302,16 @@ func (s *Store) loadIntelLists(ctx context.Context) ([]intel.IoCInput, []intel.I
 	if err != nil {
 		return nil, nil, intel.GeoDB{}, libs, err
 	}
-	geoEntries, err := s.loadGeoEntries(ctx)
+	geo, geoCount, mmdbCount, err := s.loadGeoDB(ctx)
 	if err != nil {
 		return nil, nil, intel.GeoDB{}, libs, err
 	}
-	geo, mmdbCount, err := s.loadGeoDB(ctx)
-	if err != nil {
-		return nil, nil, intel.GeoDB{}, libs, err
-	}
-	libs = model.IntelLibraries{IoCs: int64(len(iocs)), Allowlist: int64(len(allow)), GeoIP: int64(len(geoEntries)), MMDB: mmdbCount}
+	libs = model.IntelLibraries{IoCs: int64(len(iocs)), Allowlist: int64(len(allow)), GeoIP: geoCount, MMDB: mmdbCount}
 	return iocs, allow, geo, libs, nil
 }
 
 func (s *Store) geoDB(ctx context.Context) (intel.GeoDB, error) {
-	geo, _, err := s.loadGeoDB(ctx)
+	geo, _, _, err := s.loadGeoDB(ctx)
 	return geo, err
 }
 

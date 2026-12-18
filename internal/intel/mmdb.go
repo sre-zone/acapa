@@ -28,6 +28,7 @@ import (
 	"fmt"
 	"math"
 	"strings"
+	"sync"
 )
 
 const (
@@ -36,6 +37,7 @@ const (
 	mmdbMaxDepth       = 32
 	mmdbMaxItems       = 100000
 	mmdbMaxDecodeSteps = 100000
+	mmdbMaxLookupSteps = 4096
 )
 
 // MMDBMetadata is the decoded MaxMind DB metadata block.
@@ -48,12 +50,19 @@ type MMDBMetadata struct {
 }
 
 // MMDB is a parsed MaxMind DB binary file supporting country and ASN lookups.
+type mmdbLeaf struct {
+	info GeoInfo
+	ok   bool
+}
+
 type MMDB struct {
 	data       []byte
 	meta       MMDBMetadata
 	nodeBytes  int
 	dataStart  int
 	metadataAt int
+	mu         sync.Mutex
+	leaves     map[int]mmdbLeaf
 }
 
 // ParseMMDB validates a MaxMind DB binary and prepares it for IP lookups.
@@ -164,16 +173,29 @@ func (m *MMDB) Lookup(ip string) (GeoInfo, bool) {
 		if offset < 0 || start >= m.metadataAt {
 			return GeoInfo{}, false
 		}
-		d := mmdbDecoder{data: m.data, base: m.dataStart, dataStart: m.dataStart, dataEnd: m.metadataAt, budget: mmdbMaxDecodeSteps}
+		m.mu.Lock()
+		if leaf, ok := m.leaves[start]; ok {
+			m.mu.Unlock()
+			return leaf.info, leaf.ok
+		}
+		m.mu.Unlock()
+		d := mmdbDecoder{data: m.data, base: m.dataStart, dataStart: m.dataStart, dataEnd: m.metadataAt, budget: mmdbMaxLookupSteps}
 		value, _, err := d.decode(start, 0)
-		if err != nil {
-			return GeoInfo{}, false
+		leaf := mmdbLeaf{}
+		if err == nil {
+			if rec, ok := value.(map[string]any); ok {
+				leaf.info, leaf.ok = mmdbGeoInfo(rec)
+			}
 		}
-		rec, ok := value.(map[string]any)
-		if !ok {
-			return GeoInfo{}, false
+		m.mu.Lock()
+		if m.leaves == nil {
+			m.leaves = map[int]mmdbLeaf{}
 		}
-		return mmdbGeoInfo(rec)
+		if len(m.leaves) < mmdbMaxItems {
+			m.leaves[start] = leaf
+		}
+		m.mu.Unlock()
+		return leaf.info, leaf.ok
 	}
 	return GeoInfo{}, false
 }
@@ -381,10 +403,10 @@ func (d *mmdbDecoder) decode(pos, depth int) (any, int, error) {
 		}
 		return int64(n), pos + size, nil
 	case 10:
-		if pos+16 > d.dataEnd {
+		if size > 16 || pos+size > d.dataEnd {
 			return nil, pos, fmt.Errorf("MMDB uint128 out of bounds")
 		}
-		return append([]byte(nil), d.data[pos:pos+16]...), pos + 16, nil
+		return append([]byte(nil), d.data[pos:pos+size]...), pos + size, nil
 	case 11, 12:
 		if size > mmdbMaxItems {
 			return nil, pos, fmt.Errorf("MMDB array too large")
