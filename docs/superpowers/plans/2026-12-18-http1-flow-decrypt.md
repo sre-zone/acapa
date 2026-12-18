@@ -172,6 +172,65 @@ func TestParseNoBodyStatusCloseDelimitedAndPartial(t *testing.T) {
 	}
 }
 
+func TestParseZeroContentLengthResponses(t *testing.T) {
+	stream := []byte("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\nHTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\nnext")
+	resps := ParseStream(stream, false)
+	if len(resps) != 2 || resps[0].BodyLen != 0 || string(resps[1].Body) != "next" {
+		t.Fatalf("zero content-length responses = %+v", resps)
+	}
+
+	invalid := []byte("HTTP/1.1 200 OK\r\nContent-Length: nope\r\n\r\nHTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\nmore")
+	resps = ParseStream(invalid, false)
+	if len(resps) != 2 || resps[0].BodyLen != 0 || string(resps[1].Body) != "more" {
+		t.Fatalf("invalid content-length responses = %+v", resps)
+	}
+}
+
+func TestParseResponsesRequestAware(t *testing.T) {
+	stream := []byte("HTTP/1.1 200 OK\r\nContent-Length: 123\r\n\r\nHTTP/1.1 201 Created\r\nContent-Length: 2\r\n\r\nok")
+	resps := ParseStreamWithOptions(stream, false, ParseOptions{KeepBody: true, RequestMethods: []string{"HEAD", "GET"}})
+	if len(resps) != 2 {
+		t.Fatalf("responses = %d, want 2", len(resps))
+	}
+	if resps[0].StatusCode != 200 || resps[0].BodyLen != 0 || resps[0].Preview != "" || len(resps[0].Body) != 0 {
+		t.Errorf("HEAD response = %+v", resps[0])
+	}
+	if resps[1].StatusCode != 201 || resps[1].BodyLen != 2 || string(resps[1].Body) != "ok" {
+		t.Errorf("GET response = %+v", resps[1])
+	}
+
+	stream205 := []byte("HTTP/1.1 205 Reset Content\r\nContent-Length: 10\r\n\r\nHTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")
+	resps = ParseStreamWithOptions(stream205, false, ParseOptions{KeepBody: true, RequestMethods: []string{"GET", "GET"}})
+	if len(resps) != 2 {
+		t.Fatalf("responses after 205 = %d, want 2", len(resps))
+	}
+	if resps[0].StatusCode != 205 || resps[0].BodyLen != 0 || string(resps[1].Body) != "ok" {
+		t.Errorf("205 responses = %+v", resps)
+	}
+}
+
+func TestParseStreamCaps(t *testing.T) {
+	stream := []byte("GET /1 HTTP/1.1\r\nHost: x\r\n\r\nGET /2 HTTP/1.1\r\nHost: x\r\n\r\nGET /3 HTTP/1.1\r\nHost: x\r\n\r\n")
+	reqs := ParseStreamWithOptions(stream, true, ParseOptions{KeepBody: true, MaxMessages: 2})
+	if len(reqs) != 2 || reqs[0].URI != "/1" || reqs[1].URI != "/2" {
+		t.Fatalf("capped messages = %+v, want 2", reqs)
+	}
+
+	var gz bytes.Buffer
+	zw := gzip.NewWriter(&gz)
+	_, _ = zw.Write([]byte(strings.Repeat("A", 100)))
+	_ = zw.Close()
+	one := append([]byte("HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nContent-Length: "+strconv.Itoa(gz.Len())+"\r\n\r\n"), gz.Bytes()...)
+	stream = append(append([]byte{}, one...), one...)
+	resps := ParseStreamWithOptions(stream, false, ParseOptions{KeepBody: false, MaxDecodedBytes: 150})
+	if len(resps) != 1 {
+		t.Fatalf("decoded byte capped responses = %d, want 1", len(resps))
+	}
+	if resps[0].Body != nil || resps[0].BodyLen != 100 || resps[0].Preview != strings.Repeat("A", 100) || !resps[0].Decoded {
+		t.Errorf("capped response = %+v", resps[0])
+	}
+}
+
 func TestHelpersAndPreview(t *testing.T) {
 	if !StartsWithRequest([]byte("GET / HTTP/1.1\r\n")) || !StartsWithResponse([]byte("HTTP/1.1 200")) {
 		t.Error("HTTP start detection failed")
@@ -235,10 +294,20 @@ import (
 )
 
 const (
-	maxHeaderBytes = 64 << 10
-	maxBodyBytes   = 1 << 20
-	previewLimit   = 256
+	maxHeaderBytes        = 64 << 10
+	maxBodyBytes          = 1 << 20
+	previewLimit          = 256
+	maxMessagesPerStream  = 4096
+	maxStreamDecodedBytes = 8 << 20
 )
+
+// ParseOptions controls memory bounds and request-aware response framing.
+type ParseOptions struct {
+	KeepBody        bool
+	RequestMethods  []string
+	MaxMessages     int
+	MaxDecodedBytes int
+}
 
 var requestMethods = []string{"GET ", "POST ", "PUT ", "DELETE ", "HEAD ", "PATCH ", "OPTIONS ", "CONNECT ", "TRACE "}
 
@@ -257,6 +326,7 @@ type Message struct {
 	UserAgent       string
 	Body            []byte
 	BodyLen         int
+	Preview         string
 	Decoded         bool
 }
 
@@ -411,10 +481,29 @@ func decodeBody(raw []byte, contentEncoding string) ([]byte, bool) {
 }
 
 // ParseStream parses consecutive HTTP/1.x messages from one direction of a reassembled TCP stream.
+// It retains decoded bodies for each message.
 func ParseStream(data []byte, isRequest bool) []Message {
+	return ParseStreamWithOptions(data, isRequest, ParseOptions{KeepBody: true})
+}
+
+// ParseStreamWithOptions parses consecutive HTTP/1.x messages with memory caps and optional
+// request-aware response framing.
+func ParseStreamWithOptions(data []byte, isRequest bool, opts ParseOptions) []Message {
+	maxMessages := opts.MaxMessages
+	if maxMessages <= 0 {
+		maxMessages = maxMessagesPerStream
+	}
+	maxDecoded := opts.MaxDecodedBytes
+	if maxDecoded <= 0 {
+		maxDecoded = maxStreamDecodedBytes
+	}
 	var out []Message
+	decodedBytes := 0
 	off := 0
 	for off < len(data) {
+		if len(out) >= maxMessages {
+			break
+		}
 		for off+2 <= len(data) && data[off] == '\r' && data[off+1] == '\n' {
 			off += 2
 		}
@@ -435,7 +524,8 @@ func ParseStream(data []byte, isRequest bool) []Message {
 		msg.ContentType = headers["content-type"]
 		msg.ContentEncoding = headers["content-encoding"]
 		msg.UserAgent = headers["user-agent"]
-		if rawLen := headers["content-length"]; rawLen != "" {
+		rawLen, hasContentLength := headers["content-length"]
+		if hasContentLength {
 			if n, err := strconv.Atoi(rawLen); err == nil && n >= 0 {
 				msg.ContentLength = n
 			}
@@ -448,6 +538,11 @@ func ParseStream(data []byte, isRequest bool) []Message {
 			off = bodyStart
 			continue
 		}
+		method := ""
+		if !isRequest && len(opts.RequestMethods) > len(out) {
+			method = strings.ToUpper(opts.RequestMethods[len(out)])
+		}
+		noBody := !isRequest && (method == "HEAD" || msg.StatusCode == 204 || msg.StatusCode == 205 || msg.StatusCode == 304)
 		remaining := data[bodyStart:]
 		var (
 			body     []byte
@@ -456,13 +551,13 @@ func ParseStream(data []byte, isRequest bool) []Message {
 		)
 		chunked := strings.Contains(strings.ToLower(headers["transfer-encoding"]), "chunked")
 		switch {
+		case noBody:
+			next = bodyStart
 		case chunked:
 			var consumed int
 			body, consumed, complete = parseChunked(remaining)
 			next = bodyStart + consumed
-		case !isRequest && (msg.StatusCode == 204 || msg.StatusCode == 304):
-			next = bodyStart
-		case msg.ContentLength > 0:
+		case hasContentLength:
 			if msg.ContentLength <= len(remaining) {
 				body = remaining[:msg.ContentLength]
 				next = bodyStart + msg.ContentLength
@@ -478,7 +573,7 @@ func ParseStream(data []byte, isRequest bool) []Message {
 		default:
 			next = bodyStart
 		}
-		if len(body) > 0 {
+		if len(body) > 0 && !isRequest {
 			if decoded, ok := decodeBody(body, msg.ContentEncoding); ok {
 				body = decoded
 				msg.Decoded = true
@@ -487,8 +582,15 @@ func ParseStream(data []byte, isRequest bool) []Message {
 		if len(body) > maxBodyBytes {
 			body = body[:maxBodyBytes]
 		}
-		msg.Body = append([]byte(nil), body...)
-		msg.BodyLen = len(msg.Body)
+		if decodedBytes+len(body) > maxDecoded {
+			break
+		}
+		decodedBytes += len(body)
+		msg.BodyLen = len(body)
+		msg.Preview = Preview(body)
+		if opts.KeepBody {
+			msg.Body = append([]byte(nil), body...)
+		}
 		out = append(out, msg)
 		if !complete {
 			break
@@ -872,6 +974,37 @@ func TestHTTPReportFlows(t *testing.T) {
 		t.Errorf("missing capture error = %v, want ErrNotFound", err)
 	}
 }
+
+func TestHTTPReportTransactionCap(t *testing.T) {
+	prev := maxHTTP1Transactions
+	t.Cleanup(func() { maxHTTP1Transactions = prev })
+	maxHTTP1Transactions = 1
+
+	s := newTestStore(t)
+	ctx := context.Background()
+	c := createCapture(t, s, "http1cap")
+	if err := s.StartCapture(ctx, c.ID, "pcap", 1, "Ethernet"); err != nil {
+		t.Fatal(err)
+	}
+	var rows []PacketRow
+	reqA := []byte("GET /first HTTP/1.1\r\nHost: a.example\r\n\r\n")
+	reqB := []byte("GET /second HTTP/1.1\r\nHost: b.example\r\n\r\n")
+	rows = append(rows, tlsStreamRows("10.0.0.1", "10.0.0.2", 40000, 80, 1000, reqA, 1, t)...)
+	rows = append(rows, tlsStreamRows("10.0.0.3", "10.0.0.4", 40001, 80, 2000, reqB, 2, t)...)
+	if err := s.InsertBatch(ctx, c.ID, rows, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.FinishCapture(ctx, c.ID, model.StatusCompleted, ""); err != nil {
+		t.Fatal(err)
+	}
+	report, err := s.HTTPReport(ctx, c.ID, 10, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.Total != 1 || len(report.Items) != 1 || report.Summary.Requests != 1 || report.Summary.Incomplete != 1 {
+		t.Fatalf("capped HTTP report = %+v", report)
+	}
+}
 ```
 
 
@@ -1239,6 +1372,8 @@ import (
 	"github.com/sre-zone/acapa/internal/tlsdec"
 )
 
+var maxHTTP1Transactions = 65536
+
 type flowHTTPTx struct {
 	firstSeq int64
 	index    int
@@ -1293,17 +1428,27 @@ func (s *Store) httpReportFromFlows(ctx context.Context, captureID int64) ([]mod
 	var items []flowHTTPTx
 	var durationSum float64
 	for _, f := range flows {
+		if len(items) >= maxHTTP1Transactions {
+			break
+		}
 		client, server, clientIP, clientPort, serverIP, serverPort, encrypted, ok := http1Orient(f, keyStore)
 		if !ok {
 			continue
 		}
-		reqs := http1.ParseStream(client, true)
-		resps := http1.ParseStream(server, false)
+		reqs := http1.ParseStreamWithOptions(client, true, http1.ParseOptions{KeepBody: false})
+		methods := make([]string, len(reqs))
+		for i, req := range reqs {
+			methods[i] = req.Method
+		}
+		resps := http1.ParseStreamWithOptions(server, false, http1.ParseOptions{KeepBody: false, RequestMethods: methods})
 		count := len(reqs)
 		if len(resps) > count {
 			count = len(resps)
 		}
 		for i := 0; i < count; i++ {
+			if len(items) >= maxHTTP1Transactions {
+				break
+			}
 			tx := model.HTTPTransaction{
 				ClientIP: clientIP, ClientPort: tlsPortPtr(clientPort),
 				ServerIP: serverIP, ServerPort: tlsPortPtr(serverPort),
@@ -1328,7 +1473,7 @@ func (s *Store) httpReportFromFlows(ctx context.Context, captureID int64) ([]mod
 				tx.ResponseSeq = seq
 				tx.StatusCode, tx.Reason, tx.ContentType = resp.StatusCode, resp.Reason, resp.ContentType
 				tx.ContentLength, tx.ResponseBodyLen = resp.ContentLength, resp.BodyLen
-				tx.ResponsePreview = http1.Preview(resp.Body)
+				tx.ResponsePreview = resp.Preview
 				if f.lastTSNs > 0 {
 					tx.ResponseTS = nanoPtr(f.lastTSNs)
 				}
@@ -7191,3 +7336,35 @@ git commit -m "feat: show encrypted HTTP transactions and gzip previews in UI"
 ```
 
 ---
+
+## 执行后修订（2026-12-18）
+
+按 Subagent-driven 方式在 worktree `http1-flow` 执行 3 个任务并 fast-forward 合并到本地 `main`。实现提交为 `dbf94d5`（Task 1 HTTP/1.x 流解析器）与任务内修复 `6184f5e`（显式 `Content-Length: 0` 响应不再被当作 close-delimited）、`336610c`（Task 2 流式 HTTP 报告、解密回灌与回退）、`4c3ccba`（Task 3 前端加密/预览展示与第 20 个 Playwright 验收），收尾修复 `70395ad`（解析内存/事务上限、请求方法感知 HEAD/205、测试加固）。任务评审 Task 1 初评 Quality CHANGES NEEDED → 修复复审 ADDRESSED；Task 2/3 Spec PASS / Quality APPROVED；整分支终审结论 **Ready to merge? With fixes**（无 Critical；2 个 Important：`ParseStream` 保留全部解压正文/消息无总量上限、HEAD/205 响应错误消费后续 keep-alive 响应；5 个 Minor），随后进行一轮修复并经定向复审：全部 ADDRESSED，无新增 Critical/Important。合并后 `main` 代码提交为 `70395ad`；本计划 4 个修改文件的代码块已与合并后实现同步。
+
+### 最终验证（合并后 main，`70395ad`）
+
+- Go：`gofmt -l internal cmd` 无输出，`go vet ./...` 无输出，`go test -count=1 -v ./...` 全通过，顶层 `--- PASS` 378 行、`--- FAIL` 0 行（起点 368；本计划最终新增 10 个测试：http1 8、store 2）；`go.mod`、`go.sum`、`web/pnpm-lock.yaml`、`web/package.json` 未变化；无数据库迁移。
+- 前端：`npx tsc --noEmit` 通过；`pnpm test` 24 个文件 96 个测试通过（起点 24/96，仅既有测试内新增断言）；`pnpm build` 成功；`pnpm e2e` 20 个 Playwright 验收通过（约 1.2 分钟，含既有 19 个与第 20 个 `reconstruct decrypted HTTP/1.1 transactions with gzip preview`）。
+- 任务评审：Task 1 修复后 Approved；Task 2/3 Approved；终审 With fixes；修复轮定向复审通过。
+
+### 裁决与修复记录
+
+1. **Task 1 Important 修复（`6184f5e`）**：
+   - `internal/http1/http1.go` 记录 `content-length` 头是否存在，响应 `Content-Length: 0`（及非法值）不再落入 close-delimited 分支吞掉后续响应；新增 `TestParseZeroContentLengthResponses`。
+2. **终审 Important 修复（`70395ad`）**：
+   - 内存上限与报告预览模式：新增 `ParseOptions{KeepBody, RequestMethods, MaxMessages, MaxDecodedBytes}`、`ParseStreamWithOptions`；默认每流最多 4096 条消息、累计解码/正文预算 8 MiB（跨过预算的消息不保留并停止）；`Message` 增加 `Preview`，`KeepBody=false` 时不保留 `Body`；Store 报告路径对请求/响应均使用 `KeepBody:false`，并新增单次报告 `maxHTTP1Transactions = 65536` 上限；新增 `TestParseStreamCaps` 与 `TestHTTPReportTransactionCap`。
+   - HEAD/205 响应处理：响应解析读取配对请求方法（`RequestMethods[len(out)]`），HEAD 与 204/205/304 响应在 chunked/Content-Length 之前统一按无正文处理并忽略 CL/TE；新增 `TestParseResponsesRequestAware`。
+   - 同轮 Minor：204/304 无体判断提前到 chunked 之前；仅对响应体做 `Content-Encoding` 解压（请求体保持原字节）；定向复审全部 ADDRESSED。
+3. **接受的非阻塞 Minor / 残余观察**：
+   - 超过消息/解码预算或事务上限时静默停止保留（跨过预算的消息丢弃，无截断标记；与 HTTP/2 上限一致）。
+   - 流式事务的 `request_seq`/`response_seq` 使用 `firstSeq+i` 合成序号、耗时/时间戳使用 TCP 流首末保留包近似；多条 keep-alive 消息共享流级时间。
+   - `Preview` 仍 TrimSpace；HEAD 之外如 `CONNECT` 隧道/Upgrade 切换不解析（按 HTTP/1.x 消息边界停止）；后续可补反向端点/孤儿/混合回退等测试。
+4. **产物与清理**：worktree 的 `web/node_modules` 符号链接与构建/e2e 产物未入库，合并前已清理（恢复受跟踪的 `internal/webui/dist/.gitkeep`）；合并后清理 worktree、分支、SDD 工作区与 `/tmp/acapa-plan29`。
+
+### 明确阶段限制
+
+见 spec §17.23.3：HTTP/1.x 流解析仅支持 Content-Length、chunked、gzip/deflate（无 brotli）、204/205/304 与 HEAD 无体、close-delimited；默认每流 4096 消息/8 MiB 累计正文、单次报告 65536 事务上限；流式事务时间与序号为流级近似；TLS 解密只回灌 HTTP/1.1 事务（HTTP/2 独立卡片）；解密凭据/文件/安全规则回灌留待 6d-2；无缓存、无鉴权。
+
+### 下一阶段交接
+
+阶段 6d-1 已交付：HTTP/1.x 流式还原、gzip/deflate 响应解压与预览、TLS 解密 HTTP/1.1 回灌 HTTP 事务、前端 TLS/预览列与下穿过滤、第 20 个 e2e。路线图第 7 阶段后续计划：6d-2 解密凭据/文件/安全回灌与敏感信息/Telnet 等协议提取扩展；6d-3 GeoIP/ASN 与本地 IoC/白名单/外部情报；6d-4 40+ 安全规则扩充；6d-5 容器格式、正则过滤、报告导出补齐。
