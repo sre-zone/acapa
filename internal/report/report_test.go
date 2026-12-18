@@ -66,7 +66,7 @@ func sampleReport() model.CaptureReport {
 				StatusCode: 200, ClientIP: "10.0.0.1", ServerIP: "10.0.0.2", DurationMS: 3.25}}},
 		TLS: model.TLSReport{Total: 1, Summary: model.TLSSummary{ClientHellos: 1, ServerHellos: 1, Matched: 1},
 			Items: []model.TLSSession{{SNI: "example.com", Version: "TLS 1.2", Cipher: "0x1301", ALPN: "h2",
-				ClientIP: "10.0.0.1", ServerIP: "10.0.0.2", JA3: "ja3-hash"}}},
+				ClientIP: "10.0.0.1", ServerIP: "10.0.0.2", JA3: "ja3-hash", JA3S: "ja3s-hash", KeyExchange: "X25519MLKEM768", PQCSupport: true}}},
 		Certificates: model.CertificateReport{Total: 1, SelfSigned: 1, Items: []model.Certificate{
 			{SubjectCN: "example.com", IssuerCN: "example.com", Serial: "01", NotBefore: model.NewNanoTime(ts),
 				NotAfter: model.NewNanoTime(ts.Add(24 * time.Hour)), SelfSigned: true, SHA256: "cert-sha"},
@@ -133,6 +133,7 @@ func TestReportMarkdown(t *testing.T) {
 	for _, want := range []string{
 		"# 流量分析报告：evil\\|name #", "## 基本信息", "## 安全态势", "### 告警", "### 资产风险", "### IoC 指标",
 		"## 流量概览", "### 协议分布", "### 主机", "### 流", "## 应用层", "### DNS 事务", "### 明文凭据",
+		"| example.com | TLS 1.2 | 0x1301 | h2 | 10.0.0.1 | 10.0.0.2 | ja3-hash | ja3s-hash | X25519MLKEM768 | PQC |",
 		"## 案件与抑制规则", "告警总数 1（严重 1 / 高危 0 / 中危 0 / 低危 0 / 信息 0）；已抑制 1；资产 1；IoC 1",
 		"| 严重 | arp_spoof | ARP 欺骗\\|标题 <script>alert(1)</script> | 已确认 | credential | T1557 Adversary-in-the-Middle | 11 | ip:10.0.0.1; mac:aa:aa:aa:aa:aa:01 | arp |",
 		"| 10.0.0.1 | IP | 100 | critical | 95% | 1 |  |",

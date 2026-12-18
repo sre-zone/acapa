@@ -31,6 +31,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/sre-zone/acapa/internal/app"
 	"github.com/sre-zone/acapa/internal/model"
 )
 
@@ -50,7 +51,7 @@ func (s *Store) TLSReport(ctx context.Context, captureID int64, limit, offset in
 		return out, err
 	}
 	rows, err := s.db.QueryContext(ctx, `SELECT seq, ts_ns, src_ip, dst_ip, src_port, dst_port, is_client, sni, version,
-			cipher_suites, selected_cipher, alpn, ja3, ja4
+			cipher_suites, selected_cipher, alpn, ja3, ja4, ja3s, supported_groups, signature_algorithms, key_exchange
 		FROM capture_tls_messages WHERE capture_id = ? ORDER BY seq`, captureID)
 	if err != nil {
 		return out, fmt.Errorf("query TLS messages of capture %d: %w", captureID, err)
@@ -61,13 +62,14 @@ func (s *Store) TLSReport(ctx context.Context, captureID int64, limit, offset in
 	uniqueSNI := map[string]struct{}{}
 	for rows.Next() {
 		var (
-			msg              model.TLSMessage
-			srcPort, dstPort sql.NullInt64
-			isClient         int
-			cipherJSON       string
+			msg                             model.TLSMessage
+			srcPort, dstPort                sql.NullInt64
+			isClient                        int
+			cipherJSON, groupsJSON, sigJSON string
 		)
 		if err := rows.Scan(&msg.Seq, &msg.TSNs, &msg.SrcIP, &msg.DstIP, &srcPort, &dstPort, &isClient, &msg.SNI,
-			&msg.Version, &cipherJSON, &msg.SelectedCipher, &msg.ALPN, &msg.JA3, &msg.JA4); err != nil {
+			&msg.Version, &cipherJSON, &msg.SelectedCipher, &msg.ALPN, &msg.JA3, &msg.JA4,
+			&msg.JA3S, &groupsJSON, &sigJSON, &msg.KeyExchange); err != nil {
 			return out, fmt.Errorf("scan TLS message of capture %d: %w", captureID, err)
 		}
 		msg.SrcPort, msg.DstPort = portNull(srcPort), portNull(dstPort)
@@ -77,6 +79,12 @@ func (s *Store) TLSReport(ctx context.Context, captureID int64, limit, offset in
 		}
 		if msg.CipherSuites == nil {
 			msg.CipherSuites = []uint16{}
+		}
+		if err := decodeTLSAlgorithmJSON(groupsJSON, &msg.SupportedGroups); err != nil {
+			return out, fmt.Errorf("decode supported groups of packet %d in capture %d: %w", msg.Seq, captureID, err)
+		}
+		if err := decodeTLSAlgorithmJSON(sigJSON, &msg.SignatureAlgorithms); err != nil {
+			return out, fmt.Errorf("decode signature algorithms of packet %d in capture %d: %w", msg.Seq, captureID, err)
 		}
 		key := httpConnectionKey(msg.SrcIP, msg.SrcPort, msg.DstIP, msg.DstPort)
 		if msg.IsClient {
@@ -89,17 +97,20 @@ func (s *Store) TLSReport(ctx context.Context, captureID int64, limit, offset in
 		}
 		out.Summary.ServerHellos++
 		queue := pending[key]
+		serverPQC, serverSM := app.TLSCryptoFlags(msg)
 		if len(queue) == 0 {
 			out.Summary.Orphans++
 			sessions = append(sessions, model.TLSSession{
 				ClientIP: msg.DstIP, ClientPort: msg.DstPort, ServerIP: msg.SrcIP, ServerPort: msg.SrcPort,
 				Version: msg.Version, Cipher: msg.SelectedCipher, ALPN: msg.ALPN,
+				JA3S: msg.JA3S, KeyExchange: msg.KeyExchange, PQCSupport: serverPQC, SMSupport: serverSM,
 				ServerSeq: msg.Seq, ServerTS: nanoPtr(msg.TSNs),
 			})
 			continue
 		}
 		hello := queue[0]
 		pending[key] = queue[1:]
+		clientPQC, clientSM := app.TLSCryptoFlags(hello)
 		version := msg.Version
 		if version == "" {
 			version = hello.Version
@@ -111,7 +122,8 @@ func (s *Store) TLSReport(ctx context.Context, captureID int64, limit, offset in
 		sessions = append(sessions, model.TLSSession{
 			ClientIP: hello.SrcIP, ClientPort: hello.SrcPort, ServerIP: hello.DstIP, ServerPort: hello.DstPort,
 			SNI: hello.SNI, Version: version, Cipher: msg.SelectedCipher, ALPN: alpn,
-			JA3: hello.JA3, JA4: hello.JA4,
+			JA3: hello.JA3, JA4: hello.JA4, JA3S: msg.JA3S, KeyExchange: msg.KeyExchange,
+			PQCSupport: clientPQC || serverPQC, SMSupport: clientSM || serverSM,
 			ClientSeq: hello.Seq, ServerSeq: msg.Seq,
 			ClientTS: nanoPtr(hello.TSNs), ServerTS: nanoPtr(msg.TSNs), Responded: true,
 		})
@@ -123,9 +135,11 @@ func (s *Store) TLSReport(ctx context.Context, captureID int64, limit, offset in
 	for _, queue := range pending {
 		for _, hello := range queue {
 			out.Summary.Incomplete++
+			pqc, sm := app.TLSCryptoFlags(hello)
 			sessions = append(sessions, model.TLSSession{
 				ClientIP: hello.SrcIP, ClientPort: hello.SrcPort, ServerIP: hello.DstIP, ServerPort: hello.DstPort,
 				SNI: hello.SNI, Version: hello.Version, ALPN: hello.ALPN, JA3: hello.JA3, JA4: hello.JA4,
+				PQCSupport: pqc, SMSupport: sm,
 				ClientSeq: hello.Seq, ClientTS: nanoPtr(hello.TSNs),
 			})
 		}
@@ -134,6 +148,12 @@ func (s *Store) TLSReport(ctx context.Context, captureID int64, limit, offset in
 	for _, session := range sessions {
 		if isOldTLSVersion(session.Version) {
 			out.Summary.OldVersions++
+		}
+		if session.PQCSupport {
+			out.Summary.PQCSessions++
+		}
+		if session.SMSupport {
+			out.Summary.SMSessions++
 		}
 	}
 	sort.Slice(sessions, func(i, j int) bool {
@@ -232,4 +252,18 @@ func (s *Store) CertificateDER(ctx context.Context, captureID int64, sha256 stri
 		return nil, fmt.Errorf("query certificate %q of capture %d: %w", sha256, captureID, err)
 	}
 	return der, nil
+}
+
+func decodeTLSAlgorithmJSON(raw string, dst *[]uint16) error {
+	*dst = []uint16{}
+	if raw == "" || raw == "null" {
+		return nil
+	}
+	if err := json.Unmarshal([]byte(raw), dst); err != nil {
+		return err
+	}
+	if *dst == nil {
+		*dst = []uint16{}
+	}
+	return nil
 }

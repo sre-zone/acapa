@@ -283,3 +283,65 @@ func TestParseCertificatesRobustness(t *testing.T) {
 		t.Errorf("certificate after 32 zero-length entries = %+v, want single %s", certs, wantSHA)
 	}
 }
+
+func TestParseTLSJA3SAndCryptoMetadata(t *testing.T) {
+	clientMsg, _ := ParseTLS(tlsRecord(tlsRecordHandshake, tlsHandshake(tlsHandshakeHello, testClientHelloBody())))
+	if clientMsg == nil {
+		t.Fatal("ClientHello not parsed")
+	}
+	if want := []uint16{0x001d, 0x0017, 0x2a2a}; !reflect.DeepEqual(clientMsg.SupportedGroups, want) {
+		t.Errorf("SupportedGroups = %v, want %v", clientMsg.SupportedGroups, want)
+	}
+	if want := []uint16{0x0403, 0x0804}; !reflect.DeepEqual(clientMsg.SignatureAlgorithms, want) {
+		t.Errorf("SignatureAlgorithms = %v, want %v", clientMsg.SignatureAlgorithms, want)
+	}
+	plainServer, _ := ParseTLS(tlsRecord(tlsRecordHandshake, tlsHandshake(tlsHandshakeServer, testServerHelloBody())))
+	if plainServer == nil || plainServer.JA3S != "5bd19e3cf824f32070b4f1e664826f7f" || plainServer.KeyExchange != "" {
+		t.Errorf("plain ServerHello JA3S = %+v", plainServer)
+	}
+
+	body := []byte{0x03, 0x03}
+	body = append(body, make([]byte, 32)...)
+	body = append(body, 0x00)
+	body = appendU16(body, 0x1302)
+	body = append(body, 0x00)
+	keyShare := appendU16(nil, 0x11ec)
+	keyShare = appendU16(keyShare, 2)
+	keyShare = append(keyShare, 1, 2)
+	exts := tlsExt(43, []byte{0x03, 0x04})
+	exts = append(exts, tlsExt(16, []byte{0, 3, 2, 'h', '2'})...)
+	exts = append(exts, tlsExt(51, keyShare)...)
+	body = appendU16(body, uint16(len(exts)))
+	body = append(body, exts...)
+	pqcServer, _ := ParseTLS(tlsRecord(tlsRecordHandshake, tlsHandshake(tlsHandshakeServer, body)))
+	if pqcServer == nil || pqcServer.JA3S != "79ef0059b73c5a00859414ff4a314461" || pqcServer.KeyExchange != "X25519MLKEM768" {
+		t.Errorf("PQC ServerHello = %+v (JA3S %q keyExchange %q)", pqcServer, pqcServer.JA3S, pqcServer.KeyExchange)
+	}
+
+	for _, tc := range []struct {
+		name    string
+		msg     model.TLSMessage
+		wantPQC bool
+		wantSM  bool
+	}{
+		{name: "classic", msg: model.TLSMessage{CipherSuites: []uint16{0x1301}, SupportedGroups: []uint16{0x001d}, SignatureAlgorithms: []uint16{0x0403}}},
+		{name: "pqc group", msg: model.TLSMessage{SupportedGroups: []uint16{0x11ec}}, wantPQC: true},
+		{name: "pqc signature", msg: model.TLSMessage{SignatureAlgorithms: []uint16{0x0904}}, wantPQC: true},
+		{name: "slh dsa", msg: model.TLSMessage{SignatureAlgorithms: []uint16{0x091c}}, wantPQC: true},
+		{name: "sm cipher", msg: model.TLSMessage{CipherSuites: []uint16{0x00c6}}, wantSM: true},
+		{name: "sm group", msg: model.TLSMessage{SupportedGroups: []uint16{0x0029}}, wantSM: true},
+		{name: "sm signature", msg: model.TLSMessage{SignatureAlgorithms: []uint16{0x0708}}, wantSM: true},
+		{name: "selected sm cipher", msg: model.TLSMessage{SelectedCipher: "0x00c7"}, wantSM: true},
+		{name: "key exchange pqc", msg: model.TLSMessage{KeyExchange: "SecP384r1MLKEM1024"}, wantPQC: true},
+		{name: "key exchange sm", msg: model.TLSMessage{KeyExchange: "curveSM2"}, wantSM: true},
+		{name: "hybrid sm pqc", msg: model.TLSMessage{KeyExchange: "curveSM2MLKEM768"}, wantPQC: true, wantSM: true},
+	} {
+		pqc, sm := TLSCryptoFlags(tc.msg)
+		if pqc != tc.wantPQC || sm != tc.wantSM {
+			t.Errorf("%s flags = pqc %v sm %v, want %v/%v", tc.name, pqc, sm, tc.wantPQC, tc.wantSM)
+		}
+	}
+	if TLSGroupName(0x11ec) != "X25519MLKEM768" || TLSGroupName(0x0029) != "curveSM2" || TLSGroupName(0xffff) != "0xffff" {
+		t.Errorf("TLSGroupName = %q %q %q", TLSGroupName(0x11ec), TLSGroupName(0x0029), TLSGroupName(0xffff))
+	}
+}

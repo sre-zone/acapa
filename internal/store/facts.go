@@ -169,13 +169,15 @@ func insertFacts(ctx context.Context, tx *sql.Tx, captureID int64, facts *model.
 	if len(facts.TLSMessages) > 0 {
 		stmt, err := tx.PrepareContext(ctx, `INSERT INTO capture_tls_messages
 			(capture_id, seq, ts_ns, src_ip, dst_ip, src_port, dst_port, is_client, sni, version,
-				cipher_suites, selected_cipher, alpn, ja3, ja4)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+				cipher_suites, selected_cipher, alpn, ja3, ja4, ja3s, supported_groups, signature_algorithms, key_exchange)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT(capture_id, seq) DO UPDATE SET
 				ts_ns = excluded.ts_ns, src_ip = excluded.src_ip, dst_ip = excluded.dst_ip,
 				src_port = excluded.src_port, dst_port = excluded.dst_port, is_client = excluded.is_client,
 				sni = excluded.sni, version = excluded.version, cipher_suites = excluded.cipher_suites,
-				selected_cipher = excluded.selected_cipher, alpn = excluded.alpn, ja3 = excluded.ja3, ja4 = excluded.ja4`)
+				selected_cipher = excluded.selected_cipher, alpn = excluded.alpn, ja3 = excluded.ja3, ja4 = excluded.ja4,
+				ja3s = excluded.ja3s, supported_groups = excluded.supported_groups,
+				signature_algorithms = excluded.signature_algorithms, key_exchange = excluded.key_exchange`)
 		if err != nil {
 			return fmt.Errorf("prepare capture_tls_messages insert: %w", err)
 		}
@@ -189,8 +191,25 @@ func insertFacts(ctx context.Context, tx *sql.Tx, captureID int64, facts *model.
 			if err != nil {
 				return fmt.Errorf("encode cipher suites of packet %d in capture %d: %w", m.Seq, captureID, err)
 			}
+			groups := m.SupportedGroups
+			if groups == nil {
+				groups = []uint16{}
+			}
+			encodedGroups, err := json.Marshal(groups)
+			if err != nil {
+				return fmt.Errorf("encode supported groups of packet %d in capture %d: %w", m.Seq, captureID, err)
+			}
+			sigAlgs := m.SignatureAlgorithms
+			if sigAlgs == nil {
+				sigAlgs = []uint16{}
+			}
+			encodedSigAlgs, err := json.Marshal(sigAlgs)
+			if err != nil {
+				return fmt.Errorf("encode signature algorithms of packet %d in capture %d: %w", m.Seq, captureID, err)
+			}
 			if _, err := stmt.ExecContext(ctx, captureID, m.Seq, m.TSNs, m.SrcIP, m.DstIP, nullablePort(m.SrcPort), nullablePort(m.DstPort),
-				boolInt(m.IsClient), m.SNI, m.Version, string(encoded), m.SelectedCipher, m.ALPN, m.JA3, m.JA4); err != nil {
+				boolInt(m.IsClient), m.SNI, m.Version, string(encoded), m.SelectedCipher, m.ALPN, m.JA3, m.JA4,
+				m.JA3S, string(encodedGroups), string(encodedSigAlgs), m.KeyExchange); err != nil {
 				return fmt.Errorf("insert TLS message %d of capture %d: %w", m.Seq, captureID, err)
 			}
 		}

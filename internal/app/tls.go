@@ -135,16 +135,18 @@ type tlsExtension struct {
 }
 
 type parsedHello struct {
-	legacyVersion uint16
-	version       uint16
-	hasVersion    bool
-	SNI           string
-	ALPN          string
-	ciphers       []uint16
-	extensions    []tlsExtension
-	groups        []uint16
-	pointFormats  []uint8
-	sigAlgs       []uint16
+	legacyVersion  uint16
+	version        uint16
+	hasVersion     bool
+	SNI            string
+	ALPN           string
+	ciphers        []uint16
+	extensions     []tlsExtension
+	groups         []uint16
+	pointFormats   []uint8
+	sigAlgs        []uint16
+	keyExchange    uint16
+	hasKeyExchange bool
 }
 
 func parseHelloBody(r *bytesReader, client bool) (*parsedHello, bool) {
@@ -232,6 +234,11 @@ func parseHelloBody(r *bytesReader, client bool) (*parsedHello, bool) {
 		case 16:
 			if h.ALPN == "" {
 				h.ALPN = parseALPN(body)
+			}
+		case 51:
+			if !client && len(body) >= 2 {
+				h.keyExchange = uint16(body[0])<<8 | uint16(body[1])
+				h.hasKeyExchange = true
 			}
 		case 43:
 			if client {
@@ -350,14 +357,22 @@ func parseClientHello(body []byte) *model.TLSMessage {
 		return nil
 	}
 	msg := &model.TLSMessage{
-		IsClient:     true,
-		SNI:          h.SNI,
-		Version:      tlsVersionName(h.version),
-		CipherSuites: append([]uint16(nil), h.ciphers...),
-		ALPN:         h.ALPN,
+		IsClient:            true,
+		SNI:                 h.SNI,
+		Version:             tlsVersionName(h.version),
+		CipherSuites:        append([]uint16(nil), h.ciphers...),
+		ALPN:                h.ALPN,
+		SupportedGroups:     append([]uint16(nil), h.groups...),
+		SignatureAlgorithms: append([]uint16(nil), h.sigAlgs...),
 	}
 	if msg.CipherSuites == nil {
 		msg.CipherSuites = []uint16{}
+	}
+	if msg.SupportedGroups == nil {
+		msg.SupportedGroups = []uint16{}
+	}
+	if msg.SignatureAlgorithms == nil {
+		msg.SignatureAlgorithms = []uint16{}
 	}
 	msg.JA3 = ja3(h)
 	msg.JA4 = ja4(h)
@@ -374,12 +389,20 @@ func parseServerHello(body []byte) *model.TLSMessage {
 	if len(h.ciphers) > 0 {
 		selected = fmt.Sprintf("0x%04x", h.ciphers[0])
 	}
+	keyExchange := ""
+	if h.hasKeyExchange {
+		keyExchange = TLSGroupName(h.keyExchange)
+	}
 	return &model.TLSMessage{
-		IsClient:       false,
-		Version:        tlsVersionName(h.version),
-		SelectedCipher: selected,
-		ALPN:           h.ALPN,
-		CipherSuites:   []uint16{},
+		IsClient:            false,
+		Version:             tlsVersionName(h.version),
+		SelectedCipher:      selected,
+		ALPN:                h.ALPN,
+		CipherSuites:        []uint16{},
+		SupportedGroups:     []uint16{},
+		SignatureAlgorithms: []uint16{},
+		JA3S:                ja3s(h),
+		KeyExchange:         keyExchange,
 	}
 }
 
@@ -402,6 +425,21 @@ func tlsVersionName(v uint16) string {
 
 func isGREASE(v uint16) bool {
 	return v&0x0f0f == 0x0a0a
+}
+
+func ja3s(h *parsedHello) string {
+	if len(h.ciphers) == 0 {
+		return ""
+	}
+	exts := make([]string, 0, len(h.extensions))
+	for _, e := range h.extensions {
+		if !isGREASE(e.typ) {
+			exts = append(exts, fmt.Sprintf("%d", e.typ))
+		}
+	}
+	text := fmt.Sprintf("%d,%d,%s", h.legacyVersion, h.ciphers[0], strings.Join(exts, "-"))
+	sum := md5.Sum([]byte(text))
+	return hex.EncodeToString(sum[:])
 }
 
 func ja3(h *parsedHello) string {

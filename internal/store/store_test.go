@@ -97,7 +97,7 @@ func TestOpenReusesExistingDatabase(t *testing.T) {
 		t.Fatalf("second Open: %v", err)
 	}
 	defer s2.Close()
-	for table, want := range map[string]int{"captures": 1, "schema_migrations": 12} {
+	for table, want := range map[string]int{"captures": 1, "schema_migrations": 13} {
 		var count int
 		if err := s2.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM "+table).Scan(&count); err != nil {
 			t.Fatal(err)
@@ -168,8 +168,8 @@ func TestOpenUpgradesVersion1Database(t *testing.T) {
 	}
 	defer s.Close()
 	var applied int
-	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM schema_migrations`).Scan(&applied); err != nil || applied != 12 {
-		t.Fatalf("schema_migrations count = %d, %v; want 12", applied, err)
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM schema_migrations`).Scan(&applied); err != nil || applied != 13 {
+		t.Fatalf("schema_migrations count = %d, %v; want 13", applied, err)
 	}
 	page, err := s.ListPackets(ctx, 1, model.PacketFilter{Page: 1, PageSize: 10})
 	if err != nil || page.Total != 1 || len(page.Items) != 1 {

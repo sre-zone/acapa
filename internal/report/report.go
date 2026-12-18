@@ -393,8 +393,15 @@ func applicationBlock(r model.CaptureReport) block {
 	}
 	tlsRows := make([][]string, 0, len(r.TLS.Items))
 	for _, s := range r.TLS.Items {
+		flags := make([]string, 0, 2)
+		if s.PQCSupport {
+			flags = append(flags, "PQC")
+		}
+		if s.SMSupport {
+			flags = append(flags, "国密")
+		}
 		tlsRows = append(tlsRows, []string{
-			s.SNI, s.Version, s.Cipher, s.ALPN, s.ClientIP, s.ServerIP, s.JA3,
+			s.SNI, s.Version, s.Cipher, s.ALPN, s.ClientIP, s.ServerIP, s.JA3, s.JA3S, s.KeyExchange, strings.Join(flags, ", "),
 		})
 	}
 	certRows := make([][]string, 0, len(r.Certificates.Items))
@@ -423,7 +430,7 @@ func applicationBlock(r model.CaptureReport) block {
 		tables: []table{
 			{title: "DNS 事务", headers: []string{"序号", "客户端", "服务端", "查询", "类型", "响应码", "延迟(ms)", "应答"}, rows: dnsRows},
 			{title: "HTTP 事务", headers: []string{"请求序号", "方法", "URI", "主机", "状态码", "客户端", "服务端", "耗时(ms)"}, rows: httpRows},
-			{title: "TLS 会话", headers: []string{"SNI", "版本", "套件", "ALPN", "客户端", "服务端", "JA3"}, rows: tlsRows},
+			{title: "TLS 会话", headers: []string{"SNI", "版本", "套件", "ALPN", "客户端", "服务端", "JA3", "JA3S", "密钥交换", "算法特性"}, rows: tlsRows},
 			{title: "证书", headers: []string{"CN", "颁发者 CN", "序列号", "生效时间", "过期时间", "自签名", "SHA-256"}, rows: certRows},
 			{title: "明文凭据", headers: []string{"序号", "来源", "源", "目的", "用户名", "密码", "令牌", "详情"}, rows: credentialRows},
 			{title: "提取文件", headers: []string{"序号", "文件名", "来源", "类型", "大小", "SHA-256"}, rows: fileRows},

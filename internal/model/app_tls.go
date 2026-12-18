@@ -24,39 +24,47 @@ package model
 
 // TLSMessage is one ClientHello or ServerHello extracted from a single TLS record segment.
 type TLSMessage struct {
-	Seq            int64    `json:"seq"`
-	TSNs           int64    `json:"ts_ns"`
-	SrcIP          string   `json:"src_ip"`
-	DstIP          string   `json:"dst_ip"`
-	SrcPort        *uint16  `json:"src_port"`
-	DstPort        *uint16  `json:"dst_port"`
-	IsClient       bool     `json:"is_client"`
-	SNI            string   `json:"sni"`
-	Version        string   `json:"version"`
-	CipherSuites   []uint16 `json:"cipher_suites"`
-	SelectedCipher string   `json:"selected_cipher"`
-	ALPN           string   `json:"alpn"`
-	JA3            string   `json:"ja3"`
-	JA4            string   `json:"ja4"`
+	Seq                 int64    `json:"seq"`
+	TSNs                int64    `json:"ts_ns"`
+	SrcIP               string   `json:"src_ip"`
+	DstIP               string   `json:"dst_ip"`
+	SrcPort             *uint16  `json:"src_port"`
+	DstPort             *uint16  `json:"dst_port"`
+	IsClient            bool     `json:"is_client"`
+	SNI                 string   `json:"sni"`
+	Version             string   `json:"version"`
+	CipherSuites        []uint16 `json:"cipher_suites"`
+	SelectedCipher      string   `json:"selected_cipher"`
+	ALPN                string   `json:"alpn"`
+	JA3                 string   `json:"ja3"`
+	JA4                 string   `json:"ja4"`
+	JA3S                string   `json:"ja3s"`
+	SupportedGroups     []uint16 `json:"supported_groups"`
+	SignatureAlgorithms []uint16 `json:"signature_algorithms"`
+	KeyExchange         string   `json:"key_exchange"`
 }
 
 // TLSSession pairs a ClientHello with the matching ServerHello on one TCP connection.
 type TLSSession struct {
-	ClientIP   string    `json:"client_ip"`
-	ClientPort *uint16   `json:"client_port"`
-	ServerIP   string    `json:"server_ip"`
-	ServerPort *uint16   `json:"server_port"`
-	SNI        string    `json:"sni"`
-	Version    string    `json:"version"`
-	Cipher     string    `json:"cipher"`
-	ALPN       string    `json:"alpn"`
-	JA3        string    `json:"ja3"`
-	JA4        string    `json:"ja4"`
-	ClientSeq  int64     `json:"client_seq"`
-	ServerSeq  int64     `json:"server_seq"`
-	ClientTS   *NanoTime `json:"client_ts"`
-	ServerTS   *NanoTime `json:"server_ts"`
-	Responded  bool      `json:"responded"`
+	ClientIP    string    `json:"client_ip"`
+	ClientPort  *uint16   `json:"client_port"`
+	ServerIP    string    `json:"server_ip"`
+	ServerPort  *uint16   `json:"server_port"`
+	SNI         string    `json:"sni"`
+	Version     string    `json:"version"`
+	Cipher      string    `json:"cipher"`
+	ALPN        string    `json:"alpn"`
+	JA3         string    `json:"ja3"`
+	JA4         string    `json:"ja4"`
+	JA3S        string    `json:"ja3s"`
+	KeyExchange string    `json:"key_exchange"`
+	PQCSupport  bool      `json:"pqc_support"`
+	SMSupport   bool      `json:"sm_support"`
+	ClientSeq   int64     `json:"client_seq"`
+	ServerSeq   int64     `json:"server_seq"`
+	ClientTS    *NanoTime `json:"client_ts"`
+	ServerTS    *NanoTime `json:"server_ts"`
+	Responded   bool      `json:"responded"`
 }
 
 type TLSSummary struct {
@@ -67,6 +75,8 @@ type TLSSummary struct {
 	Orphans      int64 `json:"orphans"`
 	UniqueSNI    int64 `json:"unique_sni"`
 	OldVersions  int64 `json:"old_versions"`
+	PQCSessions  int64 `json:"pqc_sessions"`
+	SMSessions   int64 `json:"sm_sessions"`
 }
 
 type TLSReport struct {
