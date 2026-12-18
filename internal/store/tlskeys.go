@@ -24,18 +24,12 @@ package store
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"sort"
 
-	"github.com/sre-zone/acapa/internal/flow"
 	"github.com/sre-zone/acapa/internal/model"
 	"github.com/sre-zone/acapa/internal/tlsdec"
 )
-
-const maxTLSStreamInputBytes = flow.MaxStreamBytes + 64*1024
-
-var maxTLSDecryptTotalBytes = 64 << 20
 
 // ImportTLSKeys upserts keylog entries for a capture without removing keys imported earlier.
 func (s *Store) ImportTLSKeys(ctx context.Context, captureID int64, keys []tlsdec.Key) error {
@@ -136,24 +130,6 @@ func (s *Store) tlsKeys(ctx context.Context, captureID int64) ([]tlsdec.Key, err
 	return keys, nil
 }
 
-type tlsFlowKey struct {
-	aIP   string
-	aPort uint16
-	bIP   string
-	bPort uint16
-}
-
-type tlsFlowAccum struct {
-	aIP        string
-	aPort      uint16
-	bIP        string
-	bPort      uint16
-	firstSeq   int64
-	segsAB     []flow.TCPSegment
-	segsBA     []flow.TCPSegment
-	inputBytes [2]int
-}
-
 type tlsDecryptedSession struct {
 	firstSeq int64
 	session  model.TLSSessionDecrypt
@@ -197,86 +173,22 @@ func (s *Store) TLSDecryptReport(ctx context.Context, captureID int64, limit, of
 		return out, err
 	}
 	keyStore := tlsdec.NewKeyStore(keys)
-	rows, err := s.db.QueryContext(ctx, `SELECT p.seq, p.src_ip, p.dst_ip, p.src_port, p.dst_port, d.raw
-		FROM packets p JOIN packet_details d ON d.packet_id = p.id
-		WHERE p.capture_id = ? AND p.transport = 'TCP' AND p.network IN ('IPv4', 'IPv6')
-			AND p.malformed = 0 AND p.payload_len > 0
-		ORDER BY p.seq`, captureID)
+	flows, err := s.collectTCPFlows(ctx, captureID, capture.LinkType)
 	if err != nil {
-		return out, fmt.Errorf("query TLS decrypt packets of capture %d: %w", captureID, err)
-	}
-	defer rows.Close()
-	flows := map[tlsFlowKey]*tlsFlowAccum{}
-	totalRetained := 0
-	for rows.Next() {
-		var (
-			seq              int64
-			srcIP, dstIP     string
-			srcPort, dstPort sql.NullInt64
-			raw              []byte
-		)
-		if err := rows.Scan(&seq, &srcIP, &dstIP, &srcPort, &dstPort, &raw); err != nil {
-			return out, fmt.Errorf("scan TLS decrypt packet of capture %d: %w", captureID, err)
-		}
-		if !srcPort.Valid || !dstPort.Valid {
-			continue
-		}
-		sPort, dPort := uint16(srcPort.Int64), uint16(dstPort.Int64)
-		aIP, aPort, bIP, bPort := flow.CanonicalEndpoints(srcIP, sPort, dstIP, dPort)
-		key := tlsFlowKey{aIP: aIP, aPort: aPort, bIP: bIP, bPort: bPort}
-		acc := flows[key]
-		if acc == nil {
-			acc = &tlsFlowAccum{aIP: aIP, aPort: aPort, bIP: bIP, bPort: bPort, firstSeq: seq}
-			flows[key] = acc
-		}
-		aToB := srcIP == aIP && sPort == aPort && dstIP == bIP && dPort == bPort
-		dir := 1
-		if aToB {
-			dir = 0
-		}
-		if acc.inputBytes[dir] >= maxTLSStreamInputBytes {
-			continue
-		}
-		segment, ok := flow.SegmentOf(raw, capture.LinkType)
-		if !ok || segment.Transport != "TCP" || len(segment.Payload) == 0 {
-			continue
-		}
-		if acc.inputBytes[dir]+len(segment.Payload) > maxTLSStreamInputBytes {
-			continue
-		}
-		if totalRetained+len(segment.Payload) > maxTLSDecryptTotalBytes {
-			continue
-		}
-		totalRetained += len(segment.Payload)
-		acc.inputBytes[dir] += len(segment.Payload)
-		seqStart := segment.TCPSeq
-		if segment.SYN {
-			seqStart++
-		}
-		seg := flow.TCPSegment{Seq: seqStart, Payload: segment.Payload}
-		if aToB {
-			acc.segsAB = append(acc.segsAB, seg)
-		} else {
-			acc.segsBA = append(acc.segsBA, seg)
-		}
-	}
-	if err := rows.Err(); err != nil {
-		return out, fmt.Errorf("query TLS decrypt packets of capture %d: %w", captureID, err)
+		return out, err
 	}
 	var sessions []tlsDecryptedSession
-	for _, acc := range flows {
-		streamAB, _ := flow.ReassembleTCP(acc.segsAB, flow.MaxStreamBytes)
-		streamBA, _ := flow.ReassembleTCP(acc.segsBA, flow.MaxStreamBytes)
-		if !tlsdec.LooksLikeTLS(streamAB) && !tlsdec.LooksLikeTLS(streamBA) {
+	for _, f := range flows {
+		if !tlsdec.LooksLikeTLS(f.streamAB) && !tlsdec.LooksLikeTLS(f.streamBA) {
 			continue
 		}
-		clientStream, serverStream := streamAB, streamBA
-		clientIP, clientPort := acc.aIP, acc.aPort
-		serverIP, serverPort := acc.bIP, acc.bPort
-		if tlsdec.HasClientHello(streamBA) && !tlsdec.HasClientHello(streamAB) {
-			clientStream, serverStream = streamBA, streamAB
-			clientIP, clientPort = acc.bIP, acc.bPort
-			serverIP, serverPort = acc.aIP, acc.aPort
+		clientStream, serverStream := f.streamAB, f.streamBA
+		clientIP, clientPort := f.aIP, f.aPort
+		serverIP, serverPort := f.bIP, f.bPort
+		if tlsdec.HasClientHello(f.streamBA) && !tlsdec.HasClientHello(f.streamAB) {
+			clientStream, serverStream = f.streamBA, f.streamAB
+			clientIP, clientPort = f.bIP, f.bPort
+			serverIP, serverPort = f.aIP, f.aPort
 		}
 		res := tlsdec.DecryptConnection(clientStream, serverStream, keyStore)
 		session := model.TLSSessionDecrypt{
@@ -290,7 +202,7 @@ func (s *Store) TLSDecryptReport(ctx context.Context, captureID int64, limit, of
 		if res.Protocol == "" {
 			session.Protocol = "unknown"
 		}
-		sessions = append(sessions, tlsDecryptedSession{firstSeq: acc.firstSeq, session: session})
+		sessions = append(sessions, tlsDecryptedSession{firstSeq: f.firstSeq, session: session})
 	}
 	sort.Slice(sessions, func(i, j int) bool {
 		if sessions[i].firstSeq != sessions[j].firstSeq {

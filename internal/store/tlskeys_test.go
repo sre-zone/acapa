@@ -275,9 +275,9 @@ func TestTLSDecryptReportGlobalBudget(t *testing.T) {
 	s := newTestStore(t)
 	ctx := context.Background()
 	c := seedTLSDecryptCapture(t, s)
-	prev := maxTLSDecryptTotalBytes
-	t.Cleanup(func() { maxTLSDecryptTotalBytes = prev })
-	maxTLSDecryptTotalBytes = 1
+	prev := maxReportRetainedBytes
+	t.Cleanup(func() { maxReportRetainedBytes = prev })
+	maxReportRetainedBytes = 1
 	report, err := s.TLSDecryptReport(ctx, c.ID, 10, 0)
 	if err != nil {
 		t.Fatalf("TLSDecryptReport with global budget: %v", err)
