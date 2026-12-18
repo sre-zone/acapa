@@ -837,7 +837,7 @@ v1 的 6 份计划（后端基础、解析引擎两期、应用层协议、入�
 | 5. 安全分析与研判 | 5a（第 15 份计划）：内置安全诊断规则引擎（9 条规则）、IoC/ATT&CK 映射、态势摘要、资产风险榜与前端安全态势页面；5b-1（第 16 份计划）：研判裁决/备注持久化、抑制规则 CRUD 与报告集成、前端研判抽屉与抑制规则页签；5b-2（第 17 份计划）：案件管理、证据导出（Markdown/JSON）与审计追踪、前端案件/审计页签；5b-3（第 18 份计划）：扩展检测规则（ICMP 扫描/弱 TLS 密码套件/大流量外传）与资产/IoC 置信度评分、前端置信度列 | 5a **已完成**（第 15 份计划，2026-12-17 合并，提交 `15b06d1`）；5b-1 **已完成**（第 16 份计划，2026-12-17 合并，提交 `e25b54f`）；5b-2 **已完成**（第 17 份计划，2026-12-17 合并，提交 `9d1adb4`）；5b-3 **已完成**（第 18 份计划，2026-12-17 合并，提交 `945c9dc`） |
 | 6. 报告与平台能力 | 6a（第 19 份计划）：综合报告导出（Markdown/HTML/JSON/CSV/pcap/IoC）与前端分析报告页；6b-1（第 20 份计划）：工作区换文件、顶部吞吐缩略时间轴、帮助页面；6b-2a（第 21 份计划）：i18n 基础设施、语言切换与首页/工作区壳层翻译；6b-2b（第 22 份计划）：数据包工作台与流量分析页面翻译（总览/数据包/协议分层/会话端点/流/图表/拓扑）；6b-2c-1（第 23 份计划）：共享标签/格式化辅助与主机清单/分析报告/帮助页面翻译；6b-2c-2（第 24 份计划）：应用层页面（DNS/HTTP/TLS/凭据/文件）翻译；6b-2c-3（第 25 份计划）：安全态势页翻译、本地化选项切换与全站语言验收；6c-1（第 26 份计划）：TLS 密钥导入与 TLS 1.2/1.3 AES-GCM 解密（密钥管理 API、解密报告与 TLS 页解密面板）；6c-2（第 27 份计划）：HTTP/2 明文还原（HPACK 解码与 HTTP/2 事务）；6c-3（第 28 份计划）：pcapng DSB 密钥块与 ChaCha20-Poly1305 TLS 解密 | 6a **已完成**（第 19 份计划，2026-12-17 合并，提交 `59ead4a`）；6b-1 **已完成**（第 20 份计划，2026-12-17 合并，提交 `e9fdbf9`）；6b-2a **已完成**（第 21 份计划，2026-12-17 合并，提交 `919c9d0`）；6b-2b **已完成**（第 22 份计划，2026-12-17 合并，提交 `5526255`）；6b-2c-1 **已完成**（第 23 份计划，2026-12-17 合并，提交 `bfbf9fc`）；6b-2c-2 **已完成**（第 24 份计划，2026-12-17 合并，提交 `b7ad62c`）；6b-2c-3 **已完成**（第 25 份计划，2026-12-17 合并，提交 `6678036`）；6c-1 **已完成**（第 26 份计划，2026-12-18 合并，提交 `7595d12`）；6c-2 **已完成**（第 27 份计划，2026-12-18 合并，提交 `3d7f89e`）；6c-3 **已完成**（第 28 份计划，2026-12-18 合并，提交 `3f38b67`） |
 | 7. PacketLens 对标补全 | 6d-1（第 29 份计划）：HTTP/1.1 流式还原、响应体解压/预览与解密流量回灌 HTTP 事务；6d-2a（第 30 份计划）：HTTP 敏感信息提取扩展与解密 HTTP/1.1 凭据/文件/安全回灌；6d-2b（第 31 份计划）：Telnet/SMTP/POP3/IMAP/IRC/Redis/SNMP/RADIUS/MQTT/LDAP 凭据与 TFTP/SMB 文件提取；6d-3（第 32 份计划）：GeoIP/ASN、本地 IoC 库/白名单与威胁情报页面；6d-4（第 33 份计划）：40+ 安全诊断规则扩充；6d-5（第 34 份计划）：Snoop 容器、正则显示过滤器与 IoC/资产 CSV 导出 | 6d-1 **已完成**（第 29 份计划，2026-12-18 合并，提交 `70395ad`）；6d-2a **已完成**（第 30 份计划，2026-12-18 合并，提交 `8418c40`）；6d-2b **已完成**（第 31 份计划，2026-12-18 合并，提交 `422b9f7`）；6d-3 **已完成**（第 32 份计划，2026-12-18 合并，提交 `aad76af`）；6d-4 **已完成**（第 33 份计划，2026-12-18 合并，提交 `68eaf35`）；6d-5 **已完成**（第 34 份计划，2026-12-18 合并，提交 `f6f8b67`） |
-| 8. PacketLens 深度对标（2026-12-18） | P0-1 行为分析（第 35 份计划）：信标回连/长连接统计检测；P0-2 HTTP/2 明文取证回灌（第 36 份计划）；P0-3 指标级裁决（第 37 份计划）、证据清单与抑制增强；P1-1 MMDB GeoIP/ASN；P1-2 TLS JA3S/PQC/国密；P2 协议树扩展（不做性能优化） | P0-1 **已完成**（第 35 份计划，2026-12-18 合并，提交 `4e8ad3c`）；P0-2 **已完成**（第 36 份计划，2026-12-18 合并，提交 `014285f`）；P0-3a 指标裁决 **已完成**（第 37 份计划，2026-12-18 合并，提交 `34d293c`）；P0-3b 证据清单、抑制增强及其余待规划 |
+| 8. PacketLens 深度对标（2026-12-18） | P0-1 行为分析（第 35 份计划）：信标回连/长连接统计检测；P0-2 HTTP/2 明文取证回灌（第 36 份计划）；P0-3 指标级裁决（第 37 份计划）、证据清单与抑制增强；P1-1 MMDB GeoIP/ASN；P1-2 TLS JA3S/PQC/国密；P2 协议树扩展（不做性能优化） | P0-1 **已完成**（第 35 份计划，2026-12-18 合并，提交 `4e8ad3c`）；P0-2 **已完成**（第 36 份计划，2026-12-18 合并，提交 `014285f`）；P0-3a 指标裁决 **已完成**（第 37 份计划，2026-12-18 合并，提交 `34d293c`）；P0-3b 证据清单 **计划已编写**（第 38 份计划，2026-12-18，待执行）；抑制增强及其余待规划 |
 
 ### 17.1 阶段 1：解析事实与数据模型扩展
 
@@ -2013,4 +2013,37 @@ TCP 异常以方向流 `(src_ip, src_port, dst_ip, dst_port)` 为状态单位，
 
 - 裁决仅按捕获隔离，不跨捕获共享；只有指标粒度的三档裁决与备注，无自定义分数/自由文本裁决；裁决不会改变原始指标证据或 allowlist 库内容，只影响该捕获 `IntelReport` 输出；无审计事件记录；无鉴权。
 - 清除裁决的 PATCH 响应 `updated_at` 为零值（JSON `null`），前端 TS 类型当前声明为 `string`；备注前端 `maxLength` 按 UTF-16 字符计，而后端按 2000 UTF-8 字节校验，超长中文备注会返回 400；store 与 API 各自维护一份 kind 白名单，后续新增指标类型需同步。
+
+### 17.32 PacketLens 深度对标（P0-3b）：证据清单导出（第 38 份计划）
+
+本阶段新增版本化证据清单导出（`acapa-evidence-manifest/1`），把捕获/提取文件/证书的 SHA-256、告警、资产、IoC、人工裁决、案件与抑制规则以及列表截断与披露限制汇总为可验证快照，提供 JSON 与 Markdown 两种格式并接入报告页与既有导出验收。**不新增依赖，无数据库迁移**（读取既有 011 裁决表）；既有 8 种报告导出格式、25 个 Playwright 验收与 Vitest 25/98 保留（仅扩展第 16 个 e2e 与报告格式列表）；无鉴权。
+
+#### 17.32.1 清单结构（`internal/model`）
+
+- `EvidenceManifestSchema = "acapa-evidence-manifest/1"`；`EvidenceManifest{Schema, GeneratedAt, Tool{Name,Version}, Capture, Counts, Alerts, Assets, IoCs, Files, Certificates, Cases, Suppressions, Verdicts, Limits}`。
+- `EvidenceCapture` 记录捕获 ID/名称/文件名/状态/格式/链路层/大小/SHA-256/包数/字节数/时长/首末时间戳/创建与起止时间；`EvidenceCounts` 记录包/字节/告警分级计数/已抑制/资产/IoC/文件数/文件字节/凭据数/含密码/含令牌/证书/案件/抑制/裁决计数。
+- `EvidenceAlert` 含 ID/规则/标题/级别/分类/ATT&CK/战术/杀伤链/状态/计数/证据包/过滤/实体/首末时间/备注；`EvidenceFile` 与 `EvidenceCertificate` 仅含元数据与 SHA-256（不含文件字节、DER）；`EvidenceCase`、`Suppression`、`IntelVerdict` 复用既有结构。
+- `EvidenceLimits` 记录告警/文件/证书/凭据的返回数与总数、`truncated` 与中文 `notes`。
+
+#### 17.32.2 清单组装与限制（`internal/store`）
+
+- `Store.CaptureManifest(ctx, captureID)` 复用 `CaptureReport`，并通过 `captureIntelVerdicts` 只读查询 `capture_intel_verdicts`（按 `updated_at_ns DESC, kind, value` 排序）填入 `Verdicts`；工具版本取 `debug.ReadBuildInfo` 主模块版本（空则 `dev`）。
+- 严禁泄露凭据明文与文件字节：清单不含凭据对象，仅 `Counts.Credentials/CredentialPasswords/CredentialTokens`；`notes` 固定三条中文说明（凭据仅计数、文件/证书仅指纹、报告上限与 `truncated` 语义）。
+- `limits.truncated` 在任一数据集返回数小于总数时为 true；所有空列表初始化为空切片 `[]`（JSON 非 `null`）；缺失捕获返回 `ErrNotFound`。
+- 测试：`TestCaptureManifestStore` 覆盖 schema/工具/捕获 SHA-256、计数、告警状态与备注、文件 SHA-256、裁决、案件 AlertIDs、空捕获切片与缺失捕获错误。
+
+#### 17.32.3 渲染与导出（`internal/report`、`internal/api`）
+
+- `report.ManifestJSON` 缩进编码并追加换行；`report.ManifestMarkdown` 输出 `# 证据清单：<捕获名>`，依次包含基本信息、证据边界与限制（计数、返回/总数表、限制说明）、告警、资产与 IoC、文件哈希、证书指纹、人工裁决、案件与抑制规则表格；复用 `mdInline/mdTable` 转义 `|` 与单行化输入，空列表渲染 `_无记录_`。
+- `GET /api/v1/captures/{id}/report/export` 新增 `format=manifest`（`capture-<id>-manifest.json`，`application/json; charset=utf-8`）与 `format=manifestmd`（`capture-<id>-manifest.md`，`text/markdown; charset=utf-8`）；格式参数小写归一化，响应带 `X-Content-Type-Options: nosniff` 与附件文件名；非法格式错误信息追加列出 `manifest`/`manifestmd`。
+- 测试：`TestManifestJSONRoundTrip`（schema/哈希/无明文密码/空结构）、`TestManifestMarkdown`（各章节/转义/空表）、`TestReportEndpointAndExports`（新增两种格式的内容类型/文件名/nosniff/JSON 字段与 Markdown 关键内容，保持既有 8 种格式断言）。
+
+#### 17.32.4 前端与 e2e（`web/src`、`web/e2e`）
+
+- `api/report.ts` `ReportFormat` 增加 `manifest`/`manifestmd`；`lib/report.ts` 在格式列表末尾追加 `导出证据清单` 与 `导出清单 Markdown`；`messages.ts` 增 4 对中英 `report.format.manifest*` 文案；`report.test.ts`/`messages.test.ts` 更新顺序、标签、URL 与翻译断言。
+- 第 16 个 e2e `export analysis report in all formats` 在资产 CSV 后追加下载 `导出证据清单` 与 `导出清单 Markdown`：校验文件名、schema、捕获与文件 SHA-256 一致、告警数 9/文件 1/凭据计数 1、裁决为空数组、限制说明非空且未截断、JSON 不含 `credentials` 对象，Markdown 含 `# 证据清单：report.pcap`/schema/捕获哈希/`payload.exe`；既有 25 个验收保留。
+
+#### 17.32.5 本阶段限制
+
+- 清单不包含凭据明文、文件字节、数据包负载或证书 DER，需结合对应导出/下载接口核验；资产/IoC 为既有安全报告的派生列表；清单沿用报告上限（告警 1000，文件/证书/凭据各 100），超出时通过 `limits.truncated` 与指示获取完整列表；不支持签名/时间戳机构（TSA）或外部锚定；无审计事件；无鉴权。
 
