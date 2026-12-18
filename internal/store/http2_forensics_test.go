@@ -299,3 +299,46 @@ func TestHTTP2ForensicsPerFlowSequence(t *testing.T) {
 		}
 	}
 }
+
+func TestHTTP2ForensicsCompletedStreamKeepsFileWhenAnotherCut(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	c := createCapture(t, s, "h2-multiplex-cut")
+	if err := s.StartCapture(ctx, c.ID, "pcap", 1, "Ethernet"); err != nil {
+		t.Fatal(err)
+	}
+	client := append([]byte(testpackets.H2ClientPreface), testpackets.H2SettingsFrame()...)
+	for _, id := range []uint32{1, 3} {
+		client = append(client, testpackets.H2HeadersFrame(id, [][2]string{
+			{":method", "GET"}, {":scheme", "http"}, {":authority", "mux.example"}, {":path", "/file"},
+		}, true)...)
+	}
+	server := append([]byte(nil), testpackets.H2SettingsFrame()...)
+	server = append(server, testpackets.H2HeadersFrame(1, [][2]string{
+		{":status", "200"}, {"content-type", "application/octet-stream"},
+		{"content-disposition", `attachment; filename="complete.bin"`},
+	}, false)...)
+	server = append(server, testpackets.H2DataFrame(1, []byte("complete-file"), true)...)
+	server = append(server, testpackets.H2HeadersFrame(3, [][2]string{
+		{":status", "200"}, {"content-type", "application/octet-stream"},
+		{"content-disposition", `attachment; filename="cut.bin"`},
+	}, false)...)
+	cut := testpackets.H2DataFrame(3, []byte("cut-file-payload"), true)
+	server = append(server, cut[:len(cut)-4]...)
+	var rows []PacketRow
+	rows = append(rows, tlsStreamRows("10.2.5.1", "10.2.5.2", 45000, 80, 1000, client, 1, t)...)
+	rows = append(rows, tlsStreamRows("10.2.5.2", "10.2.5.1", 80, 45000, 2000, server, 100, t)...)
+	if err := s.InsertBatch(ctx, c.ID, rows, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.FinishCapture(ctx, c.ID, model.StatusCompleted, ""); err != nil {
+		t.Fatal(err)
+	}
+	files, err := s.FileReport(ctx, c.ID, 100, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if files.Total != 1 || files.Items[0].Filename != "complete.bin" {
+		t.Fatalf("files = %+v, want only complete.bin", files.Items)
+	}
+}

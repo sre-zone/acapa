@@ -99,19 +99,17 @@ type streamState struct {
 }
 
 type connectionParser struct {
-	streams      map[uint32]*streamState
-	clientDec    *hpack.Decoder
-	serverDec    *hpack.Decoder
-	clientPend   uint32
-	serverPend   uint32
-	clientBlock  []byte
-	serverBlock  []byte
-	clientEnd    bool
-	serverEnd    bool
-	clientBroken bool
-	serverBroken bool
-	bodyBytes    int
-	headerBytes  int
+	streams     map[uint32]*streamState
+	clientDec   *hpack.Decoder
+	serverDec   *hpack.Decoder
+	clientPend  uint32
+	serverPend  uint32
+	clientBlock []byte
+	serverBlock []byte
+	clientEnd   bool
+	serverEnd   bool
+	bodyBytes   int
+	headerBytes int
 }
 
 func (p *connectionParser) stream(id uint32) *streamState {
@@ -316,7 +314,6 @@ func (p *connectionParser) parseDirection(data []byte, request bool) {
 					st.respTruncated = true
 				}
 			}
-			p.markDirectionBroken(request)
 			break
 		}
 		payload := data[off : off+length]
@@ -408,17 +405,6 @@ func (p *connectionParser) parseDirection(data []byte, request bool) {
 			continue
 		}
 	}
-	if off != len(data) {
-		p.markDirectionBroken(request)
-	}
-}
-
-func (p *connectionParser) markDirectionBroken(request bool) {
-	if request {
-		p.clientBroken = true
-	} else {
-		p.serverBroken = true
-	}
 }
 
 func appendPreview(dst, data []byte) []byte {
@@ -478,8 +464,8 @@ func ParseConnection(clientStream, serverStream []byte) []Transaction {
 		t.ResponseHeaders = st.respHeaders
 		t.RequestBody = append([]byte(nil), st.reqBody...)
 		t.ResponseBody = append([]byte(nil), st.respBody...)
-		t.RequestTruncated = st.reqTruncated || (len(st.reqBody) > 0 && (!st.reqEnded || p.clientBroken))
-		t.ResponseTruncated = st.respTruncated || (len(st.respBody) > 0 && (!st.respEnded || p.serverBroken))
+		t.RequestTruncated = st.reqTruncated || (len(st.reqBody) > 0 && !st.reqEnded)
+		t.ResponseTruncated = st.respTruncated || (len(st.respBody) > 0 && !st.respEnded)
 		out = append(out, t)
 	}
 	return out

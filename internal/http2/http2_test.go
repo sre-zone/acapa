@@ -385,6 +385,25 @@ func TestParseConnectionIncompleteStreamsTruncated(t *testing.T) {
 			t.Fatalf("response cut mid frame = %+v, want truncated", txs)
 		}
 	})
+	t.Run("completed stream unaffected by later cut stream", func(t *testing.T) {
+		var server bytes.Buffer
+		server.Write(testpackets.H2SettingsFrame())
+		server.Write(testpackets.H2HeadersFrame(1, respHeaders, false))
+		server.Write(testpackets.H2DataFrame(1, []byte("complete"), true))
+		server.Write(testpackets.H2HeadersFrame(3, respHeaders, false))
+		cut := testpackets.H2DataFrame(3, []byte("partial-payload"), true)
+		server.Write(cut[:len(cut)-4])
+		txs := ParseConnection([]byte(testpackets.H2ClientPreface), server.Bytes())
+		if len(txs) != 2 {
+			t.Fatalf("got %d transactions, want 2", len(txs))
+		}
+		if txs[0].StreamID != 1 || txs[0].ResponseTruncated {
+			t.Errorf("completed stream = %+v, want not truncated", txs[0])
+		}
+		if txs[1].StreamID != 3 || !txs[1].ResponseTruncated {
+			t.Errorf("cut stream = %+v, want truncated", txs[1])
+		}
+	})
 	t.Run("request without END_STREAM", func(t *testing.T) {
 		client := append([]byte(testpackets.H2ClientPreface), testpackets.H2SettingsFrame()...)
 		client = append(client, testpackets.H2HeadersFrame(1, [][2]string{
