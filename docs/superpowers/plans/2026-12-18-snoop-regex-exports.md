@@ -390,6 +390,21 @@ func TestSnoopDatalinksAndCaps(t *testing.T) {
 	if !bytes.Equal(got[0].Data, packets[0][:10]) {
 		t.Errorf("clipped data = %x", got[0].Data)
 	}
+	empty, r := readAll(t, writeSnoopFile(t, encodeSnoop(t, 2, 4, nil, nil, nil, nil, 0)))
+	if len(empty) != 0 || r.Format() != SNOOP || r.BytesRead() != 16 || r.Size() != 16 {
+		t.Errorf("empty snoop = %d packets, bytes %d/%d", len(empty), r.BytesRead(), r.Size())
+	}
+}
+
+func TestSnoopRecordDataEOFIsError(t *testing.T) {
+	rec := make([]byte, 24)
+	binary.BigEndian.PutUint32(rec[0:4], 100)
+	binary.BigEndian.PutUint32(rec[4:8], 100)
+	binary.BigEndian.PutUint32(rec[8:12], 124)
+	sr := &snoopReader{r: &countingReader{r: bytes.NewReader(rec)}, size: 1 << 20, linkType: layers.LinkTypeEthernet}
+	if _, _, _, err := sr.read(); err == nil || errors.Is(err, io.EOF) {
+		t.Fatalf("snoop truncated data error = %v, want non-EOF error", err)
+	}
 }
 
 func TestSnoopMalformed(t *testing.T) {
@@ -410,24 +425,43 @@ func TestSnoopMalformed(t *testing.T) {
 	binary.BigEndian.PutUint32(hugeRecord[16+8:16+12], uint32(maxSnoopPayload+100))
 	truncData := append([]byte(nil), valid...)
 	binary.BigEndian.PutUint32(truncData[16+8:16+12], uint32(24+len(frame)+5))
+	truncRecord := append([]byte(nil), valid[:16+10]...)
+	inclTooBig := append([]byte(nil), valid...)
+	binary.BigEndian.PutUint32(inclTooBig[16+4:16+8], uint32(len(frame)+5))
+	badUsec := append([]byte(nil), valid...)
+	binary.BigEndian.PutUint32(badUsec[16+16:16+20], 1_000_000)
 	for name, content := range map[string][]byte{
-		"truncated header": truncHeader,
-		"bad magic":        badMagic,
-		"bad version":      badVersion,
-		"bad datalink":     badDatalink,
-		"short record":     shortRecord,
-		"oversized record": bigRecord,
-		"huge record":      hugeRecord,
-		"truncated data":   truncData,
+		"truncated header":     truncHeader,
+		"bad magic":            badMagic,
+		"bad version":          badVersion,
+		"bad datalink":         badDatalink,
+		"short record":         shortRecord,
+		"oversized record":     bigRecord,
+		"huge record":          hugeRecord,
+		"truncated data":       truncData,
+		"truncated record":     truncRecord,
+		"included too large":   inclTooBig,
+		"microseconds too big": badUsec,
 	} {
 		path := writeSnoopFile(t, content)
 		r, err := Open(path)
 		if err == nil {
 			_, err = r.Read()
+			if err == nil {
+				r.Close()
+				t.Errorf("%s: expected an error", name)
+				continue
+			}
+			if errors.Is(err, io.EOF) {
+				t.Errorf("%s: error = %v, want non-EOF corruption error", name, err)
+			}
+			if _, next := r.Read(); !errors.Is(next, io.EOF) {
+				t.Errorf("%s: Read after failure = %v, want io.EOF", name, next)
+			}
 			r.Close()
 		}
 		if err == nil {
-			t.Errorf("%s: expected an error", name)
+			t.Errorf("%s: expected either Open or Read error", name)
 		}
 	}
 }
@@ -493,7 +527,7 @@ const (
 	SNOOP  Format = "snoop"
 )
 
-// ErrUnsupportedFormat is returned for files that are neither pcap nor pcapng.
+// ErrUnsupportedFormat is returned for files that are not pcap, pcapng or snoop.
 var ErrUnsupportedFormat = errors.New("unsupported capture file format")
 
 var pcapMagics = map[uint32]bool{0xa1b2c3d4: true, 0xd4c3b2a1: true, 0xa1b23c4d: true, 0x4d3cb2a1: true}
@@ -784,16 +818,25 @@ func (s *snoopReader) read() ([]byte, gopacket.CaptureInfo, layers.LinkType, err
 	if payloadLen > s.size-s.r.n {
 		return nil, gopacket.CaptureInfo{}, 0, fmt.Errorf("snoop record payload %d exceeds remaining file size", payloadLen)
 	}
-	dataLen := payloadLen
-	if int64(inclLen) < dataLen {
-		dataLen = int64(inclLen)
+	if int64(inclLen) > payloadLen {
+		return nil, gopacket.CaptureInfo{}, 0, fmt.Errorf("snoop included length %d exceeds record payload %d", inclLen, payloadLen)
 	}
+	if usec >= 1_000_000 {
+		return nil, gopacket.CaptureInfo{}, 0, fmt.Errorf("snoop timestamp microseconds %d out of range", usec)
+	}
+	dataLen := int64(inclLen)
 	data := make([]byte, dataLen)
 	if _, err := io.ReadFull(s.r, data); err != nil {
+		if errors.Is(err, io.EOF) {
+			err = io.ErrUnexpectedEOF
+		}
 		return nil, gopacket.CaptureInfo{}, 0, fmt.Errorf("snoop record data: %w", err)
 	}
 	if skip := payloadLen - dataLen; skip > 0 {
 		if _, err := io.CopyN(io.Discard, s.r, skip); err != nil {
+			if errors.Is(err, io.EOF) {
+				err = io.ErrUnexpectedEOF
+			}
 			return nil, gopacket.CaptureInfo{}, 0, fmt.Errorf("snoop record padding: %w", err)
 		}
 	}
@@ -9207,3 +9250,26 @@ Expected: PASS（TypeScript 无错误；Vitest 25 个文件 98 个测试通过�
 git add web/src/api/report.ts web/src/lib/report.ts web/src/lib/report.test.ts web/src/lib/help.ts web/src/lib/help.test.ts web/src/i18n/messages.ts web/src/i18n/messages.test.ts web/src/pages/CapturesPage/UploadArea.tsx web/src/pages/workspace/index.tsx web/e2e/fixtures.ts web/e2e/acceptance.spec.ts
 git commit -m "feat: add snoop upload, regex help and CSV exports to UI"
 ```
+
+---
+
+## 执行后修订（2026-12-18）
+
+按 Subagent-driven 方式在 worktree `snoop-regex-exports` 执行 4 个任务并 fast-forward 合并到本地 `main`。实现提交：`63a38e4`（Task 1 Snoop v2 读取）、`dba561f`（Task 1 评审修复：截断数据/填充 EOF 归类为非 EOF 损坏、inclLen/usec 边界校验、损坏后再读 EOF 与空 Snoop 测试）、`25e84b2`（Task 2 `matches` 正则过滤与 `acapa_regexp` SQLite 函数）、`e0c7fd3`（Task 3 IoC CSV/资产 CSV 渲染与 API 导出）、`f6f8b67`（Task 4 前端 8 种导出、正则帮助示例/文案、`.snoop` 上传接受、fixture 与第 24 个 Playwright 验收）。任务评审 Task 1 With fixes → `dba561f` 定向复审 READY；Task 2/3/4 均 Spec ✅、Quality Approved；整分支终审（opus）**Ready to merge? Yes**，无 Critical/Important，仅记录非阻塞 Minor。合并后 `main` 代码提交为 `f6f8b67`；本计划修改文件的代码块已与合并后实现同步，spec §17.28 与路线图状态同步更新。
+
+### 最终验证（合并后 main，`f6f8b67`）
+
+- Go：`gofmt -l internal cmd` 无输出，`go vet ./...` 无输出，`go test -count=1 -v ./...` 全通过，顶层 `--- PASS` 422 行、`--- FAIL` 0 行（起点 416；本计划新增 6 个测试函数：pcapfile 4、store 1、report 1，并扩展 filter/report/api 断言）；`go.mod`、`go.sum`、`web/package.json`、`web/pnpm-lock.yaml` 未变化；无数据库迁移。
+- 前端：`npx tsc --noEmit` 通过；`pnpm test` 25 个文件 98 个测试通过；`pnpm build` 成功；`pnpm e2e` 24 个 Playwright 验收通过（约 1.3 分钟，含既有 23 个与第 24 个 `read snoop captures, filter with regex and export CSV reports`）。
+- 任务评审：Task 1 With fixes（`dba561f` 复审 READY）；Task 2/3/4 Approved；终审 Ready to merge Yes，无 Critical/Important。
+
+### 裁决与修复记录
+
+1. **Task 1 评审修复（`dba561f`）**：`snoopReader.read` 对数据/填充读取的 `io.EOF` 转 `io.ErrUnexpectedEOF`，避免被 `Reader.Read` 当正常 EOF；拒绝 `inclLen > recLen-24` 与 `usec>=1e6`；`ErrUnsupportedFormat` 注释涵盖 snoop；新增 `TestSnoopRecordDataEOFIsError`、截断记录头、included 过大、微秒越界、空 Snoop 与损坏错误非 EOF/后续 EOF 断言。
+2. **计划编写期修正**：计划首次提交时 Markdown 文本中的 `snoop\0\0\0` 被写入真实 NUL 字节（git 视为二进制），提交 `2020772` 替换为字面 `\0`；`filter.go` 对 `eth.src/eth.dst` 的 `matches` 保留模式原文而非小写化，避免 `\D` 等转义被改写，并加测试；store 增加 `TestRegexSQLFunction` 覆盖非法模式/NULL/大小写匹配。
+3. **接受的非阻塞限制**：Snoop 未校验 `origLen >= inclLen`；正则沿用既有过滤器字符串转义，未知反斜杠会被词法消费（正则转义需按规则双写），`(?-i)` 内联标志可覆盖默认大小写不敏感，多列 `eth.addr` 不支持 `matches`，否定 `matches` 把 NULL 视为不匹配；`csvGuard` 仅处理首字符公式符号，重复主机 IP 会输出重复行，非 IP 资产追加到 `ip` 列；帮助页 API 概览与根命令注释未列出新导出格式/snoop；`buildSnoopPcap` 命名为既有 e2e 约定；无鉴权。
+4. **产物与清理**：worktree 的 `web/node_modules` 符号链接与构建/e2e 产物未入库，合并前已清理（恢复受跟踪的 `internal/webui/dist/.gitkeep`）；合并后清理 worktree、分支、SDD 工作区与 `/tmp/acapa-plan34`。
+
+### 最终交付
+
+路线图第 7 阶段（PacketLens 对标补全）6d-1、6d-2a、6d-2b、6d-3、6d-4、6d-5 全部完成并合入本地 `main`：HTTP/1.1 流式还原与解密回灌、HTTP 取证扩展、多协议凭据/文件提取、GeoIP/ASN 与本地 IoC/白名单威胁情报、42 条安全诊断规则、Snoop 容器/正则过滤/IoC 与资产 CSV 导出；前端 15 个工作区视图 + 首页/帮助全量中英 i18n，Playwright 24 个验收全部通过。
