@@ -17,6 +17,15 @@ const CREDENTIAL_SOURCE_COLORS: Record<string, string> = {
   http_cookie: 'cyan',
   http_set_cookie: 'geekblue',
   http_form: 'gold',
+  http_json: 'gold',
+  http_digest: 'blue',
+  http_auth: 'purple',
+  http_api_key: 'volcano',
+  http_param: 'cyan',
+  token_jwt: 'magenta',
+  token_accesskey: 'orange',
+  sensitive_phone: 'lime',
+  sensitive_idcard: 'green',
   ftp: 'orange',
 };
 
@@ -44,9 +53,12 @@ export default function AppCredentials() {
       key: 'source',
       width: 140,
       render: (_, tx) => (
-        <Tag color={Object.hasOwn(CREDENTIAL_SOURCE_COLORS, tx.source) ? CREDENTIAL_SOURCE_COLORS[tx.source] : undefined}>
-          {credentialSourceLabel(tx.source, lang)}
-        </Tag>
+        <>
+          <Tag color={Object.hasOwn(CREDENTIAL_SOURCE_COLORS, tx.source) ? CREDENTIAL_SOURCE_COLORS[tx.source] : undefined}>
+            {credentialSourceLabel(tx.source, lang)}
+          </Tag>
+          {tx.encrypted && <Tag color="blue">{t('app.tls.decrypt.status.decrypted')}</Tag>}
+        </>
       ),
     },
     {

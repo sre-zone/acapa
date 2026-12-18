@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Alert, Card, Empty, Spin, Table } from 'antd';
+import { Alert, Card, Empty, Spin, Table, Tag } from 'antd';
 import type { TableProps } from 'antd';
 import { useQuery } from '@tanstack/react-query';
 import { useOutletContext } from 'react-router';
@@ -28,7 +28,7 @@ export default function AppFiles() {
   const columns: TableProps<FileInfo>['columns'] = [
     { title: t('app.col.seq'), key: 'seq', width: 70, align: 'right', render: (_, file) => <span className="mono">{file.seq}</span> },
     { title: t('app.files.col.filename'), key: 'filename', width: 200, ellipsis: true, render: (_, file) => <span className="mono" title={file.filename}>{file.filename || '—'}</span> },
-    { title: t('app.files.col.source'), key: 'source', width: 80, render: (_, file) => <span className="mono">{file.source || '—'}</span> },
+    { title: t('app.files.col.source'), key: 'source', width: 140, render: (_, file) => (<span>{file.source && <span className="mono">{file.source}</span>}{file.encrypted && <Tag color="blue" style={{ marginInlineStart: 6 }}>{t('app.tls.decrypt.status.decrypted')}</Tag>}</span>) },
     { title: t('app.files.col.contentType'), key: 'content_type', width: 180, ellipsis: true, render: (_, file) => <span className="mono" title={file.content_type}>{file.content_type || '—'}</span> },
     { title: t('app.files.col.size'), key: 'size', width: 100, align: 'right', render: (_, file) => <span className="mono">{formatBytes(file.size)}</span> },
     { title: t('app.files.col.magic'), key: 'magic', width: 190, ellipsis: true, render: (_, file) => <span className="mono" title={file.magic}>{file.magic || '—'}</span> },

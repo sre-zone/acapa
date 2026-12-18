@@ -117,6 +117,7 @@ describe('credential packet filter expressions', () => {
     password: '',
     token: 'tok-123',
     detail: 'Authorization: Bearer',
+    encrypted: false,
   };
 
   it('builds HTTP and FTP credential packet filters with unique ports', () => {
@@ -128,6 +129,9 @@ describe('credential packet filter expressions', () => {
     );
     expect(credentialFilter({ ...cred, src_port: 80, dst_port: 80 })).toBe(
       'ip.addr==10.0.0.1 && ip.addr==10.0.0.2 && tcp.port==80 && http',
+    );
+    expect(credentialFilter({ ...cred, encrypted: true })).toBe(
+      'ip.addr==10.0.0.1 && ip.addr==10.0.0.2 && tcp.port==40000 && tcp.port==80 && tls',
     );
     expect(credentialFilter({ ...cred, src_port: null, dst_port: null })).toBe(
       'ip.addr==10.0.0.1 && ip.addr==10.0.0.2 && http',
@@ -143,6 +147,8 @@ describe('credential source labels', () => {
     expect(credentialSourceLabel('http_form', 'en')).toBe('HTTP Form');
     expect(credentialSourceLabel('http_bearer', 'en')).toBe('HTTP Bearer');
     expect(credentialSourceLabel('ftp', 'zh')).toBe('FTP');
+    expect(credentialSourceLabel('http_json', 'zh')).toBe('HTTP JSON');
+    expect(credentialSourceLabel('token_jwt', 'en')).toBe('JWT Token');
     expect(credentialSourceLabel('')).toBe('—');
     expect(credentialSourceLabel('custom', 'en')).toBe('custom');
     expect(credentialSourceLabel('toString', 'en')).toBe('toString');

@@ -8,6 +8,15 @@ const CREDENTIAL_SOURCE_KEYS: Record<string, MessageKey> = {
   http_cookie: 'app.credentials.source.http_cookie',
   http_set_cookie: 'app.credentials.source.http_set_cookie',
   http_form: 'app.credentials.source.http_form',
+  http_json: 'app.credentials.source.http_json',
+  http_digest: 'app.credentials.source.http_digest',
+  http_auth: 'app.credentials.source.http_auth',
+  http_api_key: 'app.credentials.source.http_api_key',
+  http_param: 'app.credentials.source.http_param',
+  token_jwt: 'app.credentials.source.token_jwt',
+  token_accesskey: 'app.credentials.source.token_accesskey',
+  sensitive_phone: 'app.credentials.source.sensitive_phone',
+  sensitive_idcard: 'app.credentials.source.sensitive_idcard',
   ftp: 'app.credentials.source.ftp',
 };
 
@@ -67,7 +76,7 @@ export function credentialFilter(tx: CredentialInfo): string {
   if (tx.src_port !== null) ports.add(tx.src_port);
   if (tx.dst_port !== null) ports.add(tx.dst_port);
   for (const port of ports) parts.push(`tcp.port==${port}`);
-  const proto = tx.source === 'ftp' ? 'ftp' : 'http';
+  const proto = tx.encrypted ? 'tls' : tx.source === 'ftp' ? 'ftp' : 'http';
   if (parts.length > 0) parts.push(proto);
   return parts.length > 0 ? parts.join(' && ') : proto;
 }

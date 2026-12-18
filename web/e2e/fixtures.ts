@@ -1137,3 +1137,80 @@ export function buildTLSHTTP1GzipPcap(): Buffer {
   });
   return Buffer.concat(records);
 }
+
+
+const TLS_HTTP1_FORENSICS_CLIENT_RANDOM = deterministicBytes(0x08, 32);
+const TLS_HTTP1_FORENSICS_SERVER_RANDOM = deterministicBytes(0x28, 32);
+const TLS_HTTP1_FORENSICS_MASTER_SECRET = deterministicBytes(0x48, 48);
+
+export const TLS_HTTP1_FORENSICS_KEYLOG = `CLIENT_RANDOM ${TLS_HTTP1_FORENSICS_CLIENT_RANDOM.toString('hex')} ${TLS_HTTP1_FORENSICS_MASTER_SECRET.toString('hex')}\n`;
+
+export function buildTLSHTTP1ForensicsPcap(): Buffer {
+  const cipherId = 0x009c;
+  const clientHello = tlsClientHelloRecord(TLS_HTTP1_FORENSICS_CLIENT_RANDOM, cipherId, 'http/1.1');
+  const serverHello = tlsServerHelloRecord(TLS_HTTP1_FORENSICS_SERVER_RANDOM, cipherId, 'http/1.1');
+  const keyBlock = tls12Prf(
+    TLS_HTTP1_FORENSICS_MASTER_SECRET,
+    'key expansion',
+    Buffer.concat([TLS_HTTP1_FORENSICS_SERVER_RANDOM, TLS_HTTP1_FORENSICS_CLIENT_RANDOM]),
+    40,
+  );
+  const clientKey = keyBlock.subarray(0, 16);
+  const serverKey = keyBlock.subarray(16, 32);
+  const clientIv = keyBlock.subarray(32, 36);
+  const serverIv = keyBlock.subarray(36, 40);
+  const ccs = wrapTlsRecord(0x14, 0x0303, Buffer.from([1]));
+  const clientFinished = Buffer.from([0x14, 0x00, 0x00, 0x0c, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+  const serverFinished = Buffer.from([0x14, 0x00, 0x00, 0x0c, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1]);
+  const reqBody = JSON.stringify({
+    auth: { username: 'bob', password: 'pw123' },
+    refresh_token: 'refresh-123456',
+    note: 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.sigabcdef',
+  });
+  const clientApp = Buffer.from(
+    `POST /login?token=qtok123456 HTTP/1.1\r\nHost: example.com\r\nX-API-Key: ak-123456\r\nContent-Type: application/json\r\nContent-Length: ${Buffer.byteLength(reqBody)}\r\n\r\n${reqBody}`,
+    'ascii',
+  );
+  const fileBytes = Buffer.concat([Buffer.from('MZ', 'ascii'), Buffer.from([0x90, 0x00]), Buffer.from('decrypted payload', 'ascii')]);
+  const serverApp = Buffer.concat([
+    Buffer.from(
+      `HTTP/1.1 200 OK\r\nSet-Cookie: sid=xyz\r\nContent-Type: application/octet-stream\r\nContent-Disposition: attachment; filename="payload.exe"\r\nContent-Length: ${fileBytes.length}\r\n\r\n`,
+      'ascii',
+    ),
+    fileBytes,
+  ]);
+  const clientStream = Buffer.concat([
+    clientHello,
+    ccs,
+    tls12EncryptedRecord(0x16, 0, clientKey, clientIv, tls12ExplicitNonce(0), clientFinished),
+    tls12EncryptedRecord(0x17, 1, clientKey, clientIv, tls12ExplicitNonce(1), clientApp),
+  ]);
+  const serverStream = Buffer.concat([
+    serverHello,
+    ccs,
+    tls12EncryptedRecord(0x16, 0, serverKey, serverIv, tls12ExplicitNonce(0), serverFinished),
+    tls12EncryptedRecord(0x17, 1, serverKey, serverIv, tls12ExplicitNonce(1), serverApp),
+  ]);
+  const frames = [
+    tlsDecryptFrame([10, 0, 0, 1], [10, 0, 0, 2], 40000, 443, 1000, clientStream),
+    tlsDecryptFrame([10, 0, 0, 2], [10, 0, 0, 1], 443, 40000, 2000, serverStream),
+  ];
+  const baseSeconds = Math.floor(Date.UTC(2026, 6, 29, 11, 58, 42) / 1000);
+  const globalHeader = Buffer.alloc(24);
+  globalHeader.writeUInt32LE(0xa1b2c3d4, 0);
+  globalHeader.writeUInt16LE(2, 4);
+  globalHeader.writeUInt16LE(4, 6);
+  globalHeader.writeUInt32LE(0, 12);
+  globalHeader.writeUInt32LE(65535, 16);
+  globalHeader.writeUInt32LE(1, 20);
+  const records: Buffer[] = [globalHeader];
+  frames.forEach((frame, index) => {
+    const header = Buffer.alloc(16);
+    header.writeUInt32LE(baseSeconds + index + 1, 0);
+    header.writeUInt32LE(0, 4);
+    header.writeUInt32LE(frame.length, 8);
+    header.writeUInt32LE(frame.length, 12);
+    records.push(header, frame);
+  });
+  return Buffer.concat(records);
+}

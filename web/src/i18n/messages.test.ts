@@ -63,6 +63,8 @@ describe('i18n messages', () => {
     expect(translate('en', 'app.http2.col.responseBody')).toBe('Response Body');
     expect(translate('zh', 'app.http.col.preview')).toBe('响应预览');
     expect(translate('en', 'app.http.col.transport')).toBe('Transport');
+    expect(translate('zh', 'app.credentials.source.http_json')).toBe('HTTP JSON');
+    expect(translate('en', 'app.credentials.source.sensitive_phone')).toBe('Phone Number');
     expect(translate('zh', 'app.tls.decrypt.subtitle')).toContain('ChaCha20-Poly1305');
     expect(translate('en', 'app.tls.decrypt.subtitle')).toContain('pcapng DSB');
   });

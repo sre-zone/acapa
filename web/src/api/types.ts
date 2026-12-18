@@ -499,6 +499,7 @@ export interface CredentialInfo {
   password: string;
   token: string;
   detail: string;
+  encrypted: boolean;
 }
 
 export interface CredentialReport {
@@ -517,6 +518,7 @@ export interface FileInfo {
   size: number;
   sha256: string;
   magic: string;
+  encrypted: boolean;
 }
 
 export interface FileReport {
