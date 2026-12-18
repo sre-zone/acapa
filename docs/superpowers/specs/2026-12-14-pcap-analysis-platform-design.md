@@ -837,7 +837,7 @@ v1 的 6 份计划（后端基础、解析引擎两期、应用层协议、入�
 | 5. 安全分析与研判 | 5a（第 15 份计划）：内置安全诊断规则引擎（9 条规则）、IoC/ATT&CK 映射、态势摘要、资产风险榜与前端安全态势页面；5b-1（第 16 份计划）：研判裁决/备注持久化、抑制规则 CRUD 与报告集成、前端研判抽屉与抑制规则页签；5b-2（第 17 份计划）：案件管理、证据导出（Markdown/JSON）与审计追踪、前端案件/审计页签；5b-3（第 18 份计划）：扩展检测规则（ICMP 扫描/弱 TLS 密码套件/大流量外传）与资产/IoC 置信度评分、前端置信度列 | 5a **已完成**（第 15 份计划，2026-12-17 合并，提交 `15b06d1`）；5b-1 **已完成**（第 16 份计划，2026-12-17 合并，提交 `e25b54f`）；5b-2 **已完成**（第 17 份计划，2026-12-17 合并，提交 `9d1adb4`）；5b-3 **已完成**（第 18 份计划，2026-12-17 合并，提交 `945c9dc`） |
 | 6. 报告与平台能力 | 6a（第 19 份计划）：综合报告导出（Markdown/HTML/JSON/CSV/pcap/IoC）与前端分析报告页；6b-1（第 20 份计划）：工作区换文件、顶部吞吐缩略时间轴、帮助页面；6b-2a（第 21 份计划）：i18n 基础设施、语言切换与首页/工作区壳层翻译；6b-2b（第 22 份计划）：数据包工作台与流量分析页面翻译（总览/数据包/协议分层/会话端点/流/图表/拓扑）；6b-2c-1（第 23 份计划）：共享标签/格式化辅助与主机清单/分析报告/帮助页面翻译；6b-2c-2（第 24 份计划）：应用层页面（DNS/HTTP/TLS/凭据/文件）翻译；6b-2c-3（第 25 份计划）：安全态势页翻译、本地化选项切换与全站语言验收；6c-1（第 26 份计划）：TLS 密钥导入与 TLS 1.2/1.3 AES-GCM 解密（密钥管理 API、解密报告与 TLS 页解密面板）；6c-2（第 27 份计划）：HTTP/2 明文还原（HPACK 解码与 HTTP/2 事务）；6c-3（第 28 份计划）：pcapng DSB 密钥块与 ChaCha20-Poly1305 TLS 解密 | 6a **已完成**（第 19 份计划，2026-12-17 合并，提交 `59ead4a`）；6b-1 **已完成**（第 20 份计划，2026-12-17 合并，提交 `e9fdbf9`）；6b-2a **已完成**（第 21 份计划，2026-12-17 合并，提交 `919c9d0`）；6b-2b **已完成**（第 22 份计划，2026-12-17 合并，提交 `5526255`）；6b-2c-1 **已完成**（第 23 份计划，2026-12-17 合并，提交 `bfbf9fc`）；6b-2c-2 **已完成**（第 24 份计划，2026-12-17 合并，提交 `b7ad62c`）；6b-2c-3 **已完成**（第 25 份计划，2026-12-17 合并，提交 `6678036`）；6c-1 **已完成**（第 26 份计划，2026-12-18 合并，提交 `7595d12`）；6c-2 **已完成**（第 27 份计划，2026-12-18 合并，提交 `3d7f89e`）；6c-3 **已完成**（第 28 份计划，2026-12-18 合并，提交 `3f38b67`） |
 | 7. PacketLens 对标补全 | 6d-1（第 29 份计划）：HTTP/1.1 流式还原、响应体解压/预览与解密流量回灌 HTTP 事务；6d-2a（第 30 份计划）：HTTP 敏感信息提取扩展与解密 HTTP/1.1 凭据/文件/安全回灌；6d-2b（第 31 份计划）：Telnet/SMTP/POP3/IMAP/IRC/Redis/SNMP/RADIUS/MQTT/LDAP 凭据与 TFTP/SMB 文件提取；6d-3（第 32 份计划）：GeoIP/ASN、本地 IoC 库/白名单与威胁情报页面；6d-4（第 33 份计划）：40+ 安全诊断规则扩充；6d-5（第 34 份计划）：Snoop 容器、正则显示过滤器与 IoC/资产 CSV 导出 | 6d-1 **已完成**（第 29 份计划，2026-12-18 合并，提交 `70395ad`）；6d-2a **已完成**（第 30 份计划，2026-12-18 合并，提交 `8418c40`）；6d-2b **已完成**（第 31 份计划，2026-12-18 合并，提交 `422b9f7`）；6d-3 **已完成**（第 32 份计划，2026-12-18 合并，提交 `aad76af`）；6d-4 **已完成**（第 33 份计划，2026-12-18 合并，提交 `68eaf35`）；6d-5 **已完成**（第 34 份计划，2026-12-18 合并，提交 `f6f8b67`） |
-| 8. PacketLens 深度对标（2026-12-18） | P0-1 行为分析（第 35 份计划）：信标回连/长连接统计检测；P0-2 HTTP/2 明文取证回灌；P0-3 指标级裁决、证据清单与抑制增强；P1-1 MMDB GeoIP/ASN；P1-2 TLS JA3S/PQC/国密；P2 协议树扩展（不做性能优化） | P0-1 **已完成**（第 35 份计划，2026-12-18 合并，提交 `4e8ad3c`）；其余待规划 |
+| 8. PacketLens 深度对标（2026-12-18） | P0-1 行为分析（第 35 份计划）：信标回连/长连接统计检测；P0-2 HTTP/2 明文取证回灌（第 36 份计划）；P0-3 指标级裁决、证据清单与抑制增强；P1-1 MMDB GeoIP/ASN；P1-2 TLS JA3S/PQC/国密；P2 协议树扩展（不做性能优化） | P0-1 **已完成**（第 35 份计划，2026-12-18 合并，提交 `4e8ad3c`）；P0-2 **计划已编写**（第 36 份计划，2026-12-18，待执行）；其余待规划 |
 
 ### 17.1 阶段 1：解析事实与数据模型扩展
 
@@ -1956,3 +1956,30 @@ TCP 异常以方向流 `(src_ip, src_port, dst_ip, dst_port)` 为状态单位，
 
 - `security.ts` 追加 `beacon_regular`/`beacon_jitter`/`long_connection`（`RULE_ORDER` 末尾，总 45；既有索引 9/41 不变）；`messages.ts` 增 3 对中英 `security.rule.*`；`securityWorkflow.test.ts`/`messages.test.ts` 更新断言。
 - `fixtures.ts` 新增 `buildBeaconPcap()`（8 帧每秒一次到 `203.0.113.10:8443` 的 TCP SYN）；`acceptance.spec.ts` 新增第 25 个用例 `detect periodic beacon behavior`：上传 `beacon.pcap` 8 包 → 态势研判页唯一样式行含 `周期性信标回连`/`高危`/`T1071`；既有 24 个验收保留。
+
+### 17.30 PacketLens 深度对标（P0-2）：HTTP/2 明文取证回灌（第 36 份计划）
+
+本阶段把明文 h2c 与 TLS 解密 h2 流量接入既有取证管线：HTTP/2 解析器在保持原有帧/摘要/预览行为的前提下，额外保留有上限的请求/响应头与正文；`captureAnalysis` 对 HTTP/2 事务运行 `app.ExtractHTTPParts`，将凭据、敏感令牌、`Set-Cookie` 与响应文件（受限）回灌到凭据/文件/安全报告，并复用现有 4096 凭据/256 文件/8 MiB 文件上限。**不新增依赖，无数据库迁移**；既有 HTTP/1.1、协议提取、HTTP/2 报告顺序/上限/256 字节预览与 25 个 Playwright 验收保持不变（仅加强第 18 个 e2e）；无鉴权。
+
+#### 17.30.1 HTTP/2 解析器头/正文保留与分片上限（`internal/http2`）
+
+- `Transaction` 新增 `RequestHeaders/ResponseHeaders map[string]string`、`RequestBody/ResponseBody []byte`、`RequestTruncated/ResponseTruncated bool`；`streamState` 对应保存头/正文/截断标记；`connectionParser` 增加单连接正文总预算计数。
+- `addHeader`：归一化小写、跳过伪头（`:...`，伪头仍写入既有 Method/Scheme/Authority/Path/StatusCode），重复头逗号拼接（`cookie`/`set-cookie` 用 `; `）。
+- 正文保留上限 `maxBodyBytes=1 MiB`/单流、`maxTotalBodyBytes=8 MiB`/单连接：超限时保存可容纳前缀并标记 truncated，`RequestBodyLen/ResponseBodyLen` 仍统计完整长度；256 字节 ASCII 预览保持独立逻辑不变。
+- 测试：`TestParseConnectionForensicsHeadersAndBodies` 验证请求/响应头 map 与正文；`TestParseConnectionBodyCaps` 验证 >1 MiB 响应仅保留 1 MiB 且截断标记正确，小请求不受影响。
+
+#### 17.30.2 存储回灌与安全告警（`internal/store`）
+
+- `parseHTTP2Flows(flows, keyStore, limit)` 抽取既有 HTTP/2 流量重建逻辑并携带 `firstSeq/firstTSNs/lastTSNs/h2`；`HTTP2Report` 复用该函数后排序/摘要/分页，行为与上限（65536）不变。
+- `captureHasHTTP2Candidate` 在无密钥且无协议端口时检测 `service='http'` 或 TCP 80/443/8080/8443 且 `payload_len>0` 的候选包，触发重组。
+- `captureAnalysis` 对每个 `http2Item` 调用 `extractHTTP2Analysis`：
+  - 请求方向：`ExtractHTTPParts(RequestHeaders, RequestBody, Path, true)` 提取 Basic/Bearer/Digest/API Key/Cookie/表单/JSON 参数/敏感令牌，`Encrypted` 按 h2c/TLS 标记，序号 `firstSeq+2i`。
+  - 响应方向：`ExtractHTTPParts(ResponseHeaders, ResponseBody, Path, false)` 提取 Set-Cookie/敏感令牌与响应文件（≤1 MiB）；`ResponseTruncated` 时不落文件但仍提取凭据。
+  - 合并使用既有 `addCredential`/`addFile` 预算；文件来源 `http`，Encrypted 与连接一致。
+- 测试：`TestHTTP2ForensicsBackfill`（h2c 与 TLS h2 两子用例：Basic/Cookie/API Key/JSON/Set-Cookie 凭据及 Encrypted 标记、`payload.exe` 文件下载、`suspicious_file` 过滤 `http`/`tls` 与 `cleartext_credentials` 告警）、`TestHTTP2ForensicsSkipsTruncatedResponseFile`（>1 MiB 响应不落文件但仍提取 Set-Cookie）；既有 HTTP/2/安全/协议测试回归。
+- 本阶段限制：HTTP/2 候选检测仅标准端口/service=http，非标准端口直连 h2c 不保证；正文仅保存前缀且不做 gzip/deflate 解压；文件取原文（未解压），响应截断不落文件；HTTP/2 凭据/文件序号与时间为流首末近似合成；每连接正文预算独立；无缓存/无鉴权。
+
+#### 17.30.3 HTTP/2 夹具与 e2e（`web/e2e`）
+
+- `buildHTTP2Pcap()`：h2c 请求添加 `authorization: Basic YWxpY2U6c2VjcmV0`、`cookie: session=h2-cookie`；h2c 响应添加 `set-cookie: sid=h2-set` 与 `content-disposition: attachment; filename="h2-plain.txt"`；TLS h2 响应添加 `filename="h2-secure.txt"` 附件头。
+- 第 18 个 e2e 导入密钥后追加：凭据页含 `HTTP Basic`/`alice`/`secret`/`HTTP Set-Cookie`/`sid=h2-set`；文件页 2 行含 `h2-plain.txt` 与 `h2-secure.txt`；既有 25 个验收保留。
