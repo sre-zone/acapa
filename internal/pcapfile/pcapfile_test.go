@@ -24,6 +24,7 @@ package pcapfile
 
 import (
 	"bytes"
+	"encoding/binary"
 	"errors"
 	"io"
 	"os"
@@ -135,6 +136,8 @@ func TestSniff(t *testing.T) {
 		{"pcap, microseconds, big-endian file", []byte{0xa1, 0xb2, 0xc3, 0xd4}, PCAP, false},
 		{"pcap, nanoseconds, little-endian file", []byte{0x4d, 0x3c, 0xb2, 0xa1}, PCAP, false},
 		{"pcap, nanoseconds, big-endian file", []byte{0xa1, 0xb2, 0x3c, 0x4d}, PCAP, false},
+		{"snoop", []byte{'s', 'n', 'o', 'o', 'p', 0, 0, 0}, SNOOP, false},
+		{"truncated snoop magic", []byte("snoop"), "", true},
 		{"gzip", []byte{0x1f, 0x8b, 0x08, 0x00}, "", true},
 		{"text", []byte("HTTP"), "", true},
 	}
@@ -227,6 +230,156 @@ func TestOpenReadsFileWithoutPackets(t *testing.T) {
 		got, r := readAll(t, path)
 		if len(got) != 0 || r.LinkType() != layers.LinkTypeEthernet {
 			t.Errorf("%s without packets: read %d packets, link type %d", name, len(got), r.LinkType())
+		}
+	}
+}
+
+func encodeSnoop(t *testing.T, version, datalink uint32, records [][]byte, times []time.Time, origLens []int, inclLens []int, pad int) []byte {
+	t.Helper()
+	var b bytes.Buffer
+	b.Write([]byte{'s', 'n', 'o', 'o', 'p', 0, 0, 0})
+	for _, v := range []uint32{version, datalink} {
+		var tmp [4]byte
+		binary.BigEndian.PutUint32(tmp[:], v)
+		b.Write(tmp[:])
+	}
+	for i, data := range records {
+		orig := len(data)
+		if origLens != nil {
+			orig = origLens[i]
+		}
+		incl := len(data)
+		if inclLens != nil {
+			incl = inclLens[i]
+		}
+		payload := len(data) + pad
+		var hdr [24]byte
+		binary.BigEndian.PutUint32(hdr[0:4], uint32(orig))
+		binary.BigEndian.PutUint32(hdr[4:8], uint32(incl))
+		binary.BigEndian.PutUint32(hdr[8:12], uint32(24+payload))
+		when := base.Add(time.Duration(i) * time.Second)
+		if times != nil {
+			when = times[i]
+		}
+		binary.BigEndian.PutUint32(hdr[12:16], uint32(when.Unix()))
+		binary.BigEndian.PutUint32(hdr[16:20], uint32(when.Nanosecond()/1000))
+		binary.BigEndian.PutUint32(hdr[20:24], 0)
+		b.Write(hdr[:])
+		b.Write(data)
+		if pad > 0 {
+			b.Write(make([]byte, pad))
+		}
+	}
+	return b.Bytes()
+}
+
+func writeSnoopFile(t *testing.T, content []byte) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "capture.snoop")
+	if err := os.WriteFile(path, content, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestOpenReadsSnoop(t *testing.T) {
+	packets := samples()
+	origLens := make([]int, len(packets))
+	for i, data := range packets {
+		origLens[i] = len(data) + 10
+	}
+	path := writeSnoopFile(t, encodeSnoop(t, 2, 4, packets, nil, origLens, nil, 2))
+	got, r := readAll(t, path)
+	if r.Format() != SNOOP || r.LinkType() != layers.LinkTypeEthernet {
+		t.Errorf("format = %q, link type = %d; want snoop and Ethernet", r.Format(), r.LinkType())
+	}
+	if len(got) != len(packets) {
+		t.Fatalf("read %d packets, want %d", len(got), len(packets))
+	}
+	for i, p := range got {
+		if p.Seq != int64(i+1) || !bytes.Equal(p.Data, packets[i]) || p.LinkType != layers.LinkTypeEthernet {
+			t.Errorf("packet %d = seq %d, %d bytes, link type %d", i+1, p.Seq, len(p.Data), p.LinkType)
+		}
+		if p.CapLen != len(packets[i]) || p.WireLen != origLens[i] {
+			t.Errorf("packet %d lengths = %d captured of %d; want %d of %d", i+1, p.CapLen, p.WireLen, len(packets[i]), origLens[i])
+		}
+		if want := base.Add(time.Duration(i) * time.Second); !p.Timestamp.Equal(want) {
+			t.Errorf("packet %d timestamp = %v, want %v", i+1, p.Timestamp, want)
+		}
+	}
+	if r.BytesRead() != r.Size() || r.Size() != int64(len(encodeSnoop(t, 2, 4, packets, nil, origLens, nil, 2))) {
+		t.Errorf("BytesRead = %d, Size = %d", r.BytesRead(), r.Size())
+	}
+	if _, err := r.Read(); !errors.Is(err, io.EOF) {
+		t.Errorf("Read after last snoop packet = %v, want io.EOF", err)
+	}
+}
+
+func TestSnoopDatalinksAndCaps(t *testing.T) {
+	packets := samples()
+	for datalink, want := range map[uint32]layers.LinkType{
+		0: layers.LinkTypeEthernet,
+		2: layers.LinkTypeTokenRing,
+		4: layers.LinkTypeEthernet,
+		5: layers.LinkTypeC_HDLC,
+		8: layers.LinkTypeFDDI,
+	} {
+		path := writeSnoopFile(t, encodeSnoop(t, 2, datalink, nil, nil, nil, nil, 0))
+		r, err := Open(path)
+		if err != nil {
+			t.Fatalf("Open snoop datalink %d: %v", datalink, err)
+		}
+		if r.LinkType() != want {
+			t.Errorf("snoop datalink %d link type = %d, want %d", datalink, r.LinkType(), want)
+		}
+		r.Close()
+	}
+	clipped := encodeSnoop(t, 2, 4, packets[:1], nil, nil, []int{10}, 0)
+	got, _ := readAll(t, writeSnoopFile(t, clipped))
+	if len(got) != 1 || len(got[0].Data) != 10 || got[0].CapLen != 10 || got[0].WireLen != len(packets[0]) {
+		t.Errorf("incl_len clipping = %+v", got)
+	}
+	if !bytes.Equal(got[0].Data, packets[0][:10]) {
+		t.Errorf("clipped data = %x", got[0].Data)
+	}
+}
+
+func TestSnoopMalformed(t *testing.T) {
+	frame := samples()[0]
+	valid := encodeSnoop(t, 2, 4, [][]byte{frame}, nil, nil, nil, 0)
+	truncHeader := append([]byte(nil), valid[:12]...)
+	badMagic := append([]byte(nil), valid...)
+	badMagic[0] = 'x'
+	badVersion := append([]byte(nil), valid...)
+	binary.BigEndian.PutUint32(badVersion[8:12], 1)
+	badDatalink := append([]byte(nil), valid...)
+	binary.BigEndian.PutUint32(badDatalink[12:16], 99)
+	shortRecord := append([]byte(nil), valid...)
+	binary.BigEndian.PutUint32(shortRecord[16+8:16+12], 10)
+	bigRecord := append([]byte(nil), valid...)
+	binary.BigEndian.PutUint32(bigRecord[16+8:16+12], uint32(24+len(frame)+1000))
+	hugeRecord := append([]byte(nil), valid...)
+	binary.BigEndian.PutUint32(hugeRecord[16+8:16+12], uint32(maxSnoopPayload+100))
+	truncData := append([]byte(nil), valid...)
+	binary.BigEndian.PutUint32(truncData[16+8:16+12], uint32(24+len(frame)+5))
+	for name, content := range map[string][]byte{
+		"truncated header": truncHeader,
+		"bad magic":        badMagic,
+		"bad version":      badVersion,
+		"bad datalink":     badDatalink,
+		"short record":     shortRecord,
+		"oversized record": bigRecord,
+		"huge record":      hugeRecord,
+		"truncated data":   truncData,
+	} {
+		path := writeSnoopFile(t, content)
+		r, err := Open(path)
+		if err == nil {
+			_, err = r.Read()
+			r.Close()
+		}
+		if err == nil {
+			t.Errorf("%s: expected an error", name)
 		}
 	}
 }

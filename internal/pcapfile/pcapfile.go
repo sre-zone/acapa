@@ -23,11 +23,13 @@ THE SOFTWARE.
 package pcapfile
 
 import (
+	"bytes"
 	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
 	"os"
+	"time"
 
 	"github.com/gopacket/gopacket"
 	"github.com/gopacket/gopacket/layers"
@@ -42,6 +44,7 @@ type Format string
 const (
 	PCAP   Format = "pcap"
 	PCAPNG Format = "pcapng"
+	SNOOP  Format = "snoop"
 )
 
 // ErrUnsupportedFormat is returned for files that are neither pcap nor pcapng.
@@ -51,7 +54,20 @@ var pcapMagics = map[uint32]bool{0xa1b2c3d4: true, 0xd4c3b2a1: true, 0xa1b23c4d:
 
 const pcapngMagic = 0x0a0d0d0a
 
-// Sniff identifies the capture format from the first four bytes of a file.
+var snoopMagic = []byte{'s', 'n', 'o', 'o', 'p', 0, 0, 0}
+
+// snoopDatalinks maps snoop datalink types to gopacket link types.
+var snoopDatalinks = map[uint32]layers.LinkType{
+	0: layers.LinkTypeEthernet,
+	2: layers.LinkTypeTokenRing,
+	4: layers.LinkTypeEthernet,
+	5: layers.LinkTypeC_HDLC,
+	8: layers.LinkTypeFDDI,
+}
+
+const maxSnoopPayload = 64 << 20
+
+// Sniff identifies the capture format from the first bytes of a file.
 func Sniff(head []byte) (Format, error) {
 	if len(head) < 4 {
 		return "", fmt.Errorf("%w: %d byte(s) at the start of the file, need 4", ErrUnsupportedFormat, len(head))
@@ -62,6 +78,8 @@ func Sniff(head []byte) (Format, error) {
 		return PCAPNG, nil
 	case pcapMagics[magic]:
 		return PCAP, nil
+	case len(head) >= len(snoopMagic) && bytes.Equal(head[:len(snoopMagic)], snoopMagic):
+		return SNOOP, nil
 	}
 	return "", fmt.Errorf("%w: magic % x", ErrUnsupportedFormat, head[:4])
 }
@@ -82,6 +100,7 @@ type Reader struct {
 	linkType layers.LinkType
 	pcap     *pcapgo.Reader
 	pcapng   *pcapgo.NgReader
+	snoop    *snoopReader
 	seq      int64
 	failed   error
 }
@@ -108,10 +127,12 @@ func open(f *os.File) (*Reader, error) {
 	if info.IsDir() {
 		return nil, fmt.Errorf("%s is a directory, not a capture file", f.Name())
 	}
-	head := make([]byte, 4)
-	if _, err := io.ReadFull(f, head); err != nil {
+	head := make([]byte, 8)
+	n, err := io.ReadFull(f, head)
+	if err != nil && n < 4 {
 		return nil, fmt.Errorf("%w: cannot read the file header: %v", ErrUnsupportedFormat, err)
 	}
+	head = head[:n]
 	format, err := Sniff(head)
 	if err != nil {
 		return nil, err
@@ -132,6 +153,11 @@ func open(f *os.File) (*Reader, error) {
 		if err == nil {
 			r.pcapng, err = pcapgo.NewNgReader(r.counter, pcapgo.NgReaderOptions{WantMixedLinkType: true})
 		}
+	case SNOOP:
+		r.snoop, err = newSnoopReader(r.counter, r.size)
+		if err == nil {
+			r.linkType = r.snoop.linkType
+		}
 	}
 	if err != nil {
 		return nil, fmt.Errorf("read %s header: %w", format, err)
@@ -148,6 +174,9 @@ func (r *Reader) Format() Format {
 func (r *Reader) LinkType() layers.LinkType {
 	if r.pcap != nil {
 		return r.pcap.LinkType()
+	}
+	if r.snoop != nil {
+		return r.snoop.linkType
 	}
 	if r.linkType != 0 {
 		return r.linkType
@@ -204,10 +233,11 @@ func (r *Reader) Read() (*Packet, error) {
 	p := new(Packet)
 	var ci gopacket.CaptureInfo
 	var err error
-	if r.pcap != nil {
+	switch {
+	case r.pcap != nil:
 		p.Data, ci, err = r.pcap.ZeroCopyReadPacketData()
 		p.LinkType = r.pcap.LinkType()
-	} else {
+	case r.pcapng != nil:
 		p.Data, ci, err = r.pcapng.ZeroCopyReadPacketData()
 		p.LinkType = r.LinkType()
 		// With mixed link types allowed, each packet carries its own link type in the capture info.
@@ -216,6 +246,12 @@ func (r *Reader) Read() (*Packet, error) {
 				p.LinkType = lt
 			}
 		}
+	case r.snoop != nil:
+		var lt layers.LinkType
+		p.Data, ci, lt, err = r.snoop.read()
+		p.LinkType = lt
+	default:
+		err = io.EOF
 	}
 	if errors.Is(err, io.EOF) {
 		return nil, io.EOF
@@ -247,4 +283,78 @@ func (c *countingReader) Read(p []byte) (int, error) {
 	n, err := c.r.Read(p)
 	c.n += int64(n)
 	return n, err
+}
+
+type snoopReader struct {
+	r        *countingReader
+	size     int64
+	linkType layers.LinkType
+}
+
+func newSnoopReader(r *countingReader, size int64) (*snoopReader, error) {
+	head := make([]byte, 16)
+	if _, err := io.ReadFull(r, head); err != nil {
+		return nil, fmt.Errorf("snoop header: %w", err)
+	}
+	if !bytes.Equal(head[:8], snoopMagic) {
+		return nil, fmt.Errorf("%w: invalid snoop magic", ErrUnsupportedFormat)
+	}
+	version := binary.BigEndian.Uint32(head[8:12])
+	if version != 2 {
+		return nil, fmt.Errorf("unsupported snoop version %d: want 2", version)
+	}
+	datalink := binary.BigEndian.Uint32(head[12:16])
+	linkType, ok := snoopDatalinks[datalink]
+	if !ok {
+		return nil, fmt.Errorf("unsupported snoop datalink type %d", datalink)
+	}
+	return &snoopReader{r: r, size: size, linkType: linkType}, nil
+}
+
+func (s *snoopReader) read() ([]byte, gopacket.CaptureInfo, layers.LinkType, error) {
+	rec := make([]byte, 24)
+	n, err := io.ReadFull(s.r, rec)
+	if errors.Is(err, io.EOF) && n == 0 {
+		return nil, gopacket.CaptureInfo{}, 0, io.EOF
+	}
+	if err != nil {
+		if errors.Is(err, io.EOF) {
+			err = io.ErrUnexpectedEOF
+		}
+		return nil, gopacket.CaptureInfo{}, 0, fmt.Errorf("snoop record header: %w", err)
+	}
+	origLen := binary.BigEndian.Uint32(rec[0:4])
+	inclLen := binary.BigEndian.Uint32(rec[4:8])
+	recLen := binary.BigEndian.Uint32(rec[8:12])
+	sec := binary.BigEndian.Uint32(rec[12:16])
+	usec := binary.BigEndian.Uint32(rec[16:20])
+	if recLen < 24 {
+		return nil, gopacket.CaptureInfo{}, 0, fmt.Errorf("snoop record length %d is shorter than its 24-byte header", recLen)
+	}
+	payloadLen := int64(recLen - 24)
+	if payloadLen > maxSnoopPayload {
+		return nil, gopacket.CaptureInfo{}, 0, fmt.Errorf("snoop record payload %d exceeds %d bytes", payloadLen, maxSnoopPayload)
+	}
+	if payloadLen > s.size-s.r.n {
+		return nil, gopacket.CaptureInfo{}, 0, fmt.Errorf("snoop record payload %d exceeds remaining file size", payloadLen)
+	}
+	dataLen := payloadLen
+	if int64(inclLen) < dataLen {
+		dataLen = int64(inclLen)
+	}
+	data := make([]byte, dataLen)
+	if _, err := io.ReadFull(s.r, data); err != nil {
+		return nil, gopacket.CaptureInfo{}, 0, fmt.Errorf("snoop record data: %w", err)
+	}
+	if skip := payloadLen - dataLen; skip > 0 {
+		if _, err := io.CopyN(io.Discard, s.r, skip); err != nil {
+			return nil, gopacket.CaptureInfo{}, 0, fmt.Errorf("snoop record padding: %w", err)
+		}
+	}
+	ci := gopacket.CaptureInfo{
+		Timestamp:     time.Unix(int64(sec), int64(usec)*1000).UTC(),
+		CaptureLength: len(data),
+		Length:        int(origLen),
+	}
+	return data, ci, s.linkType, nil
 }
