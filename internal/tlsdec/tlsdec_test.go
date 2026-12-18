@@ -254,9 +254,59 @@ func TestDecryptTLS13UnsupportedCipher(t *testing.T) {
 	fixture := testpackets.TLS13AES128GCMFixture()
 	keys := storeFromKeylog(t, fixture.Keylog)
 	unsupported := append([]byte(nil), fixture.ServerStream...)
-	unsupported[44], unsupported[45] = 0x13, 0x03
+	unsupported[44], unsupported[45] = 0x13, 0x04
 	res := DecryptConnection(fixture.ClientStream, unsupported, keys)
-	if res.Status != StatusUnsupportedCipher || !strings.Contains(res.Reason, "0x1303") {
+	if res.Status != StatusUnsupportedCipher || !strings.Contains(res.Reason, "0x1304") {
 		t.Errorf("TLS 1.3 unsupported cipher result = %+v", res)
+	}
+}
+
+func TestDecryptTLS12ChaCha20Poly1305(t *testing.T) {
+	fixture := testpackets.TLS12ChaCha20Poly1305Fixture()
+	keys := storeFromKeylog(t, fixture.Keylog)
+	res := DecryptConnection(fixture.ClientStream, fixture.ServerStream, keys)
+	if res.Status != StatusDecrypted {
+		t.Fatalf("status = %q reason = %q", res.Status, res.Reason)
+	}
+	if res.Version != "TLS 1.2" || res.Cipher != "0xcca9" || res.SNI != "example.com" || res.ALPN != "http/1.1" {
+		t.Errorf("metadata = %+v", res)
+	}
+	if !bytes.Equal(res.ClientPlaintext, fixture.ClientApp) || !bytes.Equal(res.ServerPlaintext, fixture.ServerApp) {
+		t.Errorf("plaintext mismatch: client=%q server=%q", res.ClientPlaintext, res.ServerPlaintext)
+	}
+	if res.Protocol != "http/1.1" || res.AppRecords != 2 || res.DecryptedRecords != 2 {
+		t.Errorf("protocol/records = %+v", res)
+	}
+	if !strings.Contains(res.ServerPreview, "hello from chacha") {
+		t.Errorf("server preview = %q", res.ServerPreview)
+	}
+	if swapped := DecryptConnection(fixture.ServerStream, fixture.ClientStream, keys); swapped.Status != StatusDecrypted {
+		t.Errorf("swapped direction status = %q", swapped.Status)
+	}
+	tampered := append([]byte(nil), fixture.ClientStream...)
+	tampered[len(tampered)-1] ^= 0xff
+	if res := DecryptConnection(tampered, fixture.ServerStream, keys); res.Status != StatusDecryptFailed {
+		t.Errorf("tampered ChaCha result = %+v", res)
+	}
+}
+
+func TestDecryptTLS13ChaCha20Poly1305(t *testing.T) {
+	fixture := testpackets.TLS13ChaCha20Poly1305Fixture()
+	keys := storeFromKeylog(t, fixture.Keylog)
+	res := DecryptConnection(fixture.ClientStream, fixture.ServerStream, keys)
+	if res.Status != StatusDecrypted {
+		t.Fatalf("status = %q reason = %q", res.Status, res.Reason)
+	}
+	if res.Version != "TLS 1.3" || res.Cipher != "0x1303" || res.SNI != "example.com" || res.ALPN != "h2" {
+		t.Errorf("metadata = %+v", res)
+	}
+	if !bytes.Equal(res.ClientPlaintext, fixture.ClientApp) || !bytes.Equal(res.ServerPlaintext, fixture.ServerApp) {
+		t.Errorf("plaintext mismatch: client=%x server=%x", res.ClientPlaintext, res.ServerPlaintext)
+	}
+	if res.Protocol != "http/2" || res.AppRecords != 2 || res.DecryptedRecords != 2 {
+		t.Errorf("protocol/records = %+v", res)
+	}
+	if swapped := DecryptConnection(fixture.ServerStream, fixture.ClientStream, keys); swapped.Status != StatusDecrypted {
+		t.Errorf("swapped direction status = %q", swapped.Status)
 	}
 }

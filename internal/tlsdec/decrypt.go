@@ -36,6 +36,8 @@ import (
 	"fmt"
 	"hash"
 	"strings"
+
+	"golang.org/x/crypto/chacha20poly1305"
 )
 
 const (
@@ -56,14 +58,19 @@ const (
 	handshakeClientHello = 1
 	handshakeServerHello = 2
 
-	tls12SuiteAES128GCM = 0x009c
-	tls12SuiteAES256GCM = 0x009d
-	tls12ECDHEECDA128   = 0xc02b
-	tls12ECDHEECDA256   = 0xc02c
-	tls12ECDHERSA128    = 0xc02f
-	tls12ECDHERSA256    = 0xc030
-	tls13AES128GCM      = 0x1301
-	tls13AES256GCM      = 0x1302
+	tls12SuiteAES128GCM   = 0x009c
+	tls12SuiteAES256GCM   = 0x009d
+	tls12ECDHEECDA128     = 0xc02b
+	tls12ECDHEECDA256     = 0xc02c
+	tls12ECDHERSA128      = 0xc02f
+	tls12ECDHERSA256      = 0xc030
+	tls13AES128GCM        = 0x1301
+	tls13AES256GCM        = 0x1302
+	tls13ChaCha20Poly1305 = 0x1303
+
+	tls12ChaChaECDHERSA   = 0xcca8
+	tls12ChaChaECDHEECDSA = 0xcca9
+	tls12ChaChaDHERSA     = 0xccaa
 )
 
 // Result is the outcome of decrypting one TLS connection from its reassembled client and server streams.
@@ -393,12 +400,34 @@ type decryptFailure struct {
 
 func (e *decryptFailure) Error() string { return e.reason }
 
+func isChaChaSuite(id uint16) bool {
+	switch id {
+	case tls13ChaCha20Poly1305, tls12ChaChaECDHERSA, tls12ChaChaECDHEECDSA, tls12ChaChaDHERSA:
+		return true
+	default:
+		return false
+	}
+}
+
+func newSuiteAEAD(suite uint16, key []byte) (cipher.AEAD, error) {
+	if isChaChaSuite(suite) {
+		return chacha20poly1305.New(key)
+	}
+	block, err := aes.NewCipher(key)
+	if err != nil {
+		return nil, err
+	}
+	return cipher.NewGCM(block)
+}
+
 func tls12Suite(id uint16) (keyLen int, hashFunc func() hash.Hash, ok bool) {
 	switch id {
 	case tls12SuiteAES128GCM, tls12ECDHEECDA128, tls12ECDHERSA128:
 		return 16, sha256.New, true
 	case tls12SuiteAES256GCM, tls12ECDHEECDA256, tls12ECDHERSA256:
 		return 32, sha512.New384, true
+	case tls12ChaChaECDHERSA, tls12ChaChaECDHEECDSA, tls12ChaChaDHERSA:
+		return 32, sha256.New, true
 	default:
 		return 0, nil, false
 	}
@@ -410,6 +439,8 @@ func tls13Suite(id uint16) (keyLen int, hashFunc func() hash.Hash, ok bool) {
 		return 16, sha256.New, true
 	case tls13AES256GCM:
 		return 32, sha512.New384, true
+	case tls13ChaCha20Poly1305:
+		return 32, sha256.New, true
 	default:
 		return 0, nil, false
 	}
@@ -432,11 +463,11 @@ func tls12PRF(hashFunc func() hash.Hash, secret []byte, label string, seed []byt
 	return out[:length]
 }
 
-func tls12KeyBlock(hashFunc func() hash.Hash, master, clientRandom, serverRandom []byte, keyLen int) []byte {
+func tls12KeyBlock(hashFunc func() hash.Hash, master, clientRandom, serverRandom []byte, keyLen, ivLen int) []byte {
 	seed := make([]byte, 0, len(serverRandom)+len(clientRandom))
 	seed = append(seed, serverRandom...)
 	seed = append(seed, clientRandom...)
-	return tls12PRF(hashFunc, master, "key expansion", seed, 2*keyLen+2*4)
+	return tls12PRF(hashFunc, master, "key expansion", seed, 2*keyLen+2*ivLen)
 }
 
 type directionResult struct {
@@ -445,16 +476,13 @@ type directionResult struct {
 	plaintext        []byte
 }
 
-func decryptTLS12Direction(stream []byte, key, iv []byte) (directionResult, error) {
+func decryptTLS12Direction(stream []byte, suite uint16, key, iv []byte) (directionResult, error) {
 	var out directionResult
-	block, err := aes.NewCipher(key)
+	aead, err := newSuiteAEAD(suite, key)
 	if err != nil {
-		return out, &decryptFailure{status: StatusDecryptFailed, reason: "invalid AES key"}
+		return out, &decryptFailure{status: StatusDecryptFailed, reason: "invalid TLS 1.2 cipher key"}
 	}
-	gcm, err := cipher.NewGCM(block)
-	if err != nil {
-		return out, &decryptFailure{status: StatusDecryptFailed, reason: "invalid GCM cipher"}
-	}
+	chacha := isChaChaSuite(suite)
 	records := readRecords(stream)
 	ccs := false
 	var seq uint64
@@ -467,21 +495,39 @@ func decryptTLS12Direction(stream []byte, key, iv []byte) (directionResult, erro
 		if !ccs {
 			continue
 		}
-		if len(rec.payload) < 8+gcm.Overhead() {
-			return out, &decryptFailure{status: StatusDecryptFailed, reason: "truncated TLS 1.2 encrypted record"}
+		var (
+			ciphertext []byte
+			nonce      []byte
+		)
+		if chacha {
+			if len(rec.payload) < aead.Overhead() {
+				return out, &decryptFailure{status: StatusDecryptFailed, reason: "truncated TLS 1.2 encrypted record"}
+			}
+			ciphertext = rec.payload
+			nonce = make([]byte, 12)
+			copy(nonce, iv[:12])
+			var seqBytes [8]byte
+			binary.BigEndian.PutUint64(seqBytes[:], seq)
+			for i := 0; i < 8; i++ {
+				nonce[4+i] ^= seqBytes[i]
+			}
+		} else {
+			if len(rec.payload) < 8+aead.Overhead() {
+				return out, &decryptFailure{status: StatusDecryptFailed, reason: "truncated TLS 1.2 encrypted record"}
+			}
+			explicit := rec.payload[:8]
+			ciphertext = rec.payload[8:]
+			nonce = make([]byte, 12)
+			copy(nonce[:4], iv[:4])
+			copy(nonce[4:], explicit)
 		}
-		explicit := rec.payload[:8]
-		ciphertext := rec.payload[8:]
-		plainLen := len(ciphertext) - gcm.Overhead()
-		nonce := make([]byte, 12)
-		copy(nonce[:4], iv[:4])
-		copy(nonce[4:], explicit)
+		plainLen := len(ciphertext) - aead.Overhead()
 		aad := make([]byte, 13)
 		binary.BigEndian.PutUint64(aad[:8], seq)
 		aad[8] = rec.typ
 		binary.BigEndian.PutUint16(aad[9:11], rec.version)
 		binary.BigEndian.PutUint16(aad[11:13], uint16(plainLen))
-		plain, err := gcm.Open(nil, nonce, ciphertext, aad)
+		plain, err := aead.Open(nil, nonce, ciphertext, aad)
 		if err != nil {
 			return out, &decryptFailure{status: StatusDecryptFailed, reason: "TLS 1.2 record authentication failed"}
 		}
@@ -521,16 +567,12 @@ type tls13Cipher struct {
 	iv   []byte
 }
 
-func newTLS13Cipher(hashFunc func() hash.Hash, secret []byte, keyLen int) (*tls13Cipher, error) {
+func newTLS13Cipher(hashFunc func() hash.Hash, suite uint16, secret []byte, keyLen int) (*tls13Cipher, error) {
 	key, iv, err := tls13TrafficKeyIV(hashFunc, secret, keyLen)
 	if err != nil {
 		return nil, err
 	}
-	block, err := aes.NewCipher(key)
-	if err != nil {
-		return nil, err
-	}
-	aead, err := cipher.NewGCM(block)
+	aead, err := newSuiteAEAD(suite, key)
 	if err != nil {
 		return nil, err
 	}
@@ -559,13 +601,13 @@ func (c *tls13Cipher) open(seq uint64, header [5]byte, payload []byte) (byte, []
 	return plain[end], plain[:end], nil
 }
 
-func decryptTLS13Direction(stream []byte, hashFunc func() hash.Hash, keyLen int, handshakeSecret, appSecret []byte) (directionResult, error) {
+func decryptTLS13Direction(stream []byte, hashFunc func() hash.Hash, suite uint16, keyLen int, handshakeSecret, appSecret []byte) (directionResult, error) {
 	var out directionResult
-	hsCipher, err := newTLS13Cipher(hashFunc, handshakeSecret, keyLen)
+	hsCipher, err := newTLS13Cipher(hashFunc, suite, handshakeSecret, keyLen)
 	if err != nil {
 		return out, &decryptFailure{status: StatusDecryptFailed, reason: "invalid TLS 1.3 handshake key"}
 	}
-	appCipher, err := newTLS13Cipher(hashFunc, appSecret, keyLen)
+	appCipher, err := newTLS13Cipher(hashFunc, suite, appSecret, keyLen)
 	if err != nil {
 		return out, &decryptFailure{status: StatusDecryptFailed, reason: "invalid TLS 1.3 application key"}
 	}
@@ -624,7 +666,7 @@ func DecryptConnection(clientStream, serverStream []byte, keys KeyStore) Result 
 		keyLen, hashFunc, ok := tls13Suite(serverHello.selectedCipher)
 		if !ok {
 			result.Status = StatusUnsupportedCipher
-			result.Reason = fmt.Sprintf("cipher suite 0x%04x is not supported (AES-GCM only)", serverHello.selectedCipher)
+			result.Reason = fmt.Sprintf("cipher suite 0x%04x is not supported (AES-GCM and ChaCha20-Poly1305 only)", serverHello.selectedCipher)
 			return result
 		}
 		clientHS, okCH := keys.secret(clientHello.random, LabelClientHandshake)
@@ -636,7 +678,7 @@ func DecryptConnection(clientStream, serverStream []byte, keys KeyStore) Result 
 			result.Reason = "missing TLS 1.3 handshake or application traffic secrets"
 			return result
 		}
-		clientRes, err := decryptTLS13Direction(clientStream, hashFunc, keyLen, clientHS, clientApp)
+		clientRes, err := decryptTLS13Direction(clientStream, hashFunc, serverHello.selectedCipher, keyLen, clientHS, clientApp)
 		if err != nil {
 			failure := &decryptFailure{status: StatusDecryptFailed, reason: err.Error()}
 			if errors.As(err, &failure) {
@@ -648,7 +690,7 @@ func DecryptConnection(clientStream, serverStream []byte, keys KeyStore) Result 
 			}
 			return result
 		}
-		serverRes, err := decryptTLS13Direction(serverStream, hashFunc, keyLen, serverHS, serverApp)
+		serverRes, err := decryptTLS13Direction(serverStream, hashFunc, serverHello.selectedCipher, keyLen, serverHS, serverApp)
 		if err != nil {
 			failure := &decryptFailure{status: StatusDecryptFailed, reason: err.Error()}
 			if errors.As(err, &failure) {
@@ -665,7 +707,7 @@ func DecryptConnection(clientStream, serverStream []byte, keys KeyStore) Result 
 	keyLen, hashFunc, ok := tls12Suite(serverHello.selectedCipher)
 	if !ok {
 		result.Status = StatusUnsupportedCipher
-		result.Reason = fmt.Sprintf("cipher suite 0x%04x is not supported (AES-GCM only)", serverHello.selectedCipher)
+		result.Reason = fmt.Sprintf("cipher suite 0x%04x is not supported (AES-GCM and ChaCha20-Poly1305 only)", serverHello.selectedCipher)
 		return result
 	}
 	master, ok := keys.secret(clientHello.random, LabelClientRandom)
@@ -674,18 +716,22 @@ func DecryptConnection(clientStream, serverStream []byte, keys KeyStore) Result 
 		result.Reason = "no matching keylog entry for client random"
 		return result
 	}
-	block := tls12KeyBlock(hashFunc, master, clientHello.random[:], serverHello.random[:], keyLen)
+	ivLen := 4
+	if isChaChaSuite(serverHello.selectedCipher) {
+		ivLen = 12
+	}
+	block := tls12KeyBlock(hashFunc, master, clientHello.random[:], serverHello.random[:], keyLen, ivLen)
 	clientKey := block[:keyLen]
 	serverKey := block[keyLen : 2*keyLen]
-	clientIV := block[2*keyLen : 2*keyLen+4]
-	serverIV := block[2*keyLen+4 : 2*keyLen+8]
-	clientRes, err := decryptTLS12Direction(clientStream, clientKey, clientIV)
+	clientIV := block[2*keyLen : 2*keyLen+ivLen]
+	serverIV := block[2*keyLen+ivLen : 2*keyLen+2*ivLen]
+	clientRes, err := decryptTLS12Direction(clientStream, serverHello.selectedCipher, clientKey, clientIV)
 	if err != nil {
 		result.Status = StatusDecryptFailed
 		result.Reason = err.Error()
 		return result
 	}
-	serverRes, err := decryptTLS12Direction(serverStream, serverKey, serverIV)
+	serverRes, err := decryptTLS12Direction(serverStream, serverHello.selectedCipher, serverKey, serverIV)
 	if err != nil {
 		result.Status = StatusDecryptFailed
 		result.Reason = err.Error()

@@ -32,6 +32,8 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"hash"
+
+	"golang.org/x/crypto/chacha20poly1305"
 )
 
 // TLSDecryptFixture is a deterministic TLS connection whose keylog decrypts its application data.
@@ -343,6 +345,124 @@ func TLS13AES256GCMFixture() TLSDecryptFixture {
 	serverStream := append([]byte{}, serverHello...)
 	serverStream = append(serverStream, tls13EncryptedRecord(0, sHSKey, sHSIV, serverFinished, 0x16)...)
 	serverStream = append(serverStream, tls13EncryptedRecord(0, sAppKey, sAppIV, serverPayload, 0x17)...)
+	randomHex := hex.EncodeToString(clientRandom)
+	keylog := "CLIENT_HANDSHAKE_TRAFFIC_SECRET " + randomHex + " " + hex.EncodeToString(clientHS) + "\n" +
+		"SERVER_HANDSHAKE_TRAFFIC_SECRET " + randomHex + " " + hex.EncodeToString(serverHS) + "\n" +
+		"CLIENT_TRAFFIC_SECRET_0 " + randomHex + " " + hex.EncodeToString(clientApp) + "\n" +
+		"SERVER_TRAFFIC_SECRET_0 " + randomHex + " " + hex.EncodeToString(serverApp) + "\n"
+	return TLSDecryptFixture{
+		Keylog:       keylog,
+		ClientStream: clientStream,
+		ServerStream: serverStream,
+		ClientApp:    clientPayload,
+		ServerApp:    serverPayload,
+	}
+}
+
+func tls12ChaChaEncryptedRecord(typ byte, version uint16, seq uint64, key, iv, plaintext []byte) []byte {
+	aead, err := chacha20poly1305.New(key)
+	if err != nil {
+		panic(err)
+	}
+	aad := make([]byte, 13)
+	binary.BigEndian.PutUint64(aad[:8], seq)
+	aad[8] = typ
+	binary.BigEndian.PutUint16(aad[9:11], version)
+	binary.BigEndian.PutUint16(aad[11:13], uint16(len(plaintext)))
+	nonce := make([]byte, 12)
+	copy(nonce, iv)
+	var seqBytes [8]byte
+	binary.BigEndian.PutUint64(seqBytes[:], seq)
+	for i := 0; i < 8; i++ {
+		nonce[4+i] ^= seqBytes[i]
+	}
+	sealed := aead.Seal(nil, nonce, plaintext, aad)
+	return wrapTLSRecord(typ, version, sealed)
+}
+
+// TLS12ChaCha20Poly1305Fixture returns a TLS 1.2 ChaCha20-Poly1305 connection with encrypted HTTP/1.1 client and server application data.
+func TLS12ChaCha20Poly1305Fixture() TLSDecryptFixture {
+	clientRandom := deterministicBytes(0x05, 32)
+	serverRandom := deterministicBytes(0x25, 32)
+	master := deterministicBytes(0x45, 48)
+	cipherID := uint16(0xcca9)
+	clientStream := clientHelloRecord(clientRandom, cipherID, "http/1.1", false)
+	serverStream := serverHelloRecord(serverRandom, cipherID, "http/1.1", false)
+
+	seed := append(append([]byte{}, serverRandom...), clientRandom...)
+	keyBlock := fixturePRF(sha256.New, master, "key expansion", seed, 32*2+12*2)
+	clientKey, serverKey := keyBlock[:32], keyBlock[32:64]
+	clientIV, serverIV := keyBlock[64:76], keyBlock[76:88]
+	clientApp := []byte("GET /secret HTTP/1.1\r\nHost: example.com\r\n\r\n")
+	serverApp := []byte("HTTP/1.1 200 OK\r\nContent-Length: 17\r\n\r\nhello from chacha")
+	ccs := wrapTLSRecord(0x14, 0x0303, []byte{1})
+	clientFinished := []byte{0x14, 0x00, 0x00, 0x0c, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}
+	serverFinished := []byte{0x14, 0x00, 0x00, 0x0c, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1}
+	clientStream = append(clientStream, ccs...)
+	clientStream = append(clientStream, tls12ChaChaEncryptedRecord(0x16, 0x0303, 0, clientKey, clientIV, clientFinished)...)
+	clientStream = append(clientStream, tls12ChaChaEncryptedRecord(0x17, 0x0303, 1, clientKey, clientIV, clientApp)...)
+	serverStream = append(serverStream, ccs...)
+	serverStream = append(serverStream, tls12ChaChaEncryptedRecord(0x16, 0x0303, 0, serverKey, serverIV, serverFinished)...)
+	serverStream = append(serverStream, tls12ChaChaEncryptedRecord(0x17, 0x0303, 1, serverKey, serverIV, serverApp)...)
+	keylog := "CLIENT_RANDOM " + hex.EncodeToString(clientRandom) + " " + hex.EncodeToString(master) + "\n"
+	return TLSDecryptFixture{
+		Keylog:       keylog,
+		ClientStream: clientStream,
+		ServerStream: serverStream,
+		ClientApp:    clientApp,
+		ServerApp:    serverApp,
+	}
+}
+
+func tls13ChaChaEncryptedRecord(seq uint64, key, iv, plaintext []byte, innerType byte) []byte {
+	aead, err := chacha20poly1305.New(key)
+	if err != nil {
+		panic(err)
+	}
+	var header [5]byte
+	header[0] = 0x17
+	binary.BigEndian.PutUint16(header[1:3], 0x0303)
+	plain := append(append([]byte{}, plaintext...), innerType)
+	binary.BigEndian.PutUint16(header[3:5], uint16(len(plain)+aead.Overhead()))
+	nonce := make([]byte, 12)
+	copy(nonce, iv)
+	var seqBytes [8]byte
+	binary.BigEndian.PutUint64(seqBytes[:], seq)
+	for i := 0; i < 8; i++ {
+		nonce[4+i] ^= seqBytes[i]
+	}
+	sealed := aead.Seal(nil, nonce, plain, header[:])
+	return append(header[:], sealed...)
+}
+
+// TLS13ChaCha20Poly1305Fixture returns a TLS 1.3 ChaCha20-Poly1305 connection whose decrypted client payload carries an HTTP/2 preface.
+func TLS13ChaCha20Poly1305Fixture() TLSDecryptFixture {
+	clientRandom := deterministicBytes(0x15, 32)
+	serverRandom := deterministicBytes(0x35, 32)
+	cipherID := uint16(0x1303)
+	clientHello := clientHelloRecord(clientRandom, cipherID, "h2", true)
+	serverHello := serverHelloRecord(serverRandom, cipherID, "h2", true)
+	clientHS := deterministicBytes(0x55, 32)
+	serverHS := deterministicBytes(0x75, 32)
+	clientApp := deterministicBytes(0x95, 32)
+	serverApp := deterministicBytes(0xb5, 32)
+	derive := func(secret []byte) (key, iv []byte) {
+		return fixtureHKDFExpand(sha256.New, secret, "key", 32), fixtureHKDFExpand(sha256.New, secret, "iv", 12)
+	}
+	cHSKey, cHSIV := derive(clientHS)
+	sHSKey, sHSIV := derive(serverHS)
+	cAppKey, cAppIV := derive(clientApp)
+	sAppKey, sAppIV := derive(serverApp)
+	clientFinished := []byte{0x14, 0x00, 0x00, 0x04, 0xaa, 0xbb, 0xcc, 0xdd}
+	serverFinished := []byte{0x14, 0x00, 0x00, 0x04, 0xdd, 0xcc, 0xbb, 0xaa}
+	clientPayload := append([]byte("PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n"), []byte{0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00}...)
+	serverPayload := []byte{0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00}
+	clientStream := append([]byte{}, clientHello...)
+	clientStream = append(clientStream, tls13ChaChaEncryptedRecord(0, cHSKey, cHSIV, clientFinished, 0x16)...)
+	clientStream = append(clientStream, tls13ChaChaEncryptedRecord(0, cAppKey, cAppIV, clientPayload, 0x17)...)
+	serverStream := append([]byte{}, serverHello...)
+	serverStream = append(serverStream, tls13ChaChaEncryptedRecord(0, sHSKey, sHSIV, serverFinished, 0x16)...)
+	serverStream = append(serverStream, tls13ChaChaEncryptedRecord(0, sAppKey, sAppIV, serverPayload, 0x17)...)
 	randomHex := hex.EncodeToString(clientRandom)
 	keylog := "CLIENT_HANDSHAKE_TRAFFIC_SECRET " + randomHex + " " + hex.EncodeToString(clientHS) + "\n" +
 		"SERVER_HANDSHAKE_TRAFFIC_SECRET " + randomHex + " " + hex.EncodeToString(serverHS) + "\n" +
