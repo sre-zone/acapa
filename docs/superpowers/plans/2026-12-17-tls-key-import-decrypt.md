@@ -1098,7 +1098,7 @@ func tls12Suite(id uint16) (keyLen int, hashFunc func() hash.Hash, ok bool) {
 	case tls12SuiteAES128GCM, tls12ECDHEECDA128, tls12ECDHERSA128:
 		return 16, sha256.New, true
 	case tls12SuiteAES256GCM, tls12ECDHEECDA256, tls12ECDHERSA256:
-		return 32, sha512.New, true
+		return 32, sha512.New384, true
 	default:
 		return 0, nil, false
 	}
@@ -1109,7 +1109,7 @@ func tls13Suite(id uint16) (keyLen int, hashFunc func() hash.Hash, ok bool) {
 	case tls13AES128GCM:
 		return 16, sha256.New, true
 	case tls13AES256GCM:
-		return 32, sha512.New, true
+		return 32, sha512.New384, true
 	default:
 		return 0, nil, false
 	}
@@ -8163,3 +8163,43 @@ git commit -m "feat: add TLS key import and decrypt UI with e2e"
 ```
 
 ---
+
+
+## 执行后修订（2026-12-18）
+
+按 Subagent-driven 方式在 worktree `app-tls-decrypt` 执行 5 个任务并 fast-forward 合并到本地 `main`。实现提交为 `522d1c4`（Task 1 tlsdec 引擎与夹具）、`a04b980`（Task 2 迁移 009/模型/Store）、`da35896`（Task 3 密钥与解密 API）、`a6666d1`（Task 4 词典键/类型/客户端 API）、`99381b1`（Task 5 TLS 解密 UI 与第 17 个 Playwright 验收），收尾修复 `7595d12`（AES-256-GCM 套件改用 SHA-384、AES-256 夹具/测试、密钥日志 BOM 处理、解密报告全局内存预算与前端细节）。任务评审 Task 1–5 均 Spec Compliance PASS / Quality APPROVED；整分支终审结论 **READY TO MERGE? No**（1 个 Critical：AES-256 套件误用 SHA-512；1 个 Important：解密报告缺少跨流全局内存预算；另有多项 Minor），随后进行一轮修复并经定向复审：全部发现 ADDRESSED，无新增 Critical/Important。合并后 `main` 代码提交为 `7595d12`。
+
+### 最终验证（合并后 main，`7595d12`）
+
+- Go：`gofmt -l internal cmd` 无输出，`go vet ./...` 无输出，`go test -count=1 -v ./...` 全通过，顶层 `--- PASS` 347 行、`--- FAIL` 0 行（起点 333；本计划新增 14 个测试：tlsdec 8、store 4、api 1，以及既有测试内扩展；`go.mod`、`go.sum`、`web/pnpm-lock.yaml`、`web/package.json` 未变化；新增迁移 `009_tls_decrypt.sql`，`store_test.go` 表清单与迁移计数同步为 9）。
+- 前端：`npx tsc --noEmit` 通过；`pnpm test` 24 个文件 96 个测试通过（起点 24 个文件 96 个测试；新增断言位于既有测试内）；`pnpm build` 成功；`pnpm e2e` 17 个 Playwright 验收通过（约 1.1 分钟，含既有 16 个与第 17 个 `decrypt TLS traffic with an imported keylog`）。
+- 任务评审：Task 1–5 均 Approved；终审 With fixes/No；修复轮定向复审通过。
+
+### 裁决与修复记录
+
+1. **终审 Critical 修复（`7595d12`）**：
+   - `internal/tlsdec/decrypt.go` 的 `tls12Suite`/`tls13Suite` 对 AES-256-GCM 套件（`0x009d`/`0xc02c`/`0xc030`/`0x1302`）原返回 `sha512.New`（SHA-512），已更正为 `sha512.New384`（SHA-384），使 TLS 1.2 PRF 与 TLS 1.3 HKDF-Expand-Label 密钥派生符合 RFC；同步更正本计划代码块中两处 `sha512.New`。
+   - `internal/testpackets/tls_decrypt.go` 泛化 PRF/HKDF 支持 SHA-384，新增 `TLS12AES256GCMFixture()`（0xc030）与 `TLS13AES256GCMFixture()`（0x1302）；`tlsdec_test.go` 新增 `TestDecryptTLS12AES256GCM`、`TestDecryptTLS13AES256GCM`（精确明文字节/版本/套件/记录数断言）与 TLS 1.3 篡改密文 `decrypt_failed` 断言。
+   - 定向复审：Critical ADDRESSED。
+2. **终审 Important 修复（`7595d12`）**：
+   - `internal/store/tlskeys.go` 的 `TLSDecryptReport` 原仅有单方向 2 MiB+64 KiB 上限，未限制跨流总内存；新增 `maxTLSDecryptTotalBytes = 64 << 20` 全局保留字节预算，超预算后跳过后续分段保留；新增 `TestTLSDecryptReportGlobalBudget`（将预算设为 1 验证无分段保留、总数为 0 且 Items 非 nil）。定向复审：Important ADDRESSED。
+3. **终审/任务 Minor 修复（`7595d12`）**：
+   - 删除 `decryptTLS12Direction` 重复 CCS 判断与 `helloInfo.ciphers` 未使用字段；`ParseKeylog` 剥离 UTF-8 BOM 并新增 `TestParseKeylogStripsBOM`。
+   - 前端：`keysQuery` 增加活动捕获轮询；`onKeyFile` 增加 1 MiB 大小前置校验与 `file.text()` 异常处理；密钥加载中/出错时标题不再显示“尚未导入 TLS 密钥”；TLS 解密卡片渲染副标题；新增 `app.tls.decrypt.keys.tooLarge` 中英键并在 `messages.test.ts` 断言；英文列头 `col.bytes` 对齐为 `Plaintext Bytes`。
+   - Go/JS 夹具的 TLS 1.2 显式 nonce 改为按记录序号生成的 8 字节大端序列（不再复用固定 nonce），保持 Go 引擎、Go 测试与 e2e 夹具一致。
+   - 定向复审：无新增 Critical/Important。
+4. **接受的非阻塞 Minor / Declined-to-judge**：
+   - 非 TLS 流可能在 TLS 流之前消耗全局保留预算（内存有界但混合捕获可能出现 TLS 流被跳过；设计权衡，后续可加流级预过滤/缓存）。
+   - TLS 1.3 夹具的 SHA-384 套件仍使用 32 字节 traffic secret（HKDF 自洽，仅夹具真实性；真实密钥为哈希长度，后续可调整）。
+   - `tlsStatusSummary` 的 `unsupported`/`failed`/`no_app_data`/`incomplete` 汇总映射未直接由 Store 测试覆盖（引擎级测试覆盖状态，后续可补映射测试）；`TLSDecryptReport` 在错误路径返回部分构建的报告对象（调用方仅看 error）。
+   - API 在 `ImportTLSKeys` 成功后读取摘要失败时可能返回 500 但密钥已写入（既定两次调用序列）；请求体 2 MiB 上限下高度转义内容超限返回通用 400；英文 `Imported 1 valid keys` 复数边界按既有约定接受。
+   - 仅 AES-GCM 套件；ChaCha20-Poly1305/CBC 返回 `unsupported_cipher` 及原因；未支持 pcapng DSB 内嵌密钥块（按 spec 阶段限制）；未做 HTTP/2 HPACK 事务解析（6c-2）；无鉴权。
+5. **产物与清理**：worktree 的 `web/node_modules` 符号链接与构建/e2e 产物未入库，合并前已清理（恢复受跟踪的 `internal/webui/dist/.gitkeep`）；合并后清理 worktree、分支、SDD 工作区与 `/tmp/acapa-plan26`。
+
+### 明确阶段限制
+
+见 spec §17.20.3：仅支持 TLS 1.2/1.3 AES-GCM（ChaCha20/CBC 返回 `unsupported_cipher` 原因）；不支持 pcapng DSB 内嵌密钥；明文仅用于预览（256 字节/方向）与字节统计，不提取凭据/文件，不解析 HTTP/1.1/HTTP/2 事务（HTTP/2 HPACK 明文还原留待 6c-2）；查询时全量重组捕获、单方向 2 MiB+64 KiB、全局保留预算 64 MiB，无缓存；后端原因为英文；无鉴权。
+
+### 下一阶段交接
+
+阶段 6c-1 已交付 TLS 密钥导入、TLS 1.2/1.3 AES-GCM 应用数据解密、密钥/解密 API 与 TLS 页解密面板、第 17 个 Playwright 验收。下一步建议第 27 份计划实现阶段 6c-2：HTTP/2 明文还原（HPACK 解码、明文/解密 HTTP/2 事务 API 与前端展示）；之后可考虑 ChaCha20-Poly1305/CBC 套件、pcapng DSB 密钥块、鉴权等后续项。
