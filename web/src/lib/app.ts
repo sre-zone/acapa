@@ -95,10 +95,6 @@ export function credentialFilter(tx: CredentialInfo): string {
   if (tx.src_ip && tx.dst_ip) {
     parts.push(`ip.addr==${tx.src_ip}`, `ip.addr==${tx.dst_ip}`);
   }
-  const ports = new Set<number>();
-  if (tx.src_port !== null) ports.add(tx.src_port);
-  if (tx.dst_port !== null) ports.add(tx.dst_port);
-  for (const port of ports) parts.push(`tcp.port==${port}`);
   const proto = tx.encrypted
     ? 'tls'
     : tx.source === 'ftp'
@@ -106,6 +102,11 @@ export function credentialFilter(tx: CredentialInfo): string {
       : Object.hasOwn(PROTOCOL_CREDENTIAL_PREDICATES, tx.source)
         ? PROTOCOL_CREDENTIAL_PREDICATES[tx.source]
         : 'http';
+  const portPredicate = proto === 'snmp' || proto === 'radius' ? 'udp.port' : 'tcp.port';
+  const ports = new Set<number>();
+  if (tx.src_port !== null) ports.add(tx.src_port);
+  if (tx.dst_port !== null) ports.add(tx.dst_port);
+  for (const port of ports) parts.push(`${portPredicate}==${port}`);
   if (parts.length > 0) parts.push(proto);
   return parts.length > 0 ? parts.join(' && ') : proto;
 }

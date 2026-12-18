@@ -115,12 +115,7 @@ func ParseTelnet(client, server []byte) []model.Credential {
 			roles = append(roles, role)
 		}
 	}
-	var clientLines []string
-	for _, line := range telnetLines(client) {
-		if telnetPromptRole(line) == "" {
-			clientLines = append(clientLines, line)
-		}
-	}
+	clientLines := telnetLines(client)
 	if len(roles) == 0 {
 		if len(clientLines) >= 2 {
 			roles = []string{"user", "password"}
@@ -343,7 +338,7 @@ func parseRESPCommand(data []byte, off int) ([]string, int, bool) {
 			return nil, pos, false
 		}
 		l, err := strconv.Atoi(string(head[1:]))
-		if err != nil || l < 0 || nxt+l+2 > len(data) {
+		if err != nil || l < 0 || nxt+2 > len(data) || l > len(data)-nxt-2 {
 			return nil, pos, false
 		}
 		args = append(args, string(data[nxt:nxt+l]))
@@ -360,7 +355,11 @@ func ParseRedis(client, server []byte) []model.Credential {
 		if data[off] == '*' {
 			args, next, ok := parseRESPCommand(data, off)
 			if !ok {
-				off++
+				idx := bytes.IndexByte(data[off:], '\n')
+				if idx < 0 {
+					break
+				}
+				off += idx + 1
 				continue
 			}
 			if len(args) >= 2 && strings.EqualFold(args[0], "AUTH") {
@@ -376,7 +375,11 @@ func ParseRedis(client, server []byte) []model.Credential {
 			off = next
 			continue
 		}
-		off++
+		idx := bytes.IndexByte(data[off:], '\n')
+		if idx < 0 {
+			break
+		}
+		off += idx + 1
 	}
 	for _, line := range normalizeLines(data) {
 		fields := strings.Fields(line)
@@ -427,15 +430,15 @@ func ParseSNMP(data []byte) []model.Credential {
 		return nil
 	}
 	vTag, vVal, off, ok := berTLV(body, 0)
-	if !ok || vTag != 0x02 || len(vVal) == 0 {
+	if !ok || vTag != 0x02 || len(vVal) != 1 {
 		return nil
 	}
-	version := 0
-	if len(vVal) == 1 {
-		version = int(vVal[0])
+	version := int(vVal[0])
+	if version != 0 && version != 1 {
+		return nil
 	}
 	cTag, cVal, _, ok := berTLV(body, off)
-	if !ok || cTag != 0x04 || version >= 3 {
+	if !ok || cTag != 0x04 {
 		return nil
 	}
 	community := sanitizeText(string(cVal), maxCredentialValueBytes)
@@ -451,11 +454,8 @@ func ParseRADIUS(data []byte) []model.Credential {
 		return nil
 	}
 	length := int(binary.BigEndian.Uint16(data[2:4]))
-	if length < 20 {
+	if length < 20 || length > len(data) {
 		return nil
-	}
-	if length > len(data) {
-		length = len(data)
 	}
 	var user string
 	hasPassword := false
@@ -506,20 +506,26 @@ func ParseMQTT(data []byte) []model.Credential {
 	off := 1
 	mult := 1
 	remaining := 0
-	for i := 0; i < 4 && off < len(data); i++ {
+	terminated := false
+	for i := 0; i < 4; i++ {
+		if off >= len(data) {
+			return nil
+		}
 		b := data[off]
 		off++
 		remaining += int(b&0x7f) * mult
 		if b&0x80 == 0 {
+			terminated = true
 			break
 		}
 		mult *= 128
 	}
-	if remaining < 10 || off+remaining > len(data) {
+	if !terminated || remaining < 10 || remaining > len(data)-off {
 		return nil
 	}
 	end := off + remaining
-	if _, next, ok := readMQTTString(data, off); !ok {
+	packet := data[:end]
+	if _, next, ok := readMQTTString(packet, off); !ok {
 		return nil
 	} else {
 		off = next
@@ -527,22 +533,22 @@ func ParseMQTT(data []byte) []model.Credential {
 	if off+4 > end {
 		return nil
 	}
-	level := data[off]
+	level := packet[off]
 	_ = level
-	flags := data[off+1]
+	flags := packet[off+1]
 	off += 4
-	if _, next, ok := readMQTTString(data, off); !ok {
+	if _, next, ok := readMQTTString(packet, off); !ok {
 		return nil
 	} else {
 		off = next
 	}
 	if flags&0x04 != 0 {
-		if _, next, ok := readMQTTString(data, off); !ok {
+		if _, next, ok := readMQTTString(packet, off); !ok {
 			return nil
 		} else {
 			off = next
 		}
-		if _, next, ok := readMQTTString(data, off); !ok {
+		if _, next, ok := readMQTTString(packet, off); !ok {
 			return nil
 		} else {
 			off = next
@@ -550,7 +556,7 @@ func ParseMQTT(data []byte) []model.Credential {
 	}
 	var user, pass string
 	if flags&0x80 != 0 {
-		s, next, ok := readMQTTString(data, off)
+		s, next, ok := readMQTTString(packet, off)
 		if !ok {
 			return nil
 		}
@@ -558,7 +564,7 @@ func ParseMQTT(data []byte) []model.Credential {
 		off = next
 	}
 	if flags&0x40 != 0 {
-		s, next, ok := readMQTTString(data, off)
+		s, next, ok := readMQTTString(packet, off)
 		if !ok {
 			return nil
 		}

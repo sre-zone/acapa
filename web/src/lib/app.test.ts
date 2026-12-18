@@ -137,6 +137,12 @@ describe('credential packet filter expressions', () => {
     expect(credentialFilter({ ...cred, source: 'redis' })).toBe(
       'ip.addr==10.0.0.1 && ip.addr==10.0.0.2 && tcp.port==40000 && tcp.port==80 && redis',
     );
+    expect(credentialFilter({ ...cred, source: 'snmp', src_port: 53000, dst_port: 161 })).toBe(
+      'ip.addr==10.0.0.1 && ip.addr==10.0.0.2 && udp.port==53000 && udp.port==161 && snmp',
+    );
+    expect(credentialFilter({ ...cred, source: 'radius', src_port: 53000, dst_port: 1812 })).toBe(
+      'ip.addr==10.0.0.1 && ip.addr==10.0.0.2 && udp.port==53000 && udp.port==1812 && radius',
+    );
     expect(credentialFilter({ ...cred, src_port: null, dst_port: null })).toBe(
       'ip.addr==10.0.0.1 && ip.addr==10.0.0.2 && http',
     );

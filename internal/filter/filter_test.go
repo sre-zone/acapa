@@ -78,6 +78,18 @@ func TestCompile(t *testing.T) {
 		{"http.request.uri contains \"/api\"", `http_uri LIKE ? ESCAPE '\'`, []any{"%/api%"}},
 		{"http.response.code >= 400", "http_status >= ?", []any{int64(400)}},
 		{"ftp", "(service = 'ftp')", nil},
+		{"telnet", "((service = 'telnet' OR src_port = 23 OR dst_port = 23))", nil},
+		{"smtp", "((service = 'smtp' OR src_port IN (25, 587) OR dst_port IN (25, 587)))", nil},
+		{"pop3", "((service = 'pop3' OR src_port = 110 OR dst_port = 110))", nil},
+		{"imap", "((service = 'imap' OR src_port = 143 OR dst_port = 143))", nil},
+		{"irc", "((src_port IN (194, 6667) OR dst_port IN (194, 6667)))", nil},
+		{"redis", "((service = 'redis' OR src_port = 6379 OR dst_port = 6379))", nil},
+		{"mqtt", "((src_port = 1883 OR dst_port = 1883))", nil},
+		{"ldap", "((src_port = 389 OR dst_port = 389))", nil},
+		{"snmp", "((service = 'snmp' OR src_port IN (161, 162) OR dst_port IN (161, 162)))", nil},
+		{"radius", "((src_port IN (1812, 1813, 1645, 1646) OR dst_port IN (1812, 1813, 1645, 1646)))", nil},
+		{"smb", "((service = 'smb' OR src_port IN (139, 445) OR dst_port IN (139, 445)))", nil},
+		{"tftp", "((service = 'tftp' OR src_port = 69 OR dst_port = 69))", nil},
 	}
 	for _, tc := range cases {
 		sql, args, err := Compile(tc.expr)

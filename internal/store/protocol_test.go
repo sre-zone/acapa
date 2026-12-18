@@ -149,3 +149,123 @@ func TestCaptureAnalysisProtocols(t *testing.T) {
 		t.Errorf("security alerts redis=%v snmp=%v file=%v in %+v", foundRedis, foundSNMP, foundFile, report.Items)
 	}
 }
+
+func TestProtocolAnalysisTFTPSurvivesUDPCrowd(t *testing.T) {
+	oldBudget := maxAnalysisUDPScanBytes
+	maxAnalysisUDPScanBytes = 240
+	defer func() { maxAnalysisUDPScanBytes = oldBudget }()
+
+	s := newTestStore(t)
+	ctx := context.Background()
+	c := createCapture(t, s, "tftp-crowd")
+	if err := s.StartCapture(ctx, c.ID, "pcap", uint32(layers.LinkTypeEthernet), "Ethernet"); err != nil {
+		t.Fatal(err)
+	}
+	ts := time.Date(2026, 7, 29, 12, 30, 0, 0, time.UTC)
+	at := func(ms int64) time.Time { return ts.Add(time.Duration(ms) * time.Millisecond) }
+	port := func(p uint16) *uint16 { return &p }
+	var rows []PacketRow
+	seq := int64(1)
+	for i := 0; i < 60; i++ {
+		payload := bytes.Repeat([]byte("d"), 120)
+		frame := protocolUDPFrame(t, "10.9.0.1", "10.9.0.2", 5353, 53, payload)
+		rows = append(rows, flowRow(seq, at(seq), "10.9.0.1", "10.9.0.2", port(5353), port(53), "UDP", 0, 0, len(payload), int64(len(frame)), "dns", frame))
+		seq++
+	}
+	tftpReq := append([]byte{0, 1}, []byte("payload.exe\x00octet\x00blksize\x008\x00")...)
+	tftpData1 := append([]byte{0, 3, 0, 1}, []byte("hello wo")...)
+	tftpData2 := append([]byte{0, 3, 0, 2}, []byte("rld")...)
+	add := func(srcIP, dstIP string, sport, dport uint16, service string, payload []byte) {
+		frame := protocolUDPFrame(t, srcIP, dstIP, sport, dport, payload)
+		rows = append(rows, flowRow(seq, at(seq), srcIP, dstIP, port(sport), port(dport), "UDP", 0, 0, len(payload), int64(len(frame)), service, frame))
+		seq++
+	}
+	add("10.0.0.3", "10.0.0.4", 53001, 69, "tftp", tftpReq)
+	add("10.0.0.4", "10.0.0.3", 50000, 53001, "", tftpData1)
+	add("10.0.0.4", "10.0.0.3", 50000, 53001, "", tftpData2)
+	if err := s.InsertPackets(ctx, c.ID, rows, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	files, err := s.FileReport(ctx, c.ID, 20, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256([]byte("hello world"))
+	sha := hex.EncodeToString(sum[:])
+	if files.Total != 1 || len(files.Items) != 1 || files.TotalBytes != 11 {
+		t.Fatalf("file report = %+v", files)
+	}
+	if file := files.Items[0]; file.Source != "tftp" || file.Filename != "payload.exe" || file.SHA256 != sha {
+		t.Fatalf("tftp file = %+v", file)
+	}
+	download, err := s.FileDownload(ctx, c.ID, sha)
+	if err != nil || !bytes.Equal(download.Data, []byte("hello world")) || download.Filename != "payload.exe" {
+		t.Fatalf("tftp download = %+v, %v", download, err)
+	}
+}
+
+func TestProtocolAnalysisTFTPBlockOrdering(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	c := createCapture(t, s, "tftp-order")
+	if err := s.StartCapture(ctx, c.ID, "pcap", uint32(layers.LinkTypeEthernet), "Ethernet"); err != nil {
+		t.Fatal(err)
+	}
+	ts := time.Date(2026, 7, 29, 12, 30, 0, 0, time.UTC)
+	at := func(ms int64) time.Time { return ts.Add(time.Duration(ms) * time.Millisecond) }
+	port := func(p uint16) *uint16 { return &p }
+	var rows []PacketRow
+	seq := int64(1)
+	add := func(srcIP, dstIP string, sport, dport uint16, payload []byte) {
+		frame := protocolUDPFrame(t, srcIP, dstIP, sport, dport, payload)
+		rows = append(rows, flowRow(seq, at(seq), srcIP, dstIP, port(sport), port(dport), "UDP", 0, 0, len(payload), int64(len(frame)), "", frame))
+		seq++
+	}
+	reqA := append([]byte{0, 1}, []byte("dup.bin\x00octet\x00blksize\x008\x00")...)
+	dataA1 := append([]byte{0, 3, 0, 1}, []byte("hello wo")...)
+	duplicateA1 := append([]byte{0, 3, 0, 1}, []byte("BADBADBA")...)
+	outOfOrderA3 := append([]byte{0, 3, 0, 3}, []byte("rrrr")...)
+	dataA2 := append([]byte{0, 3, 0, 2}, []byte("rld")...)
+	reqB := append([]byte{0, 1}, []byte("incomplete.bin\x00octet\x00blksize\x008\x00")...)
+	dataB1 := append([]byte{0, 3, 0, 1}, []byte("12345678")...)
+	add("10.0.0.3", "10.0.0.4", 53001, 69, reqA)
+	add("10.0.0.4", "10.0.0.3", 50000, 53001, dataA1)
+	add("10.0.0.4", "10.0.0.3", 50000, 53001, duplicateA1)
+	add("10.0.0.4", "10.0.0.3", 50000, 53001, outOfOrderA3)
+	add("10.0.0.4", "10.0.0.3", 50000, 53001, dataA2)
+	add("10.0.0.5", "10.0.0.6", 53002, 69, reqB)
+	add("10.0.0.6", "10.0.0.5", 50001, 53002, dataB1)
+	if err := s.InsertPackets(ctx, c.ID, rows, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	files, err := s.FileReport(ctx, c.ID, 20, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256([]byte("hello world"))
+	sha := hex.EncodeToString(sum[:])
+	if files.Total != 1 || len(files.Items) != 1 || files.TotalBytes != 11 {
+		t.Fatalf("file report = %+v", files)
+	}
+	if file := files.Items[0]; file.Source != "tftp" || file.Filename != "dup.bin" || file.SHA256 != sha {
+		t.Fatalf("tftp file = %+v", file)
+	}
+	download, err := s.FileDownload(ctx, c.ID, sha)
+	if err != nil || !bytes.Equal(download.Data, []byte("hello world")) {
+		t.Fatalf("tftp download = %+v, %v", download, err)
+	}
+}
+
+func TestExtractProtocolFlowsSkipsDualService(t *testing.T) {
+	out := newAnalysisResult()
+	extractProtocolFlows(out, []tcpFlow{{
+		aIP: "10.0.0.1", aPort: 23, bIP: "10.0.0.2", bPort: 25,
+		streamAB: []byte("root\r\nsecret\r\n"),
+		streamBA: []byte("login: \r\nPassword: "),
+	}})
+	if len(out.credentials) != 0 || len(out.files) != 0 {
+		t.Fatalf("dual-service findings = creds %+v files %+v", out.credentials, out.files)
+	}
+}

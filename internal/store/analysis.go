@@ -167,8 +167,7 @@ func extractProtocolFlows(out *analysisResult, flows []tcpFlow) {
 			service, clientStream, serverStream = svcB, f.streamAB, f.streamBA
 			clientIP, clientPort, serverIP, serverPort = f.aIP, f.aPort, f.bIP, f.bPort
 		case okA && okB:
-			service, clientStream, serverStream = svcA, f.streamAB, f.streamBA
-			clientIP, clientPort, serverIP, serverPort = f.aIP, f.aPort, f.bIP, f.bPort
+			continue
 		default:
 			continue
 		}
@@ -192,23 +191,14 @@ type udpPacket struct {
 	payload []byte
 }
 
-func (s *Store) loadUDPPackets(ctx context.Context, captureID int64, linkType uint32, ports []uint16, budget int) ([]udpPacket, error) {
-	query := `SELECT p.seq, p.ts_ns, p.src_ip, p.dst_ip, p.src_port, p.dst_port, d.raw
-		FROM packets p JOIN packet_details d ON d.packet_id = p.id
-		WHERE p.capture_id = ? AND p.transport = 'UDP' AND p.network IN ('IPv4', 'IPv6')
-			AND p.malformed = 0 AND p.payload_len > 0 AND p.src_port IS NOT NULL AND p.dst_port IS NOT NULL`
-	args := []any{captureID}
-	if len(ports) > 0 {
-		placeholders := strings.TrimSuffix(strings.Repeat("?,", len(ports)), ",")
-		query += " AND (p.src_port IN (" + placeholders + ") OR p.dst_port IN (" + placeholders + "))"
-		for _, port := range ports {
-			args = append(args, port)
-		}
-		for _, port := range ports {
-			args = append(args, port)
-		}
-	}
-	query += " ORDER BY p.seq"
+const maxTFTPTransfers = 128
+
+const udpPacketSelect = `SELECT p.seq, p.ts_ns, p.src_ip, p.dst_ip, p.src_port, p.dst_port, d.raw
+	FROM packets p JOIN packet_details d ON d.packet_id = p.id
+	WHERE p.capture_id = ? AND p.transport = 'UDP' AND p.network IN ('IPv4', 'IPv6')
+		AND p.malformed = 0 AND p.payload_len > 0 AND p.src_port IS NOT NULL AND p.dst_port IS NOT NULL`
+
+func (s *Store) scanUDPPackets(ctx context.Context, captureID int64, linkType uint32, query string, args []any, budget int) ([]udpPacket, error) {
 	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("query UDP packets of capture %d: %w", captureID, err)
@@ -233,10 +223,10 @@ func (s *Store) loadUDPPackets(ctx context.Context, captureID int64, linkType ui
 		if !ok || seg.Transport != "UDP" || len(seg.Payload) == 0 {
 			continue
 		}
-		if retained+len(seg.Payload) > budget {
-			continue
+		if len(raw) > budget-retained {
+			break
 		}
-		retained += len(seg.Payload)
+		retained += len(raw)
 		p.srcPort, p.dstPort = uint16(srcPort.Int64), uint16(dstPort.Int64)
 		p.payload = seg.Payload
 		out = append(out, p)
@@ -245,6 +235,37 @@ func (s *Store) loadUDPPackets(ctx context.Context, captureID int64, linkType ui
 		return nil, fmt.Errorf("query UDP packets of capture %d: %w", captureID, err)
 	}
 	return out, nil
+}
+
+func (s *Store) loadUDPPackets(ctx context.Context, captureID int64, linkType uint32, ports []uint16, budget int) ([]udpPacket, error) {
+	query := udpPacketSelect
+	args := []any{captureID}
+	if len(ports) > 0 {
+		placeholders := strings.TrimSuffix(strings.Repeat("?,", len(ports)), ",")
+		query += " AND (p.src_port IN (" + placeholders + ") OR p.dst_port IN (" + placeholders + "))"
+		for _, port := range ports {
+			args = append(args, port)
+		}
+		for _, port := range ports {
+			args = append(args, port)
+		}
+	}
+	query += " ORDER BY p.seq"
+	return s.scanUDPPackets(ctx, captureID, linkType, query, args, budget)
+}
+
+func (s *Store) loadTFTPPackets(ctx context.Context, captureID int64, linkType uint32, transfers map[tftpKey]*tftpState, budget int) ([]udpPacket, error) {
+	if len(transfers) == 0 {
+		return nil, nil
+	}
+	conds := make([]string, 0, len(transfers))
+	args := []any{captureID}
+	for key := range transfers {
+		conds = append(conds, "((p.src_ip = ? AND p.dst_ip = ? AND p.src_port = ?) OR (p.src_ip = ? AND p.dst_ip = ? AND p.dst_port = ?))")
+		args = append(args, key.clientIP, key.serverIP, key.clientPort, key.serverIP, key.clientIP, key.clientPort)
+	}
+	query := udpPacketSelect + " AND (" + strings.Join(conds, " OR ") + ") ORDER BY p.seq"
+	return s.scanUDPPackets(ctx, captureID, linkType, query, args, budget)
 }
 
 var radiusPorts = map[uint16]bool{1812: true, 1813: true, 1645: true, 1646: true}
@@ -293,6 +314,9 @@ func (s *Store) extractProtocolUDP(ctx context.Context, captureID int64, linkTyp
 		if key, ok := tftpPacketKey(p); ok {
 			if filename, blockSize, ok := app.ParseTFTPRequest(p.payload); ok {
 				if _, exists := transfers[key]; !exists {
+					if len(transfers) >= maxTFTPTransfers {
+						continue
+					}
 					transfers[key] = &tftpState{filename: filename, blockSize: blockSize, nextBlock: 1}
 				}
 			}
@@ -301,7 +325,7 @@ func (s *Store) extractProtocolUDP(ctx context.Context, captureID int64, linkTyp
 	if len(transfers) == 0 {
 		return nil
 	}
-	all, err := s.loadUDPPackets(ctx, captureID, linkType, nil, maxAnalysisUDPScanBytes)
+	all, err := s.loadTFTPPackets(ctx, captureID, linkType, transfers, maxAnalysisUDPScanBytes)
 	if err != nil {
 		return err
 	}
@@ -310,17 +334,11 @@ func (s *Store) extractProtocolUDP(ctx context.Context, captureID int64, linkTyp
 		if !ok {
 			continue
 		}
-		var matchedKey tftpKey
-		var state *tftpState
-		for key, candidate := range transfers {
-			if p.srcIP != key.serverIP && p.dstIP != key.serverIP {
-				continue
-			}
-			if !(p.srcIP == key.clientIP && p.srcPort == key.clientPort) && !(p.dstIP == key.clientIP && p.dstPort == key.clientPort) {
-				continue
-			}
-			matchedKey, state = key, candidate
-			break
+		matchedKey := tftpKey{clientIP: p.dstIP, clientPort: p.dstPort, serverIP: p.srcIP}
+		state := transfers[matchedKey]
+		if state == nil {
+			matchedKey = tftpKey{clientIP: p.srcIP, clientPort: p.srcPort, serverIP: p.dstIP}
+			state = transfers[matchedKey]
 		}
 		if state == nil || block != state.nextBlock {
 			continue
@@ -345,6 +363,29 @@ func (s *Store) extractProtocolUDP(ctx context.Context, captureID int64, linkTyp
 	return nil
 }
 
+func (s *Store) captureHasProtocolTCP(ctx context.Context, captureID int64) (bool, error) {
+	ports := make([]uint16, 0, len(protocolServerPorts))
+	for port := range protocolServerPorts {
+		ports = append(ports, port)
+	}
+	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(ports)), ",")
+	query := `SELECT EXISTS(SELECT 1 FROM packets WHERE capture_id = ? AND transport = 'TCP'
+		AND (src_port IN (` + placeholders + `) OR dst_port IN (` + placeholders + `)) LIMIT 1)`
+	args := make([]any, 0, 1+len(ports)*2)
+	args = append(args, captureID)
+	for _, port := range ports {
+		args = append(args, port)
+	}
+	for _, port := range ports {
+		args = append(args, port)
+	}
+	var exists int
+	if err := s.db.QueryRowContext(ctx, query, args...).Scan(&exists); err != nil {
+		return false, fmt.Errorf("query protocol TCP packets of capture %d: %w", captureID, err)
+	}
+	return exists != 0, nil
+}
+
 // captureAnalysis decodes TLS HTTP/1.1 traffic and plaintext protocol streams of a capture into credential and file findings.
 func (s *Store) captureAnalysis(ctx context.Context, captureID int64) (*analysisResult, error) {
 	out := newAnalysisResult()
@@ -356,9 +397,19 @@ func (s *Store) captureAnalysis(ctx context.Context, captureID int64) (*analysis
 	if err != nil {
 		return out, err
 	}
-	flows, err := s.collectTCPFlows(ctx, captureID, capture.LinkType)
-	if err != nil {
-		return out, err
+	var flows []tcpFlow
+	needFlows := len(keys) > 0
+	if !needFlows {
+		needFlows, err = s.captureHasProtocolTCP(ctx, captureID)
+		if err != nil {
+			return out, err
+		}
+	}
+	if needFlows {
+		flows, err = s.collectTCPFlows(ctx, captureID, capture.LinkType)
+		if err != nil {
+			return out, err
+		}
 	}
 	if len(keys) > 0 {
 		keyStore := tlsdec.NewKeyStore(keys)

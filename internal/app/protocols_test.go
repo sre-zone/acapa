@@ -38,6 +38,11 @@ func TestParseTelnet(t *testing.T) {
 	if c == nil || c.Password != "secret" || c.Detail != "Telnet plaintext login" {
 		t.Fatalf("telnet creds = %+v", creds)
 	}
+	creds = ParseTelnet([]byte("root\r\npassword\r\n"), []byte("login: \r\nPassword: "))
+	c = findCred(creds, "telnet", "", "root")
+	if c == nil || c.Password != "password" {
+		t.Fatalf("telnet literal password creds = %+v", creds)
+	}
 }
 
 func TestParseSMTP(t *testing.T) {
@@ -84,6 +89,35 @@ func TestParseRedis(t *testing.T) {
 	}
 }
 
+func TestParseRedisHostileInputs(t *testing.T) {
+	inputs := [][]byte{
+		[]byte("*2\r\n$4\r\nAUTH\r\n$9223372036854775807\r\n"),
+		[]byte("*2\r\n$4\r\nAUTH\r\n$9223372036854775806\r\n"),
+		[]byte("*2\r\n$4\r\nAUTH\r\n$9223372036854775808\r\n"),
+		[]byte("*2\r\n$4\r\nAUTH\r\n$18446744073709551615\r\n"),
+	}
+	for _, in := range inputs {
+		if creds := ParseRedis(in, nil); len(creds) != 0 {
+			t.Errorf("ParseRedis(%q) = %+v, want nil", in, creds)
+		}
+	}
+}
+
+func TestParseRedisLargeMalformed(t *testing.T) {
+	stars := bytes.Repeat([]byte("*"), 512*1024)
+	if creds := ParseRedis(stars, nil); len(creds) != 0 {
+		t.Fatalf("ParseRedis(stars) = %+v, want nil", creds)
+	}
+	lines := bytes.Repeat([]byte("*2\r\n$4\r\nAUTH\r\n$9223372036854775807\r\n"), 4096)
+	if creds := ParseRedis(lines, nil); len(creds) != 0 {
+		t.Fatalf("ParseRedis(malformed lines) = %+v, want nil", creds)
+	}
+	bad := bytes.Repeat([]byte("*x\r\n$x\r\n"), 16384)
+	if creds := ParseRedis(bad, nil); len(creds) != 0 {
+		t.Fatalf("ParseRedis(bad lines) = %+v, want nil", creds)
+	}
+}
+
 func berWrap(tag byte, content []byte) []byte {
 	if len(content) < 128 {
 		return append([]byte{tag, byte(len(content))}, content...)
@@ -102,6 +136,18 @@ func TestParseSNMP(t *testing.T) {
 	if creds := ParseSNMP(v3); len(creds) != 0 {
 		t.Errorf("snmp v3 creds = %+v", creds)
 	}
+	v2 := berWrap(0x30, append(berWrap(0x02, []byte{2}), berWrap(0x04, []byte("private"))...))
+	if creds := ParseSNMP(v2); len(creds) != 0 {
+		t.Errorf("snmp version 2 creds = %+v", creds)
+	}
+	multi := berWrap(0x30, append(berWrap(0x02, []byte{0, 1}), berWrap(0x04, []byte("public"))...))
+	if creds := ParseSNMP(multi); len(creds) != 0 {
+		t.Errorf("snmp multi-byte version creds = %+v", creds)
+	}
+	v1Zero := berWrap(0x30, append(berWrap(0x02, []byte{0}), berWrap(0x04, []byte("public"))...))
+	if c := findCred(ParseSNMP(v1Zero), "snmp", "", "(community)"); c == nil || c.Password != "public" {
+		t.Errorf("snmp version 0 creds = %+v", c)
+	}
 }
 
 func TestParseRADIUS(t *testing.T) {
@@ -115,6 +161,11 @@ func TestParseRADIUS(t *testing.T) {
 	creds := ParseRADIUS(packet)
 	if c := findCred(creds, "radius", "", "alice"); c == nil || c.Password != "(encrypted User-Password)" {
 		t.Fatalf("radius creds = %+v", creds)
+	}
+	tooLong := append([]byte(nil), packet...)
+	binary.BigEndian.PutUint16(tooLong[2:4], uint16(len(tooLong)+1))
+	if creds := ParseRADIUS(tooLong); len(creds) != 0 {
+		t.Errorf("radius oversized length creds = %+v", creds)
 	}
 }
 
@@ -136,6 +187,29 @@ func TestParseMQTT(t *testing.T) {
 	}
 	if creds := ParseMQTT([]byte{0x30, 0x02, 0, 0}); len(creds) != 0 {
 		t.Errorf("non-connect mqtt creds = %+v", creds)
+	}
+}
+
+func TestParseMQTTHostileInputs(t *testing.T) {
+	if creds := ParseMQTT([]byte{0x10, 0x80, 0x80, 0x80, 0x80, 0x00}); len(creds) != 0 {
+		t.Errorf("unterminated remaining length creds = %+v", creds)
+	}
+	if creds := ParseMQTT([]byte{0x10, 0x10, 0x00, 0x04, 'M', 'Q', 'T', 'T'}); len(creds) != 0 {
+		t.Errorf("truncated mqtt creds = %+v", creds)
+	}
+	mqttStr := func(s string) []byte {
+		b := make([]byte, 2+len(s))
+		binary.BigEndian.PutUint16(b, uint16(len(s)))
+		copy(b[2:], s)
+		return b
+	}
+	body := append(mqttStr("MQTT"), 4, 0xc2, 0, 60)
+	body = append(body, mqttStr("cid")...)
+	body = append(body, mqttStr("muser")...)
+	body = append(body, mqttStr("mpass")...)
+	shortRemaining := append([]byte{0x10, 20}, body...)
+	if creds := ParseMQTT(shortRemaining); len(creds) != 0 {
+		t.Errorf("short remaining length creds = %+v", creds)
 	}
 }
 
