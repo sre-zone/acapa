@@ -309,3 +309,59 @@ func oversizedHeaderBlock(path string) []byte {
 	block = appendHPACKString(block, strings.Repeat("a", maxHeaderBlockBytes+1))
 	return block
 }
+
+func TestParseConnectionForensicsHeadersAndBodies(t *testing.T) {
+	client, server := testpackets.H2PlainConnection(
+		[][2]string{
+			{":method", "POST"}, {":scheme", "https"}, {":authority", "secure.example"}, {":path", "/login?token=qtoken"},
+			{"authorization", "Basic YWxpY2U6c2VjcmV0"}, {"cookie", "session=cookie-123"},
+			{"x-api-key", "api-key-456"}, {"content-type", "application/json"}, {"user-agent", "forensics/1.0"},
+		},
+		[][2]string{
+			{":status", "200"}, {"content-type", "application/octet-stream"},
+			{"set-cookie", "sid=set-123; HttpOnly"}, {"content-disposition", `attachment; filename="payload.exe"`},
+		},
+		[]byte(`{"username":"alice","password":"hunter2"}`),
+		[]byte("MZfakeh2file"),
+	)
+	txs := ParseConnection(client, server)
+	if len(txs) != 1 {
+		t.Fatalf("got %d transactions, want 1", len(txs))
+	}
+	tx := txs[0]
+	if tx.RequestHeaders["authorization"] != "Basic YWxpY2U6c2VjcmV0" || tx.RequestHeaders["cookie"] != "session=cookie-123" ||
+		tx.RequestHeaders["x-api-key"] != "api-key-456" || tx.RequestHeaders["content-type"] != "application/json" {
+		t.Errorf("request headers = %+v", tx.RequestHeaders)
+	}
+	if tx.ResponseHeaders["set-cookie"] != "sid=set-123; HttpOnly" ||
+		tx.ResponseHeaders["content-disposition"] != `attachment; filename="payload.exe"` {
+		t.Errorf("response headers = %+v", tx.ResponseHeaders)
+	}
+	if string(tx.RequestBody) != `{"username":"alice","password":"hunter2"}` || string(tx.ResponseBody) != "MZfakeh2file" {
+		t.Errorf("bodies = req %q resp %q", tx.RequestBody, tx.ResponseBody)
+	}
+	if tx.RequestTruncated || tx.ResponseTruncated {
+		t.Errorf("unexpected truncation: %+v", tx)
+	}
+}
+
+func TestParseConnectionBodyCaps(t *testing.T) {
+	body := append([]byte("prefix-"), bytes.Repeat([]byte("A"), maxBodyBytes+10)...)
+	client, server := testpackets.H2PlainConnection(
+		[][2]string{{":method", "POST"}, {":scheme", "http"}, {":authority", "a"}, {":path", "/large"}},
+		[][2]string{{":status", "200"}, {"content-type", "application/octet-stream"}},
+		[]byte("small-request"),
+		body,
+	)
+	txs := ParseConnection(client, server)
+	if len(txs) != 1 {
+		t.Fatalf("got %d transactions, want 1", len(txs))
+	}
+	tx := txs[0]
+	if tx.ResponseBodyLen != len(body) || len(tx.ResponseBody) != maxBodyBytes || !tx.ResponseTruncated {
+		t.Errorf("large response body = len %d stored %d truncated %v", tx.ResponseBodyLen, len(tx.ResponseBody), tx.ResponseTruncated)
+	}
+	if string(tx.RequestBody) != "small-request" || tx.RequestTruncated || len(tx.RequestHeaders) != 0 {
+		t.Errorf("small request body = %q truncated %v", tx.RequestBody, tx.RequestTruncated)
+	}
+}

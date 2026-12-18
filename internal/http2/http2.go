@@ -50,6 +50,8 @@ const (
 	maxHeaderBlockBytes     = 64 << 10
 	maxHeaderFields         = 512
 	maxStreamsPerConnection = 4096
+	maxBodyBytes            = 1 << 20
+	maxTotalBodyBytes       = 8 << 20
 )
 
 // Transaction is one HTTP/2 request/response pair or partial exchange on a stream.
@@ -67,14 +69,27 @@ type Transaction struct {
 	RequestPreview  string
 	ResponsePreview string
 	Responded       bool
+
+	RequestHeaders    map[string]string
+	ResponseHeaders   map[string]string
+	RequestBody       []byte
+	ResponseBody      []byte
+	RequestTruncated  bool
+	ResponseTruncated bool
 }
 
 type streamState struct {
-	t            Transaction
-	requestSeen  bool
-	responseSeen bool
-	reqPreview   []byte
-	respPreview  []byte
+	t             Transaction
+	requestSeen   bool
+	responseSeen  bool
+	reqPreview    []byte
+	respPreview   []byte
+	reqHeaders    map[string]string
+	respHeaders   map[string]string
+	reqBody       []byte
+	respBody      []byte
+	reqTruncated  bool
+	respTruncated bool
 }
 
 type connectionParser struct {
@@ -87,6 +102,7 @@ type connectionParser struct {
 	serverBlock []byte
 	clientEnd   bool
 	serverEnd   bool
+	bodyBytes   int
 }
 
 func (p *connectionParser) stream(id uint32) *streamState {
@@ -156,6 +172,9 @@ func (p *connectionParser) applyHeaders(request bool, streamID uint32, block []b
 		return
 	}
 	for _, field := range fields {
+		if !strings.HasPrefix(field.Name, ":") {
+			addHeader(st, request, field.Name, field.Value)
+		}
 		switch field.Name {
 		case ":method":
 			if request {
@@ -198,6 +217,74 @@ func (p *connectionParser) applyHeaders(request bool, streamID uint32, block []b
 	if !request && !st.responseSeen {
 		st.responseSeen = true
 	}
+}
+
+func addHeader(st *streamState, request bool, name, value string) {
+	name = strings.ToLower(strings.TrimSpace(name))
+	if name == "" {
+		return
+	}
+	if request {
+		if st.reqHeaders == nil {
+			st.reqHeaders = map[string]string{}
+		}
+		if old, ok := st.reqHeaders[name]; ok {
+			sep := ", "
+			if name == "cookie" || name == "set-cookie" {
+				sep = "; "
+			}
+			st.reqHeaders[name] = old + sep + value
+			return
+		}
+		st.reqHeaders[name] = value
+		return
+	}
+	if st.respHeaders == nil {
+		st.respHeaders = map[string]string{}
+	}
+	if old, ok := st.respHeaders[name]; ok {
+		sep := ", "
+		if name == "cookie" || name == "set-cookie" {
+			sep = "; "
+		}
+		st.respHeaders[name] = old + sep + value
+		return
+	}
+	st.respHeaders[name] = value
+}
+
+func (p *connectionParser) appendBody(st *streamState, request bool, chunk []byte) {
+	var (
+		body      *[]byte
+		truncated *bool
+	)
+	if request {
+		body, truncated = &st.reqBody, &st.reqTruncated
+	} else {
+		body, truncated = &st.respBody, &st.respTruncated
+	}
+	if *truncated || len(chunk) == 0 {
+		return
+	}
+	remainingStream := maxBodyBytes - len(*body)
+	remainingTotal := maxTotalBodyBytes - p.bodyBytes
+	remaining := remainingStream
+	if remainingTotal < remaining {
+		remaining = remainingTotal
+	}
+	if remaining < 0 {
+		remaining = 0
+	}
+	if len(chunk) > remaining {
+		if remaining > 0 {
+			*body = append(*body, chunk[:remaining]...)
+			p.bodyBytes += remaining
+		}
+		*truncated = true
+		return
+	}
+	*body = append(*body, chunk...)
+	p.bodyBytes += len(chunk)
 }
 
 func (p *connectionParser) parseDirection(data []byte, request bool) {
@@ -281,12 +368,14 @@ func (p *connectionParser) parseDirection(data []byte, request bool) {
 			if request {
 				st.t.RequestBodyLen += len(chunk)
 				st.reqPreview = appendPreview(st.reqPreview, chunk)
+				p.appendBody(st, true, chunk)
 				if flags&flagEndStream != 0 {
 					st.requestSeen = true
 				}
 			} else {
 				st.t.ResponseBodyLen += len(chunk)
 				st.respPreview = appendPreview(st.respPreview, chunk)
+				p.appendBody(st, false, chunk)
 				if flags&flagEndStream != 0 {
 					st.responseSeen = true
 				}
@@ -350,6 +439,12 @@ func ParseConnection(clientStream, serverStream []byte) []Transaction {
 		t.Responded = st.requestSeen && st.responseSeen
 		t.RequestPreview = previewText(st.reqPreview)
 		t.ResponsePreview = previewText(st.respPreview)
+		t.RequestHeaders = st.reqHeaders
+		t.ResponseHeaders = st.respHeaders
+		t.RequestBody = append([]byte(nil), st.reqBody...)
+		t.ResponseBody = append([]byte(nil), st.respBody...)
+		t.RequestTruncated = st.reqTruncated
+		t.ResponseTruncated = st.respTruncated
 		out = append(out, t)
 	}
 	return out

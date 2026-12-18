@@ -34,8 +34,10 @@ import (
 var maxHTTP2Transactions = 65536
 
 type http2Item struct {
-	firstSeq int64
-	tx       model.HTTP2Transaction
+	firstSeq            int64
+	firstTSNs, lastTSNs int64
+	h2                  http2.Transaction
+	tx                  model.HTTP2Transaction
 }
 
 func http2SummaryAdd(summary *model.HTTP2Summary, tx model.HTTP2Transaction) {
@@ -58,26 +60,15 @@ func http2SummaryAdd(summary *model.HTTP2Summary, tx model.HTTP2Transaction) {
 	}
 }
 
-// HTTP2Report reconstructs HTTP/2 transactions from plaintext h2c and TLS-decrypted h2 TCP connections of a capture.
-func (s *Store) HTTP2Report(ctx context.Context, captureID int64, limit, offset int) (*model.HTTP2Report, error) {
-	out := &model.HTTP2Report{Items: []model.HTTP2Transaction{}}
-	capture, err := s.GetCapture(ctx, captureID)
-	if err != nil {
-		return out, err
-	}
-	keys, err := s.tlsKeys(ctx, captureID)
-	if err != nil {
-		return out, err
-	}
-	keyStore := tlsdec.NewKeyStore(keys)
-	flows, err := s.collectTCPFlows(ctx, captureID, capture.LinkType)
-	if err != nil {
-		return out, err
+// parseHTTP2Flows reconstructs HTTP/2 transactions from plaintext h2c and TLS-decrypted h2 TCP connections.
+func parseHTTP2Flows(flows []tcpFlow, keyStore tlsdec.KeyStore, limit int) []http2Item {
+	if limit <= 0 {
+		return nil
 	}
 	var items []http2Item
 outer:
 	for _, f := range flows {
-		if len(items) >= maxHTTP2Transactions {
+		if len(items) >= limit {
 			break
 		}
 		var (
@@ -117,12 +108,12 @@ outer:
 			continue
 		}
 		for _, tx := range http2.ParseConnection(clientStream, serverStream) {
-			if len(items) >= maxHTTP2Transactions {
+			if len(items) >= limit {
 				break outer
 			}
 			cp, sp := clientPort, serverPort
 			items = append(items, http2Item{
-				firstSeq: f.firstSeq,
+				firstSeq: f.firstSeq, firstTSNs: f.firstTSNs, lastTSNs: f.lastTSNs, h2: tx,
 				tx: model.HTTP2Transaction{
 					StreamID: tx.StreamID, ClientIP: clientIP, ClientPort: &cp, ServerIP: serverIP, ServerPort: &sp,
 					Encrypted: encrypted, Method: tx.Method, Scheme: tx.Scheme, Authority: tx.Authority, Path: tx.Path,
@@ -133,6 +124,10 @@ outer:
 			})
 		}
 	}
+	return items
+}
+
+func sortHTTP2Items(items []http2Item) {
 	sort.SliceStable(items, func(i, j int) bool {
 		a, b := items[i], items[j]
 		if a.firstSeq != b.firstSeq {
@@ -146,6 +141,26 @@ outer:
 		}
 		return a.tx.StreamID < b.tx.StreamID
 	})
+}
+
+// HTTP2Report reconstructs HTTP/2 transactions from plaintext h2c and TLS-decrypted h2 TCP connections of a capture.
+func (s *Store) HTTP2Report(ctx context.Context, captureID int64, limit, offset int) (*model.HTTP2Report, error) {
+	out := &model.HTTP2Report{Items: []model.HTTP2Transaction{}}
+	capture, err := s.GetCapture(ctx, captureID)
+	if err != nil {
+		return out, err
+	}
+	keys, err := s.tlsKeys(ctx, captureID)
+	if err != nil {
+		return out, err
+	}
+	keyStore := tlsdec.NewKeyStore(keys)
+	flows, err := s.collectTCPFlows(ctx, captureID, capture.LinkType)
+	if err != nil {
+		return out, err
+	}
+	items := parseHTTP2Flows(flows, keyStore, maxHTTP2Transactions)
+	sortHTTP2Items(items)
 	out.Total = int64(len(items))
 	for _, item := range items {
 		http2SummaryAdd(&out.Summary, item.tx)

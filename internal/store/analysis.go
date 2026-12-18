@@ -386,6 +386,54 @@ func (s *Store) captureHasProtocolTCP(ctx context.Context, captureID int64) (boo
 	return exists != 0, nil
 }
 
+func (s *Store) captureHasHTTP2Candidate(ctx context.Context, captureID int64) (bool, error) {
+	var exists int
+	err := s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM packets WHERE capture_id = ? AND transport = 'TCP'
+		AND payload_len > 0 AND (service = 'http' OR src_port IN (80, 443, 8080, 8443) OR dst_port IN (80, 443, 8080, 8443)) LIMIT 1)`, captureID).Scan(&exists)
+	if err != nil {
+		return false, fmt.Errorf("query HTTP/2 TCP candidates of capture %d: %w", captureID, err)
+	}
+	return exists != 0, nil
+}
+
+func extractHTTP2Analysis(out *analysisResult, items []http2Item) {
+	for i, item := range items {
+		if len(out.credentials) >= maxAnalysisCredentials && len(out.files) >= maxAnalysisFiles {
+			break
+		}
+		tx := item.tx
+		encrypted := tx.Encrypted
+		clientPort, serverPort := uint16(0), uint16(0)
+		if tx.ClientPort != nil {
+			clientPort = *tx.ClientPort
+		}
+		if tx.ServerPort != nil {
+			serverPort = *tx.ServerPort
+		}
+		seq := item.firstSeq + int64(i*2)
+		requestSeen := item.h2.Method != "" || item.h2.Path != "" || item.h2.Authority != "" || len(item.h2.RequestHeaders) > 0 || item.h2.RequestBodyLen > 0
+		if requestSeen {
+			creds, _ := app.ExtractHTTPParts(item.h2.RequestHeaders, item.h2.RequestBody, item.h2.Path, true)
+			for _, c := range creds {
+				out.addCredential(c, seq, item.firstTSNs, tx.ClientIP, tx.ServerIP, clientPort, serverPort, encrypted)
+			}
+		}
+		responseSeen := item.h2.StatusCode != 0 || len(item.h2.ResponseHeaders) > 0 || item.h2.ResponseBodyLen > 0
+		if responseSeen {
+			creds, file := app.ExtractHTTPParts(item.h2.ResponseHeaders, item.h2.ResponseBody, item.h2.Path, false)
+			if item.h2.ResponseTruncated {
+				file = nil
+			}
+			for _, c := range creds {
+				out.addCredential(c, seq+1, item.lastTSNs, tx.ServerIP, tx.ClientIP, serverPort, clientPort, encrypted)
+			}
+			if file != nil {
+				out.addFile(file, seq+1, item.lastTSNs, encrypted, fmt.Sprintf("response-%d", seq+1))
+			}
+		}
+	}
+}
+
 // captureAnalysis decodes TLS HTTP/1.1 traffic and plaintext protocol streams of a capture into credential and file findings.
 func (s *Store) captureAnalysis(ctx context.Context, captureID int64) (*analysisResult, error) {
 	out := newAnalysisResult()
@@ -401,6 +449,12 @@ func (s *Store) captureAnalysis(ctx context.Context, captureID int64) (*analysis
 	needFlows := len(keys) > 0
 	if !needFlows {
 		needFlows, err = s.captureHasProtocolTCP(ctx, captureID)
+		if err != nil {
+			return out, err
+		}
+	}
+	if !needFlows {
+		needFlows, err = s.captureHasHTTP2Candidate(ctx, captureID)
 		if err != nil {
 			return out, err
 		}
@@ -441,6 +495,10 @@ func (s *Store) captureAnalysis(ctx context.Context, captureID int64) (*analysis
 				}
 			}
 		}
+	}
+	if len(flows) > 0 {
+		keyStore := tlsdec.NewKeyStore(keys)
+		extractHTTP2Analysis(out, parseHTTP2Flows(flows, keyStore, maxHTTP2Transactions))
 	}
 	extractProtocolFlows(out, flows)
 	if err := s.extractProtocolUDP(ctx, captureID, capture.LinkType, out); err != nil {
