@@ -727,8 +727,10 @@ export interface AlertTriage {
 export interface Suppression {
   id: number;
   rule_id: string;
+  match_type: string;
   value: string;
   note: string;
+  expires_at: string | null;
   created_at: string | null;
 }
 

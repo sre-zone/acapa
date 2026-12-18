@@ -165,6 +165,18 @@ const RULE_ORDER = [
   'long_connection',
 ];
 
+export type SuppressionMatchType = 'entity' | 'cidr' | 'domain_suffix' | 'port' | 'protocol';
+
+const SUPPRESSION_MATCH_KEYS: Record<string, MessageKey> = {
+  entity: 'security.suppression.match.entity',
+  cidr: 'security.suppression.match.cidr',
+  domain_suffix: 'security.suppression.match.domain_suffix',
+  port: 'security.suppression.match.port',
+  protocol: 'security.suppression.match.protocol',
+};
+
+const SUPPRESSION_MATCH_ORDER = ['entity', 'cidr', 'domain_suffix', 'port', 'protocol'];
+
 const ENTITY_KIND_KEYS: Record<string, MessageKey> = {
   ip: 'security.entity.ip',
   domain: 'security.entity.domain',
@@ -225,6 +237,10 @@ export function triageStatusOptions(lang: Lang = 'zh'): SecurityOption[] {
 
 export function securityRuleOptions(lang: Lang = 'zh'): SecurityOption[] {
   return localizeOptions(RULE_ORDER, RULE_KEYS, lang);
+}
+
+export function suppressionMatchOptions(lang: Lang = 'zh'): SecurityOption[] {
+  return localizeOptions(SUPPRESSION_MATCH_ORDER, SUPPRESSION_MATCH_KEYS, lang);
 }
 
 function ownLookup(map: Record<string, string>, key: string, fallback: string): string {
@@ -300,4 +316,9 @@ export function auditActionColor(action: string): string {
 export function ruleLabel(ruleID: string, lang: Lang = 'zh'): string {
   if (!ruleID) return '—';
   return localizedLabel(RULE_KEYS, ruleID, lang) ?? ruleID;
+}
+
+export function suppressionMatchLabel(matchType: string, lang: Lang = 'zh'): string {
+  const key = matchType || 'entity';
+  return localizedLabel(SUPPRESSION_MATCH_KEYS, key, lang) ?? key;
 }

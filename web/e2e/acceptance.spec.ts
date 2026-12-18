@@ -624,7 +624,7 @@ test('triage alerts and manage suppression rules', async ({ page }) => {
   panel = card.getByRole('tabpanel');
   await expect(panel.getByText('暂无抑制规则')).toBeVisible();
   const form = panel.locator('.suppression-form');
-  await form.locator('.ant-select').click();
+  await form.locator('.ant-select').first().click();
   await page.locator('.ant-select-item-option', { hasText: '疑似 DGA 域名' }).click();
   await form.getByPlaceholder('抑制备注（可选）').fill('known test noise');
   await form.getByRole('button', { name: '添加抑制' }).click();
@@ -654,6 +654,28 @@ test('triage alerts and manage suppression rules', async ({ page }) => {
   await expect(rows).toHaveCount(9);
   await expect(card.locator('.kpi-card', { hasText: '已抑制' })).toContainText('0');
   await expect(rows.filter({ hasText: 'dga_domain' })).toContainText('已确认');
+
+  await card.getByRole('tab', { name: '抑制规则' }).click();
+  panel = card.getByRole('tabpanel');
+  const advancedForm = panel.locator('.suppression-form');
+  await advancedForm.locator('.ant-select').first().click();
+  await page.locator('.ant-select-item-option', { hasText: '端口扫描嫌疑' }).click();
+  await advancedForm.locator('.ant-select').nth(1).click();
+  await page.locator('.ant-select-item-option', { hasText: 'CIDR' }).click();
+  await advancedForm.getByPlaceholder('CIDR，例如 10.0.0.0/8').fill('10.0.0.0/8');
+  await advancedForm.getByPlaceholder('过期时间（RFC3339，可选，如 2030-01-01T00:00:00Z）').fill('2099-01-01T00:00:00Z');
+  await advancedForm.getByPlaceholder('抑制备注（可选）').fill('cidr range');
+  await advancedForm.getByRole('button', { name: '添加抑制' }).click();
+  supRows = panel.locator('.packet-table tbody tr.ant-table-row');
+  await expect(supRows).toHaveCount(1);
+  await expect(supRows.filter({ hasText: '端口扫描嫌疑' })).toContainText('CIDR');
+  await expect(supRows.filter({ hasText: '端口扫描嫌疑' })).toContainText('10.0.0.0/8');
+  await expect(supRows.filter({ hasText: '端口扫描嫌疑' })).toContainText('2099-01-01');
+  await card.getByRole('tab', { name: '告警队列' }).click();
+  panel = card.getByRole('tabpanel');
+  rows = panel.locator('.packet-table tbody tr.ant-table-row');
+  await expect(rows).toHaveCount(8);
+  await expect(card.locator('.kpi-card', { hasText: '已抑制' })).toContainText('1');
 });
 
 test('export case evidence and audit actions', async ({ page }) => {
@@ -1336,7 +1358,7 @@ test('show security page in English and verify full-site language coverage', asy
   await expect(form.getByPlaceholder('Entity value to match (leave empty to suppress the whole rule)')).toBeVisible();
   await expect(form.getByPlaceholder('Suppression note (optional)')).toBeVisible();
   await expect(form.getByRole('button', { name: 'Add Suppression' })).toBeVisible();
-  await form.locator('.ant-select').click();
+  await form.locator('.ant-select').first().click();
   await expect(page.locator('.ant-select-item-option', { hasText: 'Port Scan Suspicion' })).toBeVisible();
   await page.locator('.ant-select-item-option', { hasText: 'Port Scan Suspicion' }).click();
 

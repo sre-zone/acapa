@@ -16,6 +16,8 @@ import {
   securitySeverityOptions,
   severityColor,
   severityLabel,
+  suppressionMatchLabel,
+  suppressionMatchOptions,
   triageStatusLabel,
 } from './security';
 
@@ -58,6 +60,9 @@ describe('security helpers', () => {
   it('maps severities, categories and colors with fallbacks', () => {
     expect(SECURITY_SEVERITIES.map((item) => item.value)).toEqual(['critical', 'high', 'medium', 'low', 'info']);
     expect(SECURITY_CATEGORIES.map((item) => item.value)).toEqual(['recon', 'credential', 'c2', 'tls', 'file', 'exfiltration']);
+    expect(suppressionMatchOptions('zh').map((item) => item.value)).toEqual(['entity', 'cidr', 'domain_suffix', 'port', 'protocol']);
+    expect(suppressionMatchLabel('cidr', 'en')).toBe('CIDR');
+    expect(suppressionMatchLabel('', 'zh')).toBe('实体');
     expect(severityLabel('critical')).toBe('严重');
     expect(severityLabel('high')).toBe('高危');
     expect(severityLabel('unknown')).toBe('unknown');

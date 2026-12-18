@@ -35,15 +35,19 @@ import {
   securityCategoryOptions,
   securityRuleOptions,
   securitySeverityOptions,
+  suppressionMatchLabel,
+  suppressionMatchOptions,
   triageStatusColor,
   triageStatusLabel,
   triageStatusOptions,
   severityColor,
   severityLabel,
+  type SuppressionMatchType,
 } from '../../../lib/security';
 import { formatLocalDateTime } from '../../../lib/time';
 import { formatTableTotal } from '../../../lib/traffic';
 import { useI18n } from '../../../i18n';
+import type { MessageKey } from '../../../i18n';
 
 export default function Security() {
   const capture = useOutletContext<Capture>();
@@ -64,7 +68,9 @@ export default function Security() {
   const [triageNote, setTriageNote] = useState('');
   const [savingTriage, setSavingTriage] = useState(false);
   const [suppressionRule, setSuppressionRule] = useState('port_scan');
+  const [suppressionMatchType, setSuppressionMatchType] = useState<SuppressionMatchType>('entity');
   const [suppressionValue, setSuppressionValue] = useState('');
+  const [suppressionExpires, setSuppressionExpires] = useState('');
   const [suppressionNote, setSuppressionNote] = useState('');
   const [savingSuppression, setSavingSuppression] = useState(false);
   const [caseTitle, setCaseTitle] = useState('');
@@ -156,21 +162,34 @@ export default function Security() {
     }
   };
 
+  const suppressionPlaceholderKeys: Record<SuppressionMatchType, MessageKey> = {
+    entity: 'security.suppression.valuePlaceholder',
+    cidr: 'security.suppression.valuePlaceholder.cidr',
+    domain_suffix: 'security.suppression.valuePlaceholder.domain_suffix',
+    port: 'security.suppression.valuePlaceholder.port',
+    protocol: 'security.suppression.valuePlaceholder.protocol',
+  };
+
   const addSuppression = async () => {
     const value = suppressionValue.trim();
     const note = suppressionNote.trim();
+    const expires = suppressionExpires.trim();
     const existing = suppressionsQuery.data?.items.find(
-      (item) => item.rule_id === suppressionRule && item.value === value,
+      (item) => item.rule_id === suppressionRule && (item.match_type || 'entity') === suppressionMatchType && item.value === value,
     );
     setSavingSuppression(true);
     try {
       await createSuppression(capture.id, {
         rule_id: suppressionRule,
+        match_type: suppressionMatchType,
         value: suppressionValue,
         note: note === '' && existing ? existing.note : suppressionNote,
+        expires_at: expires === '' ? null : expires,
       });
       message.success(existing ? t('security.suppression.updated') : t('security.suppression.added'));
+      setSuppressionMatchType('entity');
       setSuppressionValue('');
+      setSuppressionExpires('');
       setSuppressionNote('');
       await queryClient.invalidateQueries({ queryKey: ['security'] });
     } catch (err) {
@@ -400,6 +419,12 @@ export default function Security() {
       ),
     },
     {
+      title: t('security.col.matchType'),
+      key: 'matchType',
+      width: 110,
+      render: (_, item) => <span>{suppressionMatchLabel(item.match_type || 'entity', lang)}</span>,
+    },
+    {
       title: t('security.col.matchValue'),
       key: 'value',
       width: 220,
@@ -411,6 +436,16 @@ export default function Security() {
       key: 'note',
       ellipsis: true,
       render: (_, item) => <span title={item.note}>{item.note || '—'}</span>,
+    },
+    {
+      title: t('security.col.expiresAt'),
+      key: 'expires',
+      width: 165,
+      render: (_, item) => (
+        <span className="mono">
+          {item.expires_at ? formatLocalDateTime(item.expires_at) : t('security.suppression.neverExpires')}
+        </span>
+      ),
     },
     {
       title: t('security.col.createdAt'),
@@ -648,13 +683,27 @@ export default function Security() {
               value={suppressionRule}
               options={securityRuleOptions(lang)}
               style={{ width: 190 }}
+              aria-label={t('security.col.rule')}
               onChange={(value) => setSuppressionRule(value)}
+            />
+            <Select
+              value={suppressionMatchType}
+              options={suppressionMatchOptions(lang)}
+              style={{ width: 130 }}
+              aria-label={t('security.suppression.matchType')}
+              onChange={(value) => setSuppressionMatchType(value as SuppressionMatchType)}
             />
             <Input
               value={suppressionValue}
               onChange={(event) => setSuppressionValue(event.target.value)}
-              placeholder={t('security.suppression.valuePlaceholder')}
+              placeholder={t(suppressionPlaceholderKeys[suppressionMatchType])}
               style={{ width: 260 }}
+            />
+            <Input
+              value={suppressionExpires}
+              onChange={(event) => setSuppressionExpires(event.target.value)}
+              placeholder={t('security.suppression.expiresPlaceholder')}
+              style={{ width: 280 }}
             />
             <Input
               value={suppressionNote}
@@ -682,7 +731,7 @@ export default function Security() {
                 pageSizeOptions: ['50', '100', '200'],
                 showTotal: (total) => formatTableTotal(total, total, lang),
               }}
-              scroll={{ x: 900 }}
+              scroll={{ x: 1100 }}
             />
           )}
         </>
@@ -790,7 +839,7 @@ export default function Security() {
                     ? formatTableTotal(items.length, auditQuery.data.total, lang)
                     : formatTableTotal(total, total, lang),
               }}
-              scroll={{ x: 900 }}
+              scroll={{ x: 1100 }}
             />
           )}
         </>

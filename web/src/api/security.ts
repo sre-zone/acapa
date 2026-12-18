@@ -42,7 +42,7 @@ export function getSuppressions(captureId: number): Promise<{ items: Suppression
 
 export function createSuppression(
   captureId: number,
-  options: { rule_id: string; value?: string; note?: string },
+  options: { rule_id: string; match_type?: string; value?: string; note?: string; expires_at?: string | null },
 ): Promise<Suppression> {
   return apiPost<Suppression>(`/api/v1/captures/${captureId}/security/suppressions`, options);
 }
