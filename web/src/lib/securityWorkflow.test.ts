@@ -40,7 +40,7 @@ describe('security workflow helpers', () => {
   });
 
   it('lists built-in rules and labels them', () => {
-    expect(SECURITY_RULES).toHaveLength(42);
+    expect(SECURITY_RULES).toHaveLength(45);
     expect(SECURITY_RULES.map((item) => item.value)).toEqual([
       'port_scan',
       'suspicious_port',
@@ -84,6 +84,9 @@ describe('security workflow helpers', () => {
       'many_destinations',
       'dns_query_burst',
       'file_script_transfer',
+      'beacon_regular',
+      'beacon_jitter',
+      'long_connection',
     ]);
     expect(ruleLabel('port_scan')).toBe('端口扫描嫌疑');
     expect(ruleLabel('dga_domain')).toBe('疑似 DGA 域名');
@@ -93,6 +96,8 @@ describe('security workflow helpers', () => {
     expect(ruleLabel('http_sql_injection')).toBe('HTTP SQL 注入尝试');
     expect(ruleLabel('tls_ja3_known_bad')).toBe('已知恶意 TLS 指纹');
     expect(ruleLabel('file_script_transfer', 'en')).toBe('Script File Transfer');
+    expect(ruleLabel('beacon_regular')).toBe('周期性信标回连');
+    expect(ruleLabel('long_connection', 'en')).toBe('Long-Lived Low-Volume Connection');
     expect(ruleLabel('bogus')).toBe('bogus');
     expect(ruleLabel('')).toBe('—');
     expect(ruleLabel('toString')).toBe('toString');
@@ -100,5 +105,6 @@ describe('security workflow helpers', () => {
     expect(ruleLabel('large_transfer', 'en')).toBe('Large Data Transfer Suspicion');
     expect(securityRuleOptions('en')[9].label).toBe('ICMP Sweep Suspicion');
     expect(securityRuleOptions('en')[41].label).toBe('Script File Transfer');
+    expect(securityRuleOptions('en')[44].label).toBe('Long-Lived Low-Volume Connection');
   });
 });

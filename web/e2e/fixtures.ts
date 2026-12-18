@@ -1283,3 +1283,15 @@ export function buildProtocolsPcap(): Buffer {
 
   return plainPcap([snmpFrame, redisFrame, tftpReqFrame, tftpDataFrame]);
 }
+
+export function buildBeaconPcap(): Buffer {
+  const src = ipv4(10, 0, 0, 1);
+  const dst = ipv4(203, 0, 113, 10);
+  const frames: Buffer[] = [];
+  for (let i = 0; i < 8; i += 1) {
+    const tcp = tcpHeader(40000 + i, 8443, 1000 + i, 0x02);
+    const ip = ipv4Header(6, src, dst, 20 + tcp.length, 100 + i);
+    frames.push(ethernet(Buffer.concat([ip, tcp])));
+  }
+  return plainPcap(frames);
+}

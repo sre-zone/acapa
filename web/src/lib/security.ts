@@ -112,6 +112,9 @@ const RULE_KEYS: Record<string, MessageKey> = {
   many_destinations: 'security.rule.many_destinations',
   dns_query_burst: 'security.rule.dns_query_burst',
   file_script_transfer: 'security.rule.file_script_transfer',
+  beacon_regular: 'security.rule.beacon_regular',
+  beacon_jitter: 'security.rule.beacon_jitter',
+  long_connection: 'security.rule.long_connection',
 };
 
 const RULE_ORDER = [
@@ -157,6 +160,9 @@ const RULE_ORDER = [
   'many_destinations',
   'dns_query_burst',
   'file_script_transfer',
+  'beacon_regular',
+  'beacon_jitter',
+  'long_connection',
 ];
 
 const ENTITY_KIND_KEYS: Record<string, MessageKey> = {
