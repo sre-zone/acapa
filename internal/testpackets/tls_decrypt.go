@@ -163,12 +163,21 @@ func tls12EncryptedRecord(typ byte, version uint16, seq uint64, key, iv, plainte
 
 // TLS12AES128GCMFixture returns a TLS 1.2 AES-128-GCM connection with encrypted HTTP/1.1 client and server application data.
 func TLS12AES128GCMFixture() TLSDecryptFixture {
+	return TLS12AES128GCMFixtureWithPayloads(
+		[]byte("GET /secret HTTP/1.1\r\nHost: example.com\r\n\r\n"),
+		[]byte("HTTP/1.1 200 OK\r\nContent-Length: 14\r\n\r\nhello from tls"),
+		"http/1.1",
+	)
+}
+
+// TLS12AES128GCMFixtureWithPayloads returns a TLS 1.2 AES-128-GCM connection with the given encrypted application payloads and ALPN.
+func TLS12AES128GCMFixtureWithPayloads(clientApp, serverApp []byte, alpn string) TLSDecryptFixture {
 	clientRandom := deterministicBytes(0x01, 32)
 	serverRandom := deterministicBytes(0x21, 32)
 	master := deterministicBytes(0x41, 48)
 	cipherID := uint16(0x009c)
-	clientStream := clientHelloRecord(clientRandom, cipherID, "http/1.1", false)
-	serverStream := serverHelloRecord(serverRandom, cipherID, "http/1.1", false)
+	clientStream := clientHelloRecord(clientRandom, cipherID, alpn, false)
+	serverStream := serverHelloRecord(serverRandom, cipherID, alpn, false)
 
 	seed := append(append([]byte{}, serverRandom...), clientRandom...)
 	keyBlock := fixturePRF(sha256.New, master, "key expansion", seed, 16*2+4*2)
@@ -177,8 +186,6 @@ func TLS12AES128GCMFixture() TLSDecryptFixture {
 	ccs := wrapTLSRecord(0x14, 0x0303, []byte{1})
 	clientFinished := []byte{0x14, 0x00, 0x00, 0x0c, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}
 	serverFinished := []byte{0x14, 0x00, 0x00, 0x0c, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1}
-	clientApp := []byte("GET /secret HTTP/1.1\r\nHost: example.com\r\n\r\n")
-	serverApp := []byte("HTTP/1.1 200 OK\r\nContent-Length: 14\r\n\r\nhello from tls")
 	clientStream = append(clientStream, ccs...)
 	clientStream = append(clientStream, tls12EncryptedRecord(0x16, 0x0303, 0, clientKey, clientIV, clientFinished)...)
 	clientStream = append(clientStream, tls12EncryptedRecord(0x17, 0x0303, 1, clientKey, clientIV, clientApp)...)

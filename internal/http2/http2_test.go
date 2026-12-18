@@ -1,0 +1,183 @@
+/*
+Copyright © 2026 Atom Pi <coder.atompi@gmail.com>
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+*/
+
+package http2
+
+import (
+	"bytes"
+	"strings"
+	"testing"
+
+	"golang.org/x/net/http2/hpack"
+
+	"github.com/sre-zone/acapa/internal/testpackets"
+)
+
+func TestParseConnectionRequestResponse(t *testing.T) {
+	client, server := testpackets.H2PlainConnection(
+		[][2]string{
+			{":method", "POST"},
+			{":scheme", "https"},
+			{":authority", "api.example.com"},
+			{":path", "/v1/items?q=1"},
+			{"user-agent", "acapa-test/1.0"},
+			{"content-type", "application/json"},
+		},
+		[][2]string{
+			{":status", "201"},
+			{"content-type", "application/json"},
+		},
+		[]byte(`{"name":"widget"}`),
+		[]byte(`{"id":7}`),
+	)
+	txs := ParseConnection(client, server)
+	if len(txs) != 1 {
+		t.Fatalf("got %d transactions, want 1", len(txs))
+	}
+	tx := txs[0]
+	if tx.StreamID != 1 || tx.Method != "POST" || tx.Scheme != "https" || tx.Authority != "api.example.com" || tx.Path != "/v1/items?q=1" {
+		t.Fatalf("unexpected request: %+v", tx)
+	}
+	if tx.StatusCode != 201 || tx.ContentType != "application/json" || tx.UserAgent != "acapa-test/1.0" {
+		t.Fatalf("unexpected response metadata: %+v", tx)
+	}
+	if tx.RequestBodyLen != 17 || tx.ResponseBodyLen != 8 || !tx.Responded {
+		t.Fatalf("unexpected body metrics: %+v", tx)
+	}
+	if tx.RequestPreview != `{"name":"widget"}` || tx.ResponsePreview != `{"id":7}` {
+		t.Fatalf("unexpected previews: %q %q", tx.RequestPreview, tx.ResponsePreview)
+	}
+}
+
+func TestParseConnectionContinuationAndPaddedFrames(t *testing.T) {
+	var encBuf bytes.Buffer
+	enc := hpack.NewEncoder(&encBuf)
+	for _, f := range []hpack.HeaderField{
+		{Name: ":method", Value: "GET"},
+		{Name: ":path", Value: "/split"},
+		{Name: ":scheme", Value: "http"},
+		{Name: ":authority", Value: "h2c.example"},
+	} {
+		if err := enc.WriteField(f); err != nil {
+			t.Fatal(err)
+		}
+	}
+	block := encBuf.Bytes()
+	split := len(block) / 2
+	hdrPayload := append([]byte{2, 0, 0, 0, 0, 1}, block[:split]...)
+	hdrPayload = append(hdrPayload, 0, 0)
+	headers := testpackets.H2Frame(1, 0x8|0x20, 1, hdrPayload)
+	cont := testpackets.H2Frame(9, 0x4, 1, block[split:])
+	data := testpackets.H2Frame(0, 0x8|0x1, 1, []byte{1, 'o', 'k', 0})
+
+	var resp bytes.Buffer
+	renc := hpack.NewEncoder(&resp)
+	_ = renc.WriteField(hpack.HeaderField{Name: ":status", Value: "200"})
+	_ = renc.WriteField(hpack.HeaderField{Name: "content-type", Value: "text/plain"})
+	server := append(testpackets.H2SettingsFrame(), testpackets.H2Frame(1, 0x4, 1, resp.Bytes())...)
+	server = append(server, data...)
+
+	client := append([]byte(testpackets.H2ClientPreface), headers...)
+	client = append(client, cont...)
+	txs := ParseConnection(client, server)
+	if len(txs) != 1 {
+		t.Fatalf("got %d transactions, want 1", len(txs))
+	}
+	tx := txs[0]
+	if tx.Method != "GET" || tx.Path != "/split" || tx.Authority != "h2c.example" || tx.StatusCode != 200 {
+		t.Fatalf("unexpected transaction: %+v", tx)
+	}
+	if tx.ResponseBodyLen != 2 || tx.ResponsePreview != "ok" {
+		t.Fatalf("unexpected body: %+v", tx)
+	}
+}
+
+func TestParseConnectionDynamicTableAcrossStreams(t *testing.T) {
+	var encBuf bytes.Buffer
+	enc := hpack.NewEncoder(&encBuf)
+	write := func(values ...string) []byte {
+		encBuf.Reset()
+		for i := 0; i < len(values); i += 2 {
+			if err := enc.WriteField(hpack.HeaderField{Name: values[i], Value: values[i+1]}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return append([]byte(nil), encBuf.Bytes()...)
+	}
+	var client bytes.Buffer
+	client.WriteString(testpackets.H2ClientPreface)
+	client.Write(testpackets.H2SettingsFrame())
+	client.Write(testpackets.H2Frame(1, 0x4, 1, write(":method", "GET", ":scheme", "https", ":authority", "dyn.example", ":path", "/one", "user-agent", "agent-x")))
+	client.Write(testpackets.H2Frame(1, 0x4, 3, write(":method", "GET", ":scheme", "https", ":authority", "dyn.example", ":path", "/two", "user-agent", "agent-x")))
+
+	var server bytes.Buffer
+	server.Write(testpackets.H2SettingsFrame())
+	server.Write(testpackets.H2Frame(1, 0x4, 1, write(":status", "204")))
+	server.Write(testpackets.H2Frame(1, 0x4, 3, write(":status", "200")))
+
+	txs := ParseConnection(client.Bytes(), server.Bytes())
+	if len(txs) != 2 {
+		t.Fatalf("got %d transactions, want 2", len(txs))
+	}
+	if txs[0].StreamID != 1 || txs[0].Path != "/one" || txs[0].StatusCode != 204 || txs[0].UserAgent != "agent-x" {
+		t.Fatalf("unexpected first transaction: %+v", txs[0])
+	}
+	if txs[1].StreamID != 3 || txs[1].Path != "/two" || txs[1].StatusCode != 200 || txs[1].UserAgent != "agent-x" {
+		t.Fatalf("unexpected second transaction: %+v", txs[1])
+	}
+}
+
+func TestParseConnectionPreviewSanitizedAndTruncated(t *testing.T) {
+	body := append([]byte("line\x00\xff"), bytes.Repeat([]byte("A"), 400)...)
+	client, server := testpackets.H2PlainConnection(
+		[][2]string{{":method", "PUT"}, {":scheme", "http"}, {":authority", "a"}, {":path", "/blob"}},
+		[][2]string{{":status", "200"}},
+		nil, body,
+	)
+	txs := ParseConnection(client, server)
+	if len(txs) != 1 {
+		t.Fatalf("got %d transactions, want 1", len(txs))
+	}
+	if txs[0].ResponseBodyLen != len(body) {
+		t.Fatalf("body len = %d, want %d", txs[0].ResponseBodyLen, len(body))
+	}
+	if len(txs[0].ResponsePreview) != previewLimit {
+		t.Fatalf("preview len = %d, want %d", len(txs[0].ResponsePreview), previewLimit)
+	}
+	if !strings.HasPrefix(txs[0].ResponsePreview, "line..") {
+		t.Fatalf("preview not sanitized: %q", txs[0].ResponsePreview[:20])
+	}
+}
+
+func TestParseConnectionRequestOnlyAndInvalidPreface(t *testing.T) {
+	client := append([]byte(testpackets.H2ClientPreface), testpackets.H2SettingsFrame()...)
+	client = append(client, testpackets.H2HeadersFrame(5, [][2]string{
+		{":method", "DELETE"}, {":scheme", "http"}, {":authority", "a"}, {":path", "/x"},
+	}, true)...)
+	txs := ParseConnection(client, nil)
+	if len(txs) != 1 || txs[0].Responded || txs[0].StatusCode != 0 || txs[0].Method != "DELETE" {
+		t.Fatalf("unexpected transaction: %+v", txs)
+	}
+	if got := ParseConnection([]byte("GET / HTTP/1.1\r\n\r\n"), nil); len(got) != 0 {
+		t.Fatalf("non-HTTP/2 stream parsed %d transactions", len(got))
+	}
+}
