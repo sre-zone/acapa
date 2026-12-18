@@ -148,8 +148,10 @@ func TestAdvancedSuppressionMatching(t *testing.T) {
 		{name: "entity case-insensitive", sup: model.Suppression{RuleID: "port_scan", MatchType: "entity", Value: "EVIL.EXAMPLE.COM"}, want: true},
 		{name: "cidr match", sup: model.Suppression{RuleID: "port_scan", MatchType: "cidr", Value: "10.0.0.0/8"}, want: true},
 		{name: "cidr miss", sup: model.Suppression{RuleID: "port_scan", MatchType: "cidr", Value: "192.168.0.0/16"}, want: false},
+		{name: "mapped cidr", sup: model.Suppression{RuleID: "port_scan", MatchType: "cidr", Value: "::ffff:10.0.0.0/104"}, want: true},
 		{name: "domain suffix", sup: model.Suppression{RuleID: "port_scan", MatchType: "domain_suffix", Value: "example.com"}, want: true},
 		{name: "domain suffix boundary", sup: model.Suppression{RuleID: "port_scan", MatchType: "domain_suffix", Value: "ample.com"}, want: false},
+		{name: "domain suffix ignores non-domain entities", sup: model.Suppression{RuleID: "port_scan", MatchType: "domain_suffix", Value: "100"}, want: false},
 		{name: "port exact", sup: model.Suppression{RuleID: "port_scan", MatchType: "port", Value: "22"}, want: true},
 		{name: "port range", sup: model.Suppression{RuleID: "port_scan", MatchType: "port", Value: "20-25"}, want: true},
 		{name: "port miss", sup: model.Suppression{RuleID: "port_scan", MatchType: "port", Value: "23"}, want: false},
@@ -168,6 +170,27 @@ func TestAdvancedSuppressionMatching(t *testing.T) {
 	}
 	if suppressedBy(alert, []model.Suppression{{RuleID: "port_scan", MatchType: "cidr", Value: "10.0.0.8/32"}}, now) {
 		t.Errorf("suppressedBy cidr miss = true, want false")
+	}
+}
+
+func TestSuppressionExpiryRange(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		t       time.Time
+		wantErr bool
+	}{
+		{"valid", time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC), false},
+		{"before epoch", time.Date(1969, 12, 31, 0, 0, 0, 0, time.UTC), true},
+		{"exact epoch", time.Unix(0, 0).UTC(), true},
+		{"after max", time.Date(2300, 1, 1, 0, 0, 0, 0, time.UTC), true},
+	} {
+		err := ValidateSuppressionExpiry(&tc.t)
+		if (err != nil) != tc.wantErr {
+			t.Errorf("%s: ValidateSuppressionExpiry = %v, wantErr %v", tc.name, err, tc.wantErr)
+		}
+	}
+	if err := ValidateSuppressionExpiry(nil); err != nil {
+		t.Errorf("nil expiry error = %v", err)
 	}
 }
 ```
@@ -261,6 +284,10 @@ func TestAdvancedSuppressionStore(t *testing.T) {
 	if _, err := s.CreateSuppressionRule(ctx, c.ID, "port_scan", "cidr", "bad", "", nil); err == nil {
 		t.Errorf("invalid cidr succeeded")
 	}
+	pastDate := time.Date(1969, 1, 1, 0, 0, 0, 0, time.UTC)
+	if _, err := s.CreateSuppressionRule(ctx, c.ID, "port_scan", "entity", "x", "", &pastDate); err == nil {
+		t.Errorf("out-of-range expiry succeeded")
+	}
 	clear, err := s.CreateSuppressionRule(ctx, c.ID, "cleartext_credentials", "domain_suffix", "example.com", "", nil)
 	if err != nil {
 		t.Fatal(err)
@@ -353,6 +380,10 @@ func TestAdvancedSuppressionEndpoint(t *testing.T) {
 		`{"rule_id":"port_scan","match_type":"domain_suffix","value":"bad domain"}`), http.StatusBadRequest, "bad_request")
 	wantError(t, callBody(t, h, http.MethodPost, base+"/suppressions",
 		`{"rule_id":"port_scan","match_type":"entity","value":"x","expires_at":"not-a-time"}`), http.StatusBadRequest, "bad_request")
+	wantError(t, callBody(t, h, http.MethodPost, base+"/suppressions",
+		`{"rule_id":"port_scan","match_type":"entity","value":"x","expires_at":"1969-01-01T00:00:00Z"}`), http.StatusBadRequest, "bad_request")
+	wantError(t, callBody(t, h, http.MethodPost, base+"/suppressions",
+		`{"rule_id":"port_scan","match_type":"entity","value":"x","expires_at":"2300-01-01T00:00:00Z"}`), http.StatusBadRequest, "bad_request")
 }
 ```
 
@@ -1949,15 +1980,11 @@ func NormalizeSuppression(matchType, value string) (string, string, error) {
 			return "", "", fmt.Errorf("value is too long (max 512 bytes)")
 		}
 	case model.SuppressionMatchCIDR:
-		raw := strings.TrimSpace(value)
-		if p, err := netip.ParsePrefix(raw); err == nil {
-			value = p.Masked().String()
-		} else if addr, err := netip.ParseAddr(raw); err == nil {
-			addr = addr.Unmap()
-			value = netip.PrefixFrom(addr, addr.BitLen()).Masked().String()
-		} else {
-			return "", "", fmt.Errorf("invalid CIDR %q", value)
+		prefix, err := parseSuppressionCIDR(value)
+		if err != nil {
+			return "", "", err
 		}
+		value = prefix.String()
 	case model.SuppressionMatchDomainSuffix:
 		v := strings.ToLower(strings.TrimSpace(value))
 		v = strings.TrimPrefix(v, "*.")
@@ -1987,6 +2014,38 @@ func NormalizeSuppression(matchType, value string) (string, string, error) {
 		return "", "", fmt.Errorf("invalid match_type %q: want entity, cidr, domain_suffix, port or protocol", matchType)
 	}
 	return mt, value, nil
+}
+
+func parseSuppressionCIDR(value string) (netip.Prefix, error) {
+	raw := strings.TrimSpace(value)
+	var prefix netip.Prefix
+	if p, err := netip.ParsePrefix(raw); err == nil {
+		prefix = p
+	} else if addr, err := netip.ParseAddr(raw); err == nil {
+		addr = addr.Unmap()
+		prefix = netip.PrefixFrom(addr, addr.BitLen())
+	} else {
+		return netip.Prefix{}, fmt.Errorf("invalid CIDR %q", value)
+	}
+	if prefix.Addr().Is4In6() {
+		if prefix.Bits() < 96 {
+			return netip.Prefix{}, fmt.Errorf("invalid CIDR %q", value)
+		}
+		prefix = netip.PrefixFrom(prefix.Addr().Unmap(), prefix.Bits()-96)
+	}
+	return prefix.Masked(), nil
+}
+
+// ValidateSuppressionExpiry rejects timestamps that cannot be represented as positive Unix nanoseconds.
+func ValidateSuppressionExpiry(expiresAt *time.Time) error {
+	if expiresAt == nil || expiresAt.IsZero() {
+		return nil
+	}
+	t := expiresAt.UTC()
+	if !t.After(time.Unix(0, 0).UTC()) || t.After(time.Date(2262, 4, 11, 23, 47, 16, 0, time.UTC)) {
+		return fmt.Errorf("expires_at is out of range")
+	}
+	return nil
 }
 
 func parseSuppressionPort(value string) (int, int, error) {
@@ -2035,7 +2094,7 @@ func matchesSuppression(alert model.Alert, s model.Suppression, now time.Time) b
 			}
 		}
 	case model.SuppressionMatchCIDR:
-		prefix, err := netip.ParsePrefix(s.Value)
+		prefix, err := parseSuppressionCIDR(s.Value)
 		if err != nil {
 			return false
 		}
@@ -2051,6 +2110,9 @@ func matchesSuppression(alert model.Alert, s model.Suppression, now time.Time) b
 			return false
 		}
 		for _, e := range alert.Entities {
+			if !strings.EqualFold(e.Kind, model.EntityDomain) {
+				continue
+			}
 			v := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(e.Value), "."))
 			if v == suffix || strings.HasSuffix(v, "."+suffix) {
 				return true
@@ -2532,6 +2594,9 @@ func (s *Store) CreateSuppressionRule(ctx context.Context, captureID int64, rule
 	if len(note) > 1000 {
 		return nil, fmt.Errorf("note is too long (max 1000 bytes)")
 	}
+	if err := security.ValidateSuppressionExpiry(expiresAt); err != nil {
+		return nil, err
+	}
 	var expiresNS int64
 	if expiresAt != nil && !expiresAt.IsZero() {
 		expiresNS = expiresAt.UTC().UnixNano()
@@ -2953,7 +3018,7 @@ func (a *API) securityAlertTriage(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, triage)
 }
 
-func validateSuppression(ruleID, matchType, value, note string) (string, string, string, string, *Error) {
+func validateSuppression(ruleID, matchType, value, note string, expiresAt *time.Time) (string, string, string, string, *Error) {
 	ruleID = strings.TrimSpace(ruleID)
 	if ruleID == "" || !security.ValidRuleID(ruleID) {
 		return "", "", "", "", badRequest("invalid rule_id %q", ruleID)
@@ -2965,6 +3030,9 @@ func validateSuppression(ruleID, matchType, value, note string) (string, string,
 	note = strings.TrimSpace(note)
 	if len(note) > 1000 {
 		return "", "", "", "", badRequest("note is too long (max 1000 bytes)")
+	}
+	if err := security.ValidateSuppressionExpiry(expiresAt); err != nil {
+		return "", "", "", "", badRequest("%v", err)
 	}
 	return ruleID, mt, normalized, note, nil
 }
@@ -2996,15 +3064,15 @@ func (a *API) createSecuritySuppression(w http.ResponseWriter, r *http.Request) 
 		writeError(w, r, apiErr)
 		return
 	}
-	ruleID, matchType, value, note, apiErr := validateSuppression(req.RuleID, req.MatchType, req.Value, req.Note)
-	if apiErr != nil {
-		writeError(w, r, apiErr)
-		return
-	}
 	var expiresAt *time.Time
 	if req.ExpiresAt != nil && !req.ExpiresAt.IsZero() {
 		t := req.ExpiresAt.Time
 		expiresAt = &t
+	}
+	ruleID, matchType, value, note, apiErr := validateSuppression(req.RuleID, req.MatchType, req.Value, req.Note, expiresAt)
+	if apiErr != nil {
+		writeError(w, r, apiErr)
+		return
 	}
 	sup, err := a.store.CreateSuppressionRule(r.Context(), captureID, ruleID, matchType, value, note, expiresAt)
 	if err != nil {
@@ -9303,3 +9371,12 @@ Expected: PASS（Vitest 25/98；Playwright 26/26 通过，`triage alerts and man
 git add web/src/api/types.ts web/src/api/security.ts web/src/lib/security.ts web/src/lib/security.test.ts web/src/i18n/messages.ts web/src/i18n/messages.test.ts web/src/pages/workspace/Security/index.tsx web/e2e/acceptance.spec.ts
 git commit -m "feat: add advanced suppression controls to security page and e2e"
 ```
+
+### 执行后修订
+
+按 Subagent-driven 方式在 worktree `advanced-suppressions` 执行 2 个任务并 fast-forward 合并到本地 `main`。实现提交：`eae54ee`（Task 1 规范化/匹配/迁移 014/存储与 API 及测试）、`6c19366`（Task 2 安全页高级抑制表单/列/i18n/e2e 扩展）、`6f4e9f3`（终审修复：限制过期时间必须在 1970-01-01T00:00:00Z 之后且不晚于 2262-04-11T23:47:16Z、domain_suffix 仅匹配 domain 实体、IPv4 映射 CIDR 归一/匹配及测试）。任务评审 Task 1 Spec PASS / Quality PASS、Task 2 Spec PASS / Quality PASS；整分支终审 With fixes（2 Important：过期时间越界经 UnixNano 变永久抑制；domain_suffix 误匹配 IP 等非域名实体）→ `6f4e9f3` 修复后定向复审发现精确 epoch 仍被接受 → 修正为 `!t.After(epoch)` 并补测试 → 定向复审 ADDRESSED/READY。合并后 `main` 代码提交 `6f4e9f3`；本计划文件代码块已同步最终实现，spec §17.35 与路线图同步更新。
+
+### 最终验证（合并后 main，`6f4e9f3`）
+
+- 后端：`gofmt -l internal cmd` 无输出，`go vet ./...` 通过，`go test ./...` 全部包通过（顶层 456 个测试 PASS；新增 `TestNormalizeSuppression`、`TestAdvancedSuppressionMatching`、`TestSuppressionExpiryRange`、`TestAdvancedSuppressionStore`、`TestAdvancedSuppressionEndpoint`）。
+- 前端：`npx tsc --noEmit` 通过，Vitest 25 文件/98 测试通过，Playwright 26/26 通过（既有抑制工作流用例含 CIDR+过期高级抑制断言）。
