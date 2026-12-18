@@ -837,7 +837,7 @@ v1 的 6 份计划（后端基础、解析引擎两期、应用层协议、入�
 | 5. 安全分析与研判 | 5a（第 15 份计划）：内置安全诊断规则引擎（9 条规则）、IoC/ATT&CK 映射、态势摘要、资产风险榜与前端安全态势页面；5b-1（第 16 份计划）：研判裁决/备注持久化、抑制规则 CRUD 与报告集成、前端研判抽屉与抑制规则页签；5b-2（第 17 份计划）：案件管理、证据导出（Markdown/JSON）与审计追踪、前端案件/审计页签；5b-3（第 18 份计划）：扩展检测规则（ICMP 扫描/弱 TLS 密码套件/大流量外传）与资产/IoC 置信度评分、前端置信度列 | 5a **已完成**（第 15 份计划，2026-12-17 合并，提交 `15b06d1`）；5b-1 **已完成**（第 16 份计划，2026-12-17 合并，提交 `e25b54f`）；5b-2 **已完成**（第 17 份计划，2026-12-17 合并，提交 `9d1adb4`）；5b-3 **已完成**（第 18 份计划，2026-12-17 合并，提交 `945c9dc`） |
 | 6. 报告与平台能力 | 6a（第 19 份计划）：综合报告导出（Markdown/HTML/JSON/CSV/pcap/IoC）与前端分析报告页；6b-1（第 20 份计划）：工作区换文件、顶部吞吐缩略时间轴、帮助页面；6b-2a（第 21 份计划）：i18n 基础设施、语言切换与首页/工作区壳层翻译；6b-2b（第 22 份计划）：数据包工作台与流量分析页面翻译（总览/数据包/协议分层/会话端点/流/图表/拓扑）；6b-2c-1（第 23 份计划）：共享标签/格式化辅助与主机清单/分析报告/帮助页面翻译；6b-2c-2（第 24 份计划）：应用层页面（DNS/HTTP/TLS/凭据/文件）翻译；6b-2c-3（第 25 份计划）：安全态势页翻译、本地化选项切换与全站语言验收；6c-1（第 26 份计划）：TLS 密钥导入与 TLS 1.2/1.3 AES-GCM 解密（密钥管理 API、解密报告与 TLS 页解密面板）；6c-2（第 27 份计划）：HTTP/2 明文还原（HPACK 解码与 HTTP/2 事务）；6c-3（第 28 份计划）：pcapng DSB 密钥块与 ChaCha20-Poly1305 TLS 解密 | 6a **已完成**（第 19 份计划，2026-12-17 合并，提交 `59ead4a`）；6b-1 **已完成**（第 20 份计划，2026-12-17 合并，提交 `e9fdbf9`）；6b-2a **已完成**（第 21 份计划，2026-12-17 合并，提交 `919c9d0`）；6b-2b **已完成**（第 22 份计划，2026-12-17 合并，提交 `5526255`）；6b-2c-1 **已完成**（第 23 份计划，2026-12-17 合并，提交 `bfbf9fc`）；6b-2c-2 **已完成**（第 24 份计划，2026-12-17 合并，提交 `b7ad62c`）；6b-2c-3 **已完成**（第 25 份计划，2026-12-17 合并，提交 `6678036`）；6c-1 **已完成**（第 26 份计划，2026-12-18 合并，提交 `7595d12`）；6c-2 **已完成**（第 27 份计划，2026-12-18 合并，提交 `3d7f89e`）；6c-3 **已完成**（第 28 份计划，2026-12-18 合并，提交 `3f38b67`） |
 | 7. PacketLens 对标补全 | 6d-1（第 29 份计划）：HTTP/1.1 流式还原、响应体解压/预览与解密流量回灌 HTTP 事务；6d-2a（第 30 份计划）：HTTP 敏感信息提取扩展与解密 HTTP/1.1 凭据/文件/安全回灌；6d-2b（第 31 份计划）：Telnet/SMTP/POP3/IMAP/IRC/Redis/SNMP/RADIUS/MQTT/LDAP 凭据与 TFTP/SMB 文件提取；6d-3（第 32 份计划）：GeoIP/ASN、本地 IoC 库/白名单与威胁情报页面；6d-4（第 33 份计划）：40+ 安全诊断规则扩充；6d-5（第 34 份计划）：Snoop 容器、正则显示过滤器与 IoC/资产 CSV 导出 | 6d-1 **已完成**（第 29 份计划，2026-12-18 合并，提交 `70395ad`）；6d-2a **已完成**（第 30 份计划，2026-12-18 合并，提交 `8418c40`）；6d-2b **已完成**（第 31 份计划，2026-12-18 合并，提交 `422b9f7`）；6d-3 **已完成**（第 32 份计划，2026-12-18 合并，提交 `aad76af`）；6d-4 **已完成**（第 33 份计划，2026-12-18 合并，提交 `68eaf35`）；6d-5 **已完成**（第 34 份计划，2026-12-18 合并，提交 `f6f8b67`） |
-| 8. PacketLens 深度对标（2026-12-18） | P0-1 行为分析（第 35 份计划）：信标回连/长连接统计检测；P0-2 HTTP/2 明文取证回灌（第 36 份计划）；P0-3 指标级裁决（第 37 份计划）、证据清单与抑制增强；P1-1 MMDB GeoIP/ASN；P1-2 TLS JA3S/PQC/国密；P2 协议树扩展（不做性能优化） | P0-1 **已完成**（第 35 份计划，2026-12-18 合并，提交 `4e8ad3c`）；P0-2 **已完成**（第 36 份计划，2026-12-18 合并，提交 `014285f`）；P0-3a 指标裁决 **已完成**（第 37 份计划，2026-12-18 合并，提交 `34d293c`）；P0-3b 证据清单 **已完成**（第 38 份计划，2026-12-18 合并，提交 `a83dfa1`）；P1-1 原生 MMDB GeoIP/ASN **已完成**（第 39 份计划，2026-12-18 合并，提交 `5aacaa7`）；P1-2 TLS JA3S/PQC/国密 **已完成**（第 40 份计划，2026-12-18 合并，提交 `462f134`）；P1-3 抑制规则增强 **已完成**（第 41 份计划，2026-12-18 合并，提交 `6f4e9f3`）；P2 协议树扩展待规划 |
+| 8. PacketLens 深度对标（2026-12-18） | P0-1 行为分析（第 35 份计划）：信标回连/长连接统计检测；P0-2 HTTP/2 明文取证回灌（第 36 份计划）；P0-3 指标级裁决（第 37 份计划）、证据清单与抑制增强；P1-1 MMDB GeoIP/ASN；P1-2 TLS JA3S/PQC/国密；P2 协议树扩展（不做性能优化） | P0-1 **已完成**（第 35 份计划，2026-12-18 合并，提交 `4e8ad3c`）；P0-2 **已完成**（第 36 份计划，2026-12-18 合并，提交 `014285f`）；P0-3a 指标裁决 **已完成**（第 37 份计划，2026-12-18 合并，提交 `34d293c`）；P0-3b 证据清单 **已完成**（第 38 份计划，2026-12-18 合并，提交 `a83dfa1`）；P1-1 原生 MMDB GeoIP/ASN **已完成**（第 39 份计划，2026-12-18 合并，提交 `5aacaa7`）；P1-2 TLS JA3S/PQC/国密 **已完成**（第 40 份计划，2026-12-18 合并，提交 `462f134`）；P1-3 抑制规则增强 **已完成**（第 41 份计划，2026-12-18 合并，提交 `6f4e9f3`）；P2 协议树扩展 **计划已编写**（第 42 份计划，2026-12-18，待执行） |
 
 ### 17.1 阶段 1：解析事实与数据模型扩展
 
@@ -2133,4 +2133,30 @@ TCP 异常以方向流 `(src_ip, src_port, dst_ip, dst_port)` 为状态单位，
 #### 17.35.4 本阶段限制
 
 - 端口/协议匹配基于告警 `Filter` 文本解析（`(tcp.|udp.)?port==N` 与过滤器 token 前缀）而非包级五元组；不解析过滤器中的端口区间表达式；`domain_suffix` 仅匹配 `kind=domain` 的告警实体，不匹配标题/URL 主机以外的派生字段；过期时间必须在 `1970-01-01T00:00:00Z` 之后且不晚于 `2262-04-11T23:47:16Z`，无定时清理/自动删除，仅匹配时判定；无时区本地输入（要求 RFC3339，UTC 推荐）；无迁移回填 `match_type`（旧行默认 entity）；IPv4 映射 CIDR 归一为 IPv4 前缀；无审计查看新字段展示；无鉴权。
+
+### 17.36 PacketLens 深度对标（P2）：协议树扩展（第 42 份计划）
+
+本阶段按 P2 清单扩展协议树覆盖（不做性能优化）：为 gopacket 仅留作载荷的 QUIC、SMB、MQTT、MySQL、PostgreSQL、Syslog、NBNS 以及 FTP/SMTP/POP3/IMAP/IRC/Redis 行协议增加识别层、字段解码、服务名与 Info 摘要，前端无需业务改动并新增第 27 个 Playwright 验收。**不新增依赖，无数据库迁移**；既有协议解码与服务映射保持兼容；无鉴权。
+
+#### 17.36.1 新层类型、检测与解码器（`internal/prototree`）
+
+- `app_extra.go` 定义新层类型（从 `3100` 起）：`LayerTypeQUIC/SMB/MQTT/MySQL/PostgreSQL/Syslog/NBNS/FTP/SMTP/POP3/IMAP/IRC/Redis` 与同名构造器；`extraTCPLayer/extraUDPLayer` 仅在既定端口且载荷特征成立时返回层，否则保持 `Data`。
+- 检测规则：TCP 445/139 SMB（NetBIOS 长度前缀或直接 `\xfeSMB`/`\xffSMB`）、1883 MQTT（类型 1–14 且剩余长度 varint 合法）、3306 MySQL（3 字节小端长度 ≤ 剩余载荷）、5432 PostgreSQL（Startup 3.0/SSLRequest 或 `[A-Z]` 消息长度合法）、21 FTP / 25、587 SMTP / 110 POP3 / 143 IMAP / 6667 IRC / 6379 Redis 可打印行（Redis 另接受 `*N` 数组）；UDP 443/8443 QUIC（长头版本非零或短头固定位 `0x40`）、514 Syslog（`<数字>` PRI）、137 NBNS（≥12 字节）。
+- 解码器（`builder` 字段，带上限/边界检查）：QUIC 头形式/版本/DCID/SCID；SMB NetBIOS 长度/协议 ID/状态/SMB2 命令与消息 ID；MQTT 类型/标志/剩余长度/CONNECT 协议名与等级/PUBLISH 主题；MySQL 长度/序列/命令（COM_QUERY 等/Handshake）；PostgreSQL Startup/SSLRequest/消息类型/Query；Syslog 优先级/设施/严重级别/消息；NBNS 事务/标志/查询名；行协议首行/命令。
+- Info 摘要：`QUIC Long Header, Version 0x%08x`/`QUIC Short Header`、`SMB2 <Command> (0x%08x)`/`SMB1`、`MQTT CONNECT`/`MQTT PUBLISH <topic>`/`MQTT <TYPE>`、`MySQL <label>`、`PostgreSQL Startup|SSLRequest|Query: <text>|<message>`、`Syslog [<severity>] <text>`、`NBNS Query <name>`/`NBNS Response`、`<FTP|SMTP|POP3|IMAP|IRC|Redis> <first line>`；对应缩写加入 `ownSummary`。
+- `applayers.go` 在 TLS/HTTP/mDNS 判定后调用额外检测；`names.go` 注册显示名/短名/缩写（如 `pgsql`、`nbns`）。
+
+#### 17.36.2 服务映射与测试（`internal/decode`、`internal/prototree`）
+
+- `decode/facts.go` `serviceLayers` 增加 13 个新层对应服务名（`quic/smb/mqtt/mysql/postgresql/syslog/nbns/ftp/smtp/pop3/imap/irc/redis`）；`servicePorts` 137 改为 `nbns`，新增 587 `smtp`、1883 `mqtt`、6667 `irc`；既有 53/5353/80/443 等映射不变。
+- 测试：`TestApplicationLayersExtraProtocols`（13 种协议层识别 + 5 类同端口非协议字节不误判）、`TestExtraApplicationProtocols`（16 个协议/方向用例的 Protocol/Service/Layers/Info 与 MQTT/非 QUIC 边界）；既有 prototree/decode 测试与 fuzz 全部保留。
+
+#### 17.36.3 夹具与第 27 个验收（`web/e2e`）
+
+- `fixtures.ts` 新增 `buildExtraProtocolsPcap()`（8 帧：QUIC UDP/443 长头、SMB2 TCP/445 NetBIOS、MQTT CONNECT TCP/1883、MySQL COM_QUERY TCP/3306、PostgreSQL Startup TCP/5432、Syslog UDP/514、NBNS Query UDP/137、FTP USER TCP/21）。
+- 第 27 个验收 `decode additional application protocols in packet list and tree`：上传 `extra-protocols.pcap`（8 包）→ 数据包页 8 行包含 8 个协议名及固定 Info；点击 `MQTT CONNECT` 行进入包详情，协议树显示 `MQTT`、`Packet Type: CONNECT`、`Remaining Length: 14`；既有 26 个验收保留。
+
+#### 17.36.4 本阶段限制
+
+- 仅按固定端口与首段载荷启发式识别，不处理非标准端口、TCP 分片重组后的跨段消息或 TLS 加密内容；MySQL/PostgreSQL/SMB2 仅解析头部/命令级字段，不解析完整会话、认证或文件内容；MQTT 仅解析固定头与 CONNECT/PUBLISH 基础字段；QUIC 不解密/不解析帧与加密载荷；Redis 仅首行摘要；行协议仅首行；新增协议不产生凭据/文件/安全告警；按 P2 要求不做性能优化（逐包反射/字段构建保持现状）；无鉴权。
 
