@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
-import { buildBeaconPcap, buildCredsPcap, buildDemoPcap, buildSnoopPcap, buildDSBChaChaPcapng, buildExtendedPcap, buildFlowsPcap, buildHostsPcap, buildHTTP2Pcap, buildMMDBASN, buildMMDBCountry, buildProtocolsPcap, buildSecurityPcap, buildTLSDecryptPcap, buildTLSHTTP1ForensicsPcap, buildTLSHTTP1GzipPcap, buildTLSPcap, HTTP2_KEYLOG, TLS_DECRYPT_KEYLOG, TLS_HTTP1_FORENSICS_KEYLOG, TLS_HTTP1_GZIP_KEYLOG } from './fixtures';
+import { buildBeaconPcap, buildCredsPcap, buildDemoPcap, buildSnoopPcap, buildDSBChaChaPcapng, buildExtendedPcap, buildFlowsPcap, buildHostsPcap, buildHTTP2Pcap, buildMMDBASN, buildMMDBCountry, buildProtocolsPcap, buildSecurityPcap, buildTLSDecryptPcap, buildTLSHTTP1ForensicsPcap, buildTLSHTTP1GzipPcap, buildTLSCryptoPcap, buildTLSPcap, HTTP2_KEYLOG, TLS_DECRYPT_KEYLOG, TLS_HTTP1_FORENSICS_KEYLOG, TLS_HTTP1_GZIP_KEYLOG } from './fixtures';
 
 test('upload, browse, link tree and hex, and delete a capture', async ({ page }) => {
   await page.goto('/');
@@ -1837,4 +1837,36 @@ test('detect periodic beacon behavior', async ({ page }) => {
   await expect(beacon).toHaveCount(1);
   await expect(beacon).toContainText('高危');
   await expect(beacon).toContainText('T1071');
+});
+
+test('detect PQC and ShangMi TLS handshakes', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'tls-crypto.pcap',
+    mimeType: 'application/vnd.tcpdump.pcap',
+    buffer: buildTLSCryptoPcap(),
+  });
+  const row = page.locator('tr', { hasText: 'tls-crypto.pcap' });
+  await expect(row).toBeVisible();
+  await expect(row).toContainText('4', { timeout: 15_000 });
+  await row.getByRole('button', { name: '打开' }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/overview$/);
+
+  const nav = page.locator('.workspace-view-switch');
+  await nav.getByText('TLS / 证书', { exact: true }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/app\/tls$/);
+  const tlsCard = page.locator('.ant-card', { hasText: 'TLS 分析' });
+  await expect(tlsCard.locator('.kpi-grid')).toContainText('PQC 握手');
+  await expect(tlsCard.locator('.kpi-grid')).toContainText('国密握手');
+  const rows = tlsCard.locator('.packet-table tbody tr.ant-table-row');
+  await expect(rows).toHaveCount(2);
+  const pqcRow = rows.filter({ hasText: 'pqc.example' });
+  await expect(pqcRow).toContainText('X25519MLKEM768');
+  await expect(pqcRow).toContainText('PQC');
+  await expect(pqcRow).toContainText('15af977ce25de452b96affa2addb1036');
+  const smRow = rows.filter({ hasText: 'sm.example' });
+  await expect(smRow).toContainText('curveSM2');
+  await expect(smRow).toContainText('国密');
+  await expect(smRow).toContainText('0x00c6');
+  await expect(smRow).toContainText('5d6883ba3e9763ab4fd750f5ca55e50c');
 });

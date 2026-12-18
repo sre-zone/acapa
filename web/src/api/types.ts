@@ -351,6 +351,10 @@ export interface TLSSession {
   alpn: string;
   ja3: string;
   ja4: string;
+  ja3s: string;
+  key_exchange: string;
+  pqc_support: boolean;
+  sm_support: boolean;
   client_seq: number;
   server_seq: number;
   client_ts: string | null;
@@ -366,6 +370,8 @@ export interface TLSSummary {
   orphans: number;
   unique_sni: number;
   old_versions: number;
+  pqc_sessions: number;
+  sm_sessions: number;
 }
 
 export interface TLSReport {

@@ -1313,3 +1313,86 @@ export function buildMMDBCountry(): Buffer {
 export function buildMMDBASN(): Buffer {
   return Buffer.from(MMDB_ASN_FIXTURE_BASE64, 'base64');
 }
+
+function tlsCryptoClientHello(sniName: string, ciphers: number[], groups: number[], sigAlgs: number[]): Buffer {
+  const sniRaw = Buffer.from(sniName, 'ascii');
+  const sniList = Buffer.alloc(5);
+  sniList.writeUInt16BE(sniRaw.length + 3, 0);
+  sniList[2] = 0;
+  sniList.writeUInt16BE(sniRaw.length, 3);
+  const sni = tlsExtension(0, Buffer.concat([sniList, sniRaw]));
+  const groupsBody = Buffer.alloc(2 + groups.length * 2);
+  groupsBody.writeUInt16BE(groups.length * 2, 0);
+  groups.forEach((g, i) => groupsBody.writeUInt16BE(g, 2 + i * 2));
+  const sigBody = Buffer.alloc(2 + sigAlgs.length * 2);
+  sigBody.writeUInt16BE(sigAlgs.length * 2, 0);
+  sigAlgs.forEach((v, i) => sigBody.writeUInt16BE(v, 2 + i * 2));
+  const versions = tlsExtension(43, Buffer.from([4, 0x03, 0x04, 0x03, 0x03]));
+  const extensions = Buffer.concat([sni, tlsExtension(10, groupsBody), tlsExtension(13, sigBody), versions]);
+  const body = Buffer.alloc(2 + 32 + 1 + 2 + ciphers.length * 2 + 1 + 1 + 2);
+  body.writeUInt16BE(0x0303, 0);
+  body[34] = 0;
+  body.writeUInt16BE(ciphers.length * 2, 35);
+  ciphers.forEach((c, i) => body.writeUInt16BE(c, 37 + i * 2));
+  body[37 + ciphers.length * 2] = 1;
+  body[38 + ciphers.length * 2] = 0;
+  body.writeUInt16BE(extensions.length, 39 + ciphers.length * 2);
+  return tlsRecord(tlsHandshake(1, Buffer.concat([body, extensions])));
+}
+
+function tlsCryptoServerHello(cipher: number, group: number): Buffer {
+  const helloBody = Buffer.alloc(2 + 32 + 1 + 2 + 1 + 2);
+  helloBody.writeUInt16BE(0x0303, 0);
+  helloBody[34] = 0;
+  helloBody.writeUInt16BE(cipher, 35);
+  helloBody[37] = 0;
+  const keyShare = Buffer.alloc(6);
+  keyShare.writeUInt16BE(group, 0);
+  keyShare.writeUInt16BE(2, 2);
+  keyShare[4] = 1;
+  keyShare[5] = 2;
+  const extensions = Buffer.concat([
+    tlsExtension(43, Buffer.from([0x03, 0x04])),
+    tlsExtension(51, keyShare),
+  ]);
+  helloBody.writeUInt16BE(extensions.length, 38);
+  return tlsRecord(tlsHandshake(2, Buffer.concat([helloBody, extensions])));
+}
+
+export function buildTLSCryptoPcap(): Buffer {
+  const baseSeconds = Math.floor(Date.UTC(2026, 6, 29, 11, 58, 42) / 1000);
+  const globalHeader = Buffer.alloc(24);
+  globalHeader.writeUInt32LE(0xa1b2c3d4, 0);
+  globalHeader.writeUInt16LE(2, 4);
+  globalHeader.writeUInt16LE(4, 6);
+  globalHeader.writeUInt32LE(0, 12);
+  globalHeader.writeUInt32LE(65535, 16);
+  globalHeader.writeUInt32LE(1, 20);
+  const clientIP = ipv4(10, 0, 0, 1);
+  const serverIP = ipv4(10, 0, 0, 2);
+  const frame = (src: Buffer, dst: Buffer, sport: number, dport: number, seq: number, payload: Buffer, id: number) => {
+    const tcp = tcpHeader(sport, dport, seq, 0x18);
+    const ip = ipv4Header(6, src, dst, 20 + tcp.length + payload.length, id);
+    return ethernet(Buffer.concat([ip, tcp, payload]));
+  };
+  const pqcClient = tlsCryptoClientHello('pqc.example', [0x1301, 0x1302], [0x11ec, 0x001d], [0x0904, 0x0403]);
+  const pqcServer = tlsCryptoServerHello(0x1302, 0x11ec);
+  const smClient = tlsCryptoClientHello('sm.example', [0x00c6], [0x0029], [0x0708]);
+  const smServer = tlsCryptoServerHello(0x00c6, 0x0029);
+  const frames = [
+    frame(clientIP, serverIP, 41000, 443, 1000, pqcClient, 1),
+    frame(serverIP, clientIP, 443, 41000, 2000, pqcServer, 2),
+    frame(clientIP, serverIP, 41001, 443, 3000, smClient, 3),
+    frame(serverIP, clientIP, 443, 41001, 4000, smServer, 4),
+  ];
+  const records: Buffer[] = [globalHeader];
+  frames.forEach((data, index) => {
+    const header = Buffer.alloc(16);
+    header.writeUInt32LE(baseSeconds + index + 1, 0);
+    header.writeUInt32LE(0, 4);
+    header.writeUInt32LE(data.length, 8);
+    header.writeUInt32LE(data.length, 12);
+    records.push(header, data);
+  });
+  return Buffer.concat(records);
+}

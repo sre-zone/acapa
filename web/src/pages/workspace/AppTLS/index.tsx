@@ -181,6 +181,20 @@ export default function AppTLS() {
     { title: 'ALPN', key: 'alpn', width: 90, render: (_, tx) => <span className="mono">{tx.alpn || '—'}</span> },
     { title: 'JA3', key: 'ja3', width: 130, ellipsis: true, render: (_, tx) => <span className="mono" title={tx.ja3}>{tx.ja3 || '—'}</span> },
     { title: 'JA4', key: 'ja4', ellipsis: true, render: (_, tx) => <span className="mono" title={tx.ja4}>{tx.ja4 || '—'}</span> },
+    { title: 'JA3S', key: 'ja3s', width: 130, ellipsis: true, render: (_, tx) => <span className="mono" title={tx.ja3s}>{tx.ja3s || '—'}</span> },
+    { title: t('app.tls.col.keyExchange'), key: 'keyExchange', width: 150, ellipsis: true, render: (_, tx) => <span className="mono" title={tx.key_exchange}>{tx.key_exchange || '—'}</span> },
+    {
+      title: t('app.tls.col.crypto'),
+      key: 'crypto',
+      width: 130,
+      render: (_, tx) => (
+        <span>
+          {tx.pqc_support && <Tag color="purple" style={{ marginInlineEnd: 4 }}>{t('app.tls.tag.pqc')}</Tag>}
+          {tx.sm_support && <Tag color="gold" style={{ marginInlineEnd: 0 }}>{t('app.tls.tag.sm')}</Tag>}
+          {!tx.pqc_support && !tx.sm_support ? '—' : null}
+        </span>
+      ),
+    },
     { title: t('app.col.result'), key: 'state', width: 90, render: (_, tx) => sessionState(tx) },
   ];
 
@@ -310,6 +324,8 @@ export default function AppTLS() {
           <div className="kpi-card"><div className="kpi-label">{t('app.tls.kpi.orphans')}</div><div className="kpi-value mono">{formatCount(summary.orphans)}</div></div>
           <div className="kpi-card"><div className="kpi-label">{t('app.tls.kpi.uniqueSni')}</div><div className="kpi-value mono">{formatCount(summary.unique_sni)}</div></div>
           <div className="kpi-card"><div className="kpi-label">{t('app.tls.kpi.oldVersions')}</div><div className="kpi-value mono">{formatCount(summary.old_versions)}</div></div>
+          <div className="kpi-card"><div className="kpi-label">{t('app.tls.kpi.pqc')}</div><div className="kpi-value mono">{formatCount(summary.pqc_sessions)}</div></div>
+          <div className="kpi-card"><div className="kpi-label">{t('app.tls.kpi.sm')}</div><div className="kpi-value mono">{formatCount(summary.sm_sessions)}</div></div>
           <div className="kpi-card"><div className="kpi-label">{t('app.tls.kpi.certTotal')}</div><div className="kpi-value mono">{formatCount(certQuery.data?.total ?? 0)}</div></div>
           <div className="kpi-card"><div className="kpi-label">{t('app.tls.kpi.selfSigned')}</div><div className="kpi-value mono">{formatCount(certQuery.data?.self_signed ?? 0)}</div></div>
         </div>

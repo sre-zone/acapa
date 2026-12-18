@@ -49,6 +49,8 @@ describe('i18n messages', () => {
     expect(translate('zh', 'security.rule.http_sql_injection')).toBe('HTTP SQL 注入尝试');
     expect(translate('en', 'security.rule.http_sql_injection')).toBe('HTTP SQL Injection Attempt');
     expect(translate('en', 'report.format.markdown.label')).toBe('Export Markdown');
+    expect(translate('en', 'app.tls.tag.sm')).toBe('ShangMi');
+    expect(translate('zh', 'app.tls.col.keyExchange')).toBe('密钥交换');
     expect(translate('en', 'hosts.dhcp.discover')).toBe('Discover');
     expect(translate('en', 'help.filter.tcp')).toBe('All TCP packets');
     expect(translate('zh', 'help.title')).toBe('使用帮助');
