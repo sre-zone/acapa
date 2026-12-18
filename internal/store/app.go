@@ -190,11 +190,22 @@ func httpConnectionKey(srcIP string, srcPort *uint16, dstIP string, dstPort *uin
 	return b + "|" + a
 }
 
-// HTTPReport pairs HTTP requests and responses per TCP connection and summarizes the result.
+// HTTPReport pairs HTTP requests and responses per TCP connection, preferring reassembled HTTP/1.x flows (including TLS-decrypted traffic) and falling back to stored single-packet messages.
 func (s *Store) HTTPReport(ctx context.Context, captureID int64, limit, offset int) (*model.HTTPReport, error) {
 	out := &model.HTTPReport{Items: []model.HTTPTransaction{}}
 	if err := s.captureExists(ctx, captureID); err != nil {
 		return out, err
+	}
+	flowItems, flowSummary, found, err := s.httpReportFromFlows(ctx, captureID)
+	if err != nil {
+		return out, err
+	}
+	if found {
+		out.Total = int64(len(flowItems))
+		out.Summary = flowSummary
+		start, end := paginate(len(flowItems), limit, offset)
+		out.Items = append(out.Items, flowItems[start:end]...)
+		return out, nil
 	}
 	rows, err := s.db.QueryContext(ctx, `SELECT seq, ts_ns, src_ip, dst_ip, src_port, dst_port, is_request, method, uri,
 			version, host, status_code, reason, content_type, content_length, user_agent, body_len

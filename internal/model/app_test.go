@@ -67,6 +67,7 @@ func TestAppReportJSON(t *testing.T) {
 	for _, fragment := range []string{
 		`"client_port":1234`, `"server_port":80`, `"method":"GET"`, `"status_code":200`, `"duration_ms":12.25`,
 		`"request_body_len":0`, `"status_4xx":0`, `"matched":1`,
+		`"encrypted":false`, `"response_preview":""`,
 	} {
 		if !strings.Contains(string(got), fragment) {
 			t.Errorf("HTTP report JSON %s is missing %s", got, fragment)

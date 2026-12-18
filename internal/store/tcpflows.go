@@ -48,6 +48,8 @@ type tcpFlowAccum struct {
 	bIP        string
 	bPort      uint16
 	firstSeq   int64
+	firstTSNs  int64
+	lastTSNs   int64
 	segsAB     []flow.TCPSegment
 	segsBA     []flow.TCPSegment
 	inputBytes [2]int
@@ -55,18 +57,20 @@ type tcpFlowAccum struct {
 
 // tcpFlow is one reassembled bidirectional TCP connection with canonical endpoints.
 type tcpFlow struct {
-	aIP      string
-	aPort    uint16
-	bIP      string
-	bPort    uint16
-	firstSeq int64
-	streamAB []byte
-	streamBA []byte
+	aIP       string
+	aPort     uint16
+	bIP       string
+	bPort     uint16
+	firstSeq  int64
+	firstTSNs int64
+	lastTSNs  int64
+	streamAB  []byte
+	streamBA  []byte
 }
 
 // collectTCPFlows reassembles every TCP connection of a capture within per-direction and global input budgets.
 func (s *Store) collectTCPFlows(ctx context.Context, captureID int64, linkType uint32) ([]tcpFlow, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT p.seq, p.src_ip, p.dst_ip, p.src_port, p.dst_port, d.raw
+	rows, err := s.db.QueryContext(ctx, `SELECT p.seq, p.ts_ns, p.src_ip, p.dst_ip, p.src_port, p.dst_port, d.raw
 		FROM packets p JOIN packet_details d ON d.packet_id = p.id
 		WHERE p.capture_id = ? AND p.transport = 'TCP' AND p.network IN ('IPv4', 'IPv6')
 			AND p.malformed = 0 AND p.payload_len > 0
@@ -80,11 +84,12 @@ func (s *Store) collectTCPFlows(ctx context.Context, captureID int64, linkType u
 	for rows.Next() {
 		var (
 			seq              int64
+			tsNS             int64
 			srcIP, dstIP     string
 			srcPort, dstPort sql.NullInt64
 			raw              []byte
 		)
-		if err := rows.Scan(&seq, &srcIP, &dstIP, &srcPort, &dstPort, &raw); err != nil {
+		if err := rows.Scan(&seq, &tsNS, &srcIP, &dstIP, &srcPort, &dstPort, &raw); err != nil {
 			return nil, fmt.Errorf("scan TCP flow packet of capture %d: %w", captureID, err)
 		}
 		if !srcPort.Valid || !dstPort.Valid {
@@ -118,6 +123,12 @@ func (s *Store) collectTCPFlows(ctx context.Context, captureID int64, linkType u
 		}
 		totalRetained += len(segment.Payload)
 		acc.inputBytes[dir] += len(segment.Payload)
+		if acc.firstTSNs == 0 || (tsNS > 0 && tsNS < acc.firstTSNs) {
+			acc.firstTSNs = tsNS
+		}
+		if tsNS > acc.lastTSNs {
+			acc.lastTSNs = tsNS
+		}
 		seqStart := segment.TCPSeq
 		if segment.SYN {
 			seqStart++
@@ -138,7 +149,8 @@ func (s *Store) collectTCPFlows(ctx context.Context, captureID int64, linkType u
 		streamBA, _ := flow.ReassembleTCP(acc.segsBA, flow.MaxStreamBytes)
 		flows = append(flows, tcpFlow{
 			aIP: acc.aIP, aPort: acc.aPort, bIP: acc.bIP, bPort: acc.bPort,
-			firstSeq: acc.firstSeq, streamAB: streamAB, streamBA: streamBA,
+			firstSeq: acc.firstSeq, firstTSNs: acc.firstTSNs, lastTSNs: acc.lastTSNs,
+			streamAB: streamAB, streamBA: streamBA,
 		})
 	}
 	sort.Slice(flows, func(i, j int) bool {

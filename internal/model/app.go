@@ -114,6 +114,8 @@ type HTTPTransaction struct {
 	ResponseBodyLen int       `json:"response_body_len"`
 	DurationMS      float64   `json:"duration_ms"`
 	Responded       bool      `json:"responded"`
+	Encrypted       bool      `json:"encrypted"`
+	ResponsePreview string    `json:"response_preview"`
 }
 
 type HTTPSummary struct {
