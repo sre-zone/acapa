@@ -24,6 +24,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"net"
 	"net/netip"
@@ -159,47 +160,37 @@ func (s *Store) ClearGeoIP(ctx context.Context) error {
 	return nil
 }
 
-func (s *Store) loadIntelLists(ctx context.Context) ([]intel.IoCInput, []intel.IoCInput, intel.GeoDB, model.IntelLibraries, error) {
-	var libs model.IntelLibraries
-	load := func(table string) ([]intel.IoCInput, error) {
-		rows, err := s.db.QueryContext(ctx, `SELECT kind, value FROM `+table+` ORDER BY id`)
-		if err != nil {
-			return nil, fmt.Errorf("query %s: %w", table, err)
-		}
-		defer rows.Close()
-		var out []intel.IoCInput
-		for rows.Next() {
-			var e intel.IoCInput
-			if err := rows.Scan(&e.Kind, &e.Value); err != nil {
-				return nil, fmt.Errorf("scan %s: %w", table, err)
-			}
-			out = append(out, e)
-		}
-		if err := rows.Err(); err != nil {
-			return nil, fmt.Errorf("query %s: %w", table, err)
-		}
-		return out, nil
-	}
-	iocs, err := load("intel_iocs")
+func (s *Store) loadIoCList(ctx context.Context, table string) ([]intel.IoCInput, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT kind, value FROM `+table+` ORDER BY id`)
 	if err != nil {
-		return nil, nil, intel.GeoDB{}, libs, err
+		return nil, fmt.Errorf("query %s: %w", table, err)
 	}
-	allow, err := load("intel_allowlist")
-	if err != nil {
-		return nil, nil, intel.GeoDB{}, libs, err
+	defer rows.Close()
+	var out []intel.IoCInput
+	for rows.Next() {
+		var e intel.IoCInput
+		if err := rows.Scan(&e.Kind, &e.Value); err != nil {
+			return nil, fmt.Errorf("scan %s: %w", table, err)
+		}
+		out = append(out, e)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("query %s: %w", table, err)
+	}
+	return out, nil
+}
+
+func (s *Store) loadGeoEntries(ctx context.Context) ([]intel.GeoEntry, error) {
 	geoRows, err := s.db.QueryContext(ctx, `SELECT cidr, country, country_code, asn, org FROM intel_geo ORDER BY id`)
 	if err != nil {
-		return nil, nil, intel.GeoDB{}, libs, fmt.Errorf("query intel_geo: %w", err)
+		return nil, fmt.Errorf("query intel_geo: %w", err)
 	}
 	defer geoRows.Close()
 	var geoEntries []intel.GeoEntry
 	for geoRows.Next() {
-		var (
-			cidr, country, code, asn, org string
-		)
+		var cidr, country, code, asn, org string
 		if err := geoRows.Scan(&cidr, &country, &code, &asn, &org); err != nil {
-			return nil, nil, intel.GeoDB{}, libs, fmt.Errorf("scan intel_geo: %w", err)
+			return nil, fmt.Errorf("scan intel_geo: %w", err)
 		}
 		prefix, err := parsePrefixText(cidr)
 		if err != nil {
@@ -208,15 +199,35 @@ func (s *Store) loadIntelLists(ctx context.Context) ([]intel.IoCInput, []intel.I
 		geoEntries = append(geoEntries, intel.GeoEntry{Prefix: prefix, Country: country, CountryCode: code, ASN: asn, Org: org})
 	}
 	if err := geoRows.Err(); err != nil {
-		return nil, nil, intel.GeoDB{}, libs, fmt.Errorf("query intel_geo: %w", err)
+		return nil, fmt.Errorf("query intel_geo: %w", err)
+	}
+	return geoEntries, nil
+}
+
+func (s *Store) loadIntelLists(ctx context.Context) ([]intel.IoCInput, []intel.IoCInput, intel.GeoDB, model.IntelLibraries, error) {
+	var libs model.IntelLibraries
+	iocs, err := s.loadIoCList(ctx, "intel_iocs")
+	if err != nil {
+		return nil, nil, intel.GeoDB{}, libs, err
+	}
+	allow, err := s.loadIoCList(ctx, "intel_allowlist")
+	if err != nil {
+		return nil, nil, intel.GeoDB{}, libs, err
+	}
+	geoEntries, err := s.loadGeoEntries(ctx)
+	if err != nil {
+		return nil, nil, intel.GeoDB{}, libs, err
 	}
 	libs = model.IntelLibraries{IoCs: int64(len(iocs)), Allowlist: int64(len(allow)), GeoIP: int64(len(geoEntries))}
 	return iocs, allow, intel.NewGeoDB(geoEntries), libs, nil
 }
 
 func (s *Store) geoDB(ctx context.Context) (intel.GeoDB, error) {
-	_, _, geo, _, err := s.loadIntelLists(ctx)
-	return geo, err
+	geoEntries, err := s.loadGeoEntries(ctx)
+	if err != nil {
+		return intel.GeoDB{}, err
+	}
+	return intel.NewGeoDB(geoEntries), nil
 }
 
 func parsePrefixText(raw string) (netip.Prefix, error) {
@@ -328,7 +339,13 @@ func (s *Store) IntelReport(ctx context.Context, captureID int64, kind, level, q
 		return out, err
 	}
 	out.Libraries = libs
-	security, err := s.SecurityReport(ctx, captureID, "", "", 1, 0)
+	iocMatcher := intel.NewMatcher(iocs)
+	allowMatcher := intel.NewMatcher(allow)
+	dec, err := s.captureAnalysis(ctx, captureID)
+	if err != nil {
+		return out, err
+	}
+	security, err := s.securityReportWithAnalysis(ctx, captureID, "", "", 1, 0, dec)
 	if err != nil {
 		return out, err
 	}
@@ -374,33 +391,11 @@ func (s *Store) IntelReport(ctx context.Context, captureID int64, kind, level, q
 	}
 	dnsRows.Close()
 
-	httpRows, err := s.db.QueryContext(ctx, `SELECT DISTINCT host, uri FROM capture_http_messages WHERE capture_id = ? AND host <> '' ORDER BY host, uri LIMIT 5000`, captureID)
-	if err != nil {
-		return out, fmt.Errorf("query HTTP for intel of capture %d: %w", captureID, err)
+	if err := s.addIntelHTTPIndicators(ctx, captureID, entries); err != nil {
+		return out, err
 	}
-	for httpRows.Next() {
-		var host, uri string
-		if err := httpRows.Scan(&host, &uri); err != nil {
-			httpRows.Close()
-			return out, fmt.Errorf("scan HTTP for intel of capture %d: %w", captureID, err)
-		}
-		host = strings.TrimSpace(host)
-		if h, _, err := net.SplitHostPort(host); err == nil {
-			host = h
-		}
-		host = strings.Trim(host, "[]")
-		addIntelEntry(entries, "", host, "http")
-		if uri != "" && strings.HasPrefix(uri, "/") {
-			addIntelEntry(entries, intel.KindURL, "http://"+host+uri, "http")
-		}
-	}
-	if err := httpRows.Err(); err != nil {
-		httpRows.Close()
-		return out, fmt.Errorf("query HTTP for intel of capture %d: %w", captureID, err)
-	}
-	httpRows.Close()
 
-	tlsRows, err := s.db.QueryContext(ctx, `SELECT DISTINCT sni, ja3, ja4 FROM capture_tls_messages WHERE capture_id = ?`, captureID)
+	tlsRows, err := s.db.QueryContext(ctx, `SELECT DISTINCT sni, ja3, ja4 FROM capture_tls_messages WHERE capture_id = ? ORDER BY seq, sni, ja3, ja4 LIMIT 5000`, captureID)
 	if err != nil {
 		return out, fmt.Errorf("query TLS for intel of capture %d: %w", captureID, err)
 	}
@@ -420,7 +415,7 @@ func (s *Store) IntelReport(ctx context.Context, captureID int64, kind, level, q
 	}
 	tlsRows.Close()
 
-	certRows, err := s.db.QueryContext(ctx, `SELECT sha256, subject_cn FROM capture_certs WHERE capture_id = ?`, captureID)
+	certRows, err := s.db.QueryContext(ctx, `SELECT sha256, subject_cn FROM capture_certs WHERE capture_id = ? ORDER BY seq, sha256 LIMIT 5000`, captureID)
 	if err != nil {
 		return out, fmt.Errorf("query certs for intel of capture %d: %w", captureID, err)
 	}
@@ -440,7 +435,7 @@ func (s *Store) IntelReport(ctx context.Context, captureID int64, kind, level, q
 	}
 	certRows.Close()
 
-	files, err := s.FileReport(ctx, captureID, 1000, 0)
+	files, err := s.fileReportWithAnalysis(ctx, captureID, 1000, 0, dec)
 	if err != nil {
 		return out, err
 	}
@@ -476,7 +471,7 @@ func (s *Store) IntelReport(ctx context.Context, captureID int64, kind, level, q
 				ind.Org = info.Org
 			}
 		}
-		if matched, why := intel.MatchList(iocs, e.kind, e.value); matched {
+		if matched, why := iocMatcher.Match(e.kind, e.value); matched {
 			ind.LocalMatch = true
 			ind.LocalNote = why
 			ind.Level = "critical"
@@ -484,7 +479,7 @@ func (s *Store) IntelReport(ctx context.Context, captureID int64, kind, level, q
 			ind.Confidence = 95
 			ind.Signals = appendUnique(ind.Signals, "local_ioc")
 		}
-		if matched, _ := intel.MatchList(allow, e.kind, e.value); matched {
+		if matched, _ := allowMatcher.Match(e.kind, e.value); matched {
 			ind.Allowlisted = true
 			ind.Level = "allow"
 			ind.Score = 0
@@ -559,4 +554,118 @@ func (s *Store) IntelReport(ctx context.Context, captureID int64, kind, level, q
 	start, end := paginate(len(filtered), limit, offset)
 	out.Items = append(out.Items, filtered[start:end]...)
 	return out, nil
+}
+
+const intelHTTPIndicatorLimit = 5000
+
+func cleanIntelHTTPHost(raw string) string {
+	host := strings.TrimSpace(raw)
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	return strings.Trim(host, "[]")
+}
+
+func addHTTPIntelIndicator(entries map[string]*intelEntry, host, uri, scheme, source string) {
+	host = cleanIntelHTTPHost(host)
+	if host == "" {
+		return
+	}
+	addIntelEntry(entries, "", host, source)
+	uri = strings.TrimSpace(uri)
+	if uri == "" {
+		return
+	}
+	lower := strings.ToLower(uri)
+	if strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://") {
+		addIntelEntry(entries, intel.KindURL, uri, source)
+		return
+	}
+	if strings.HasPrefix(uri, "/") {
+		addIntelEntry(entries, intel.KindURL, scheme+"://"+host+uri, source)
+	}
+}
+
+func intelHTTPScheme(encrypted bool, port *uint16) string {
+	if encrypted || (port != nil && *port == 443) {
+		return "https"
+	}
+	return "http"
+}
+
+func (s *Store) addIntelHTTPIndicators(ctx context.Context, captureID int64, entries map[string]*intelEntry) error {
+	hostRows, err := s.db.QueryContext(ctx, `SELECT DISTINCT host FROM capture_http_messages WHERE capture_id = ? AND host <> '' ORDER BY host LIMIT ?`, captureID, intelHTTPIndicatorLimit)
+	if err != nil {
+		return fmt.Errorf("query HTTP hosts for intel of capture %d: %w", captureID, err)
+	}
+	hostCount := 0
+	for hostRows.Next() {
+		var host string
+		if err := hostRows.Scan(&host); err != nil {
+			hostRows.Close()
+			return fmt.Errorf("scan HTTP host for intel of capture %d: %w", captureID, err)
+		}
+		addIntelEntry(entries, "", cleanIntelHTTPHost(host), "http")
+		hostCount++
+		if hostCount >= intelHTTPIndicatorLimit {
+			break
+		}
+	}
+	if err := hostRows.Err(); err != nil {
+		hostRows.Close()
+		return fmt.Errorf("query HTTP hosts for intel of capture %d: %w", captureID, err)
+	}
+	hostRows.Close()
+
+	uriRows, err := s.db.QueryContext(ctx, `SELECT host, uri, dst_port FROM capture_http_messages WHERE capture_id = ? AND host <> '' AND uri <> '' ORDER BY host, uri LIMIT ?`, captureID, intelHTTPIndicatorLimit)
+	if err != nil {
+		return fmt.Errorf("query HTTP URIs for intel of capture %d: %w", captureID, err)
+	}
+	uriCount := 0
+	for uriRows.Next() {
+		var host, uri string
+		var dstPort sql.NullInt64
+		if err := uriRows.Scan(&host, &uri, &dstPort); err != nil {
+			uriRows.Close()
+			return fmt.Errorf("scan HTTP URI for intel of capture %d: %w", captureID, err)
+		}
+		var port *uint16
+		if dstPort.Valid && dstPort.Int64 >= 0 && dstPort.Int64 <= 65535 {
+			p := uint16(dstPort.Int64)
+			port = &p
+		}
+		addHTTPIntelIndicator(entries, host, uri, intelHTTPScheme(false, port), "http")
+		uriCount++
+		if uriCount >= intelHTTPIndicatorLimit {
+			break
+		}
+	}
+	if err := uriRows.Err(); err != nil {
+		uriRows.Close()
+		return fmt.Errorf("query HTTP URIs for intel of capture %d: %w", captureID, err)
+	}
+	uriRows.Close()
+
+	txItems, _, _, err := s.httpReportFromFlows(ctx, captureID)
+	if err != nil {
+		return err
+	}
+	for i, tx := range txItems {
+		if i >= intelHTTPIndicatorLimit {
+			break
+		}
+		addHTTPIntelIndicator(entries, tx.Host, tx.URI, intelHTTPScheme(tx.Encrypted, tx.ServerPort), "http")
+	}
+	h2, err := s.HTTP2Report(ctx, captureID, intelHTTPIndicatorLimit, 0)
+	if err != nil {
+		return err
+	}
+	for _, tx := range h2.Items {
+		scheme := strings.ToLower(strings.TrimSpace(tx.Scheme))
+		if scheme != "http" && scheme != "https" {
+			scheme = intelHTTPScheme(tx.Encrypted, tx.ServerPort)
+		}
+		addHTTPIntelIndicator(entries, tx.Authority, tx.Path, scheme, "http2")
+	}
+	return nil
 }

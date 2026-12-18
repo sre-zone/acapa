@@ -1,11 +1,12 @@
-import { useState } from 'react';
-import { Alert, App, Button, Card, Empty, Input, Modal, Select, Spin, Table, Tag } from 'antd';
+import { useEffect, useState } from 'react';
+import { Alert, App, Button, Card, Empty, Input, Modal, Popconfirm, Select, Spin, Table, Tag } from 'antd';
 import type { TableProps } from 'antd';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useOutletContext } from 'react-router';
 import { errorMessage } from '../../../api/client';
 import { isActiveStatus } from '../../../api/hooks';
 import {
+  clearIntelLibrary,
   getIntelReport,
   importIntelLibrary,
   type IntelKindFilter,
@@ -39,6 +40,12 @@ const IMPORT_PLACEHOLDER_KEYS: Record<IntelLibraryKind, MessageKey> = {
   geoip: 'intel.import.placeholder.geoip',
 };
 
+const CLEAR_LABEL_KEYS: Record<IntelLibraryKind, MessageKey> = {
+  iocs: 'intel.clear.iocs',
+  allowlist: 'intel.clear.allowlist',
+  geoip: 'intel.clear.geoip',
+};
+
 export default function Intel() {
   const capture = useOutletContext<Capture>();
   const { t, lang } = useI18n();
@@ -47,6 +54,7 @@ export default function Intel() {
   const [kind, setKind] = useState<IntelKindFilter>('all');
   const [level, setLevel] = useState<IntelLevelFilter>('all');
   const [q, setQ] = useState('');
+  const [debouncedQ, setDebouncedQ] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(100);
   const [importKind, setImportKind] = useState<IntelLibraryKind | null>(null);
@@ -54,9 +62,14 @@ export default function Intel() {
   const [importMode, setImportMode] = useState<IntelImportMode>('append');
   const [submitting, setSubmitting] = useState(false);
 
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedQ(q.trim()), 250);
+    return () => window.clearTimeout(timer);
+  }, [q]);
+
   const query = useQuery({
-    queryKey: ['intel', capture.id, kind, level, q, page, pageSize],
-    queryFn: () => getIntelReport(capture.id, { kind, level, q, limit: pageSize, offset: (page - 1) * pageSize }),
+    queryKey: ['intel', capture.id, kind, level, debouncedQ, page, pageSize],
+    queryFn: () => getIntelReport(capture.id, { kind, level, q: debouncedQ, limit: pageSize, offset: (page - 1) * pageSize }),
     refetchInterval: isActiveStatus(capture.status) ? 1000 : false,
   });
   const data = query.data;
@@ -80,6 +93,17 @@ export default function Intel() {
       message.error(`${t('intel.import.error')}: ${errorMessage(err)}`);
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const clearLibrary = async (which: IntelLibraryKind) => {
+    try {
+      await clearIntelLibrary(which);
+      message.success(t('intel.clear.success'));
+      await queryClient.invalidateQueries({ queryKey: ['intel', capture.id] });
+      await queryClient.invalidateQueries({ queryKey: ['hosts', capture.id] });
+    } catch (err) {
+      message.error(`${t('intel.clear.error')}: ${errorMessage(err)}`);
     }
   };
 
@@ -210,9 +234,18 @@ export default function Intel() {
           <Button type="primary" onClick={() => openImport('iocs')}>{t('intel.import.iocs')}</Button>
           <Button onClick={() => openImport('allowlist')}>{t('intel.import.allowlist')}</Button>
           <Button onClick={() => openImport('geoip')}>{t('intel.import.geoip')}</Button>
+          {(['iocs', 'allowlist', 'geoip'] as IntelLibraryKind[]).map((which) => (
+            <Popconfirm
+              key={which}
+              title={t(CLEAR_LABEL_KEYS[which])}
+              onConfirm={() => clearLibrary(which)}
+            >
+              <Button danger size="small">{t(CLEAR_LABEL_KEYS[which])}</Button>
+            </Popconfirm>
+          ))}
         </div>
         <div className="page-subtitle" style={{ marginBottom: 12 }}>
-          {t('intel.libraries.iocs')}: {formatCount(data.libraries.iocs)} · {t('intel.libraries.allowlist')}: {formatCount(data.libraries.allowlist)} · {t('intel.libraries.geoip')}: {formatCount(data.libraries.geoip)}
+          {t('intel.libraries.iocs')}: {t('intel.libraries.count', { count: formatCount(data.libraries.iocs) })} · {t('intel.libraries.allowlist')}: {t('intel.libraries.count', { count: formatCount(data.libraries.allowlist) })} · {t('intel.libraries.geoip')}: {t('intel.libraries.count', { count: formatCount(data.libraries.geoip) })}
         </div>
         <div className="kpi-grid">
           <div className="kpi-card"><div className="kpi-label">{t('intel.kpi.total')}</div><div className="kpi-value mono">{formatCount(data.summary.total)}</div></div>

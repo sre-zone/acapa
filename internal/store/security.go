@@ -38,11 +38,15 @@ var ErrAlertNotFound = errors.New("alert not found")
 
 // SecurityReport evaluates the built-in diagnosis rules over a capture's stored facts in a read-only transaction.
 func (s *Store) SecurityReport(ctx context.Context, captureID int64, severity, category string, limit, offset int) (*model.SecurityReport, error) {
-	out := &model.SecurityReport{Items: []model.Alert{}}
 	dec, err := s.captureAnalysis(ctx, captureID)
 	if err != nil {
-		return out, err
+		return &model.SecurityReport{Items: []model.Alert{}}, err
 	}
+	return s.securityReportWithAnalysis(ctx, captureID, severity, category, limit, offset, dec)
+}
+
+func (s *Store) securityReportWithAnalysis(ctx context.Context, captureID int64, severity, category string, limit, offset int, dec *analysisResult) (*model.SecurityReport, error) {
+	out := &model.SecurityReport{Items: []model.Alert{}}
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return out, fmt.Errorf("begin read for security report of capture %d: %w", captureID, err)

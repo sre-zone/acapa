@@ -153,11 +153,15 @@ func (s *Store) credentialReportMerged(ctx context.Context, captureID int64, dec
 
 // FileReport lists metadata of a capture's extracted files and their total size.
 func (s *Store) FileReport(ctx context.Context, captureID int64, limit, offset int) (*model.FileReport, error) {
-	out := &model.FileReport{Items: []model.FileInfo{}}
 	dec, err := s.captureAnalysis(ctx, captureID)
 	if err != nil {
-		return out, err
+		return &model.FileReport{Items: []model.FileInfo{}}, err
 	}
+	return s.fileReportWithAnalysis(ctx, captureID, limit, offset, dec)
+}
+
+func (s *Store) fileReportWithAnalysis(ctx context.Context, captureID int64, limit, offset int, dec *analysisResult) (*model.FileReport, error) {
+	out := &model.FileReport{Items: []model.FileInfo{}}
 	if len(dec.files) > 0 {
 		return s.fileReportMerged(ctx, captureID, dec, limit, offset)
 	}

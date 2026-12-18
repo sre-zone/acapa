@@ -22,7 +22,11 @@ THE SOFTWARE.
 
 package intel
 
-import "testing"
+import (
+	"testing"
+
+	"net/netip"
+)
 
 func TestDetectKind(t *testing.T) {
 	cases := map[string]string{
@@ -113,4 +117,73 @@ bad-line
 	if internal, _ := ClassifyIP("8.8.8.8"); internal {
 		t.Error("public IP classified internal")
 	}
+}
+
+func TestParseGeoIPQuotedAndEmptyFields(t *testing.T) {
+	text := `cidr,country,country_code,asn,org
+8.8.8.0/24,United States,,AS15169,Google LLC
+1.1.1.0/24,,AU,AS13335,"Cloudflare, Inc."
+9.9.9.0/24;Germany;DE;AS19281;Quad9;9
+2001:db8::/32	Testland	TL	AS64500	Test Org
+`
+	entries, skipped := ParseGeoIP(text)
+	if len(entries) != 4 || skipped != 1 {
+		t.Fatalf("ParseGeoIP entries=%+v skipped=%d", entries, skipped)
+	}
+	if e := entries[0]; e.Country != "United States" || e.CountryCode != "" || e.ASN != "AS15169" || e.Org != "Google LLC" {
+		t.Errorf("empty middle field shifted = %+v", e)
+	}
+	if e := entries[1]; e.Country != "" || e.CountryCode != "AU" || e.ASN != "AS13335" || e.Org != "Cloudflare, Inc." {
+		t.Errorf("quoted org = %+v", e)
+	}
+	if e := entries[2]; e.Country != "Germany" || e.CountryCode != "DE" || e.Org != "Quad9;9" {
+		t.Errorf("semicolon record = %+v", e)
+	}
+	if e := entries[3]; e.Country != "Testland" || e.CountryCode != "TL" || e.Org != "Test Org" {
+		t.Errorf("tab record = %+v", e)
+	}
+}
+
+func TestMatcherAndGeoDBIndexes(t *testing.T) {
+	m := NewMatcher([]IoCInput{
+		{Kind: KindIP, Value: "10.0.0.0/8"},
+		{Kind: KindIP, Value: "10.20.0.0/16"},
+		{Kind: KindIP, Value: "8.8.8.8"},
+		{Kind: KindDomain, Value: "evil.example"},
+		{Kind: KindHash, Value: "abc"},
+	})
+	if ok, why := m.Match(KindIP, "10.20.1.5"); !ok || why != "cidr:10.20.0.0/16" {
+		t.Errorf("longest cidr match = %v %q", ok, why)
+	}
+	if ok, why := m.Match(KindIP, "8.8.8.8"); !ok || why != "ip:8.8.8.8" {
+		t.Errorf("exact ip match = %v %q", ok, why)
+	}
+	if ok, why := m.Match(KindDomain, "a.b.evil.example"); !ok || why != "domain:evil.example" {
+		t.Errorf("domain suffix match = %v %q", ok, why)
+	}
+	if ok, _ := m.Match(KindHash, "ABC"); !ok {
+		t.Error("hash match should be case-insensitive")
+	}
+	if ok, _ := m.Match(KindDomain, "notexample.com"); ok {
+		t.Error("domain suffix matched unrelated domain")
+	}
+	db := NewGeoDB([]GeoEntry{
+		{Prefix: mustPrefix(t, "2001:db8::/32"), Country: "Testland", CountryCode: "TL"},
+		{Prefix: mustPrefix(t, "2001:db8:1::/48"), Country: "Innerland", CountryCode: "IN"},
+	})
+	if info, ok := db.Lookup("2001:db8:1::5"); !ok || info.CountryCode != "IN" {
+		t.Errorf("ipv6 longest prefix = %+v %v", info, ok)
+	}
+	if info, ok := db.Lookup("2001:db8:2::5"); !ok || info.CountryCode != "TL" {
+		t.Errorf("ipv6 outer prefix = %+v %v", info, ok)
+	}
+}
+
+func mustPrefix(t *testing.T, raw string) netip.Prefix {
+	t.Helper()
+	p, err := netip.ParsePrefix(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
 }

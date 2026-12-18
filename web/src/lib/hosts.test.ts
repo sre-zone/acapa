@@ -62,14 +62,28 @@ describe('host helpers', () => {
     expect(dhcpFilter(dhcp)).toBe('dhcp && eth.addr==b8:27:eb:11:22:33');
   });
 
-  it('filters hosts by IP, hostname, OS, vendor, MAC and port terms', () => {
-    const hosts = [linuxHost, windowsHost];
+  it('filters hosts by IP, hostname, OS, vendor, MAC, geo/ASN and port terms', () => {
+    const publicHost: HostStat = {
+      ...windowsHost,
+      ip: '8.8.8.8',
+      hostname: 'dns.google',
+      os_guess: 'Network Device',
+      country: 'United States',
+      country_code: 'US',
+      asn: 'AS15169',
+      org: 'Google LLC',
+      internal: false,
+    };
+    const hosts = [linuxHost, windowsHost, publicHost];
     expect(filterHosts(hosts, '')).toEqual(hosts);
     expect(filterHosts(hosts, '   ')).toEqual(hosts);
     expect(filterHosts(hosts, 'alice')).toEqual([linuxHost]);
     expect(filterHosts(hosts, '10.0.0.2')).toEqual([windowsHost]);
     expect(filterHosts(hosts, 'windows')).toEqual([windowsHost]);
     expect(filterHosts(hosts, 'RASPBERRY')).toEqual([linuxHost]);
+    expect(filterHosts(hosts, 'united states')).toEqual([publicHost]);
+    expect(filterHosts(hosts, 'as15169')).toEqual([publicHost]);
+    expect(filterHosts(hosts, 'google llc')).toEqual([publicHost]);
     expect(filterHosts(hosts, 'b8:27:eb')).toEqual([linuxHost]);
     expect(filterHosts(hosts, 'udp/9000')).toEqual([linuxHost]);
     expect(filterHosts(hosts, 'raspberry 80')).toEqual([linuxHost]);

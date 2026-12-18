@@ -26,7 +26,6 @@ import (
 	"net/netip"
 	"path/filepath"
 	"regexp"
-	"sort"
 	"strings"
 )
 
@@ -145,10 +144,7 @@ func ParseGeoIP(text string) ([]GeoEntry, int) {
 		if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, "//") {
 			continue
 		}
-		fields := splitRe.Split(line, -1)
-		for i := range fields {
-			fields[i] = strings.Trim(strings.TrimSpace(fields[i]), `"'`)
-		}
+		fields, delim := splitGeoRecord(line)
 		if len(fields) < 2 || strings.EqualFold(fields[0], "cidr") || strings.EqualFold(fields[0], "network") {
 			skipped++
 			continue
@@ -177,7 +173,11 @@ func ParseGeoIP(text string) ([]GeoEntry, int) {
 			entry.ASN = fields[3]
 		}
 		if len(fields) > 4 {
-			entry.Org = strings.TrimSpace(strings.Join(fields[4:], ","))
+			sep := ","
+			if delim != 0 {
+				sep = string(delim)
+			}
+			entry.Org = strings.TrimSpace(strings.Join(fields[4:], sep))
 		}
 		if entry.Country == "" && entry.CountryCode == "" && entry.ASN == "" && entry.Org == "" {
 			skipped++
@@ -188,6 +188,84 @@ func ParseGeoIP(text string) ([]GeoEntry, int) {
 	return out, skipped
 }
 
+// splitGeoRecord splits one GeoIP line on its first top-level delimiter among comma, semicolon, tab or pipe.
+// It keeps empty fields and honours double-quoted fields (including commas and "" escapes).
+func splitGeoRecord(line string) ([]string, rune) {
+	delim := rune(0)
+	inQuote := false
+	for i := 0; i < len(line); i++ {
+		r := rune(line[i])
+		if r == '"' {
+			if inQuote && i+1 < len(line) && line[i+1] == '"' {
+				i++
+				continue
+			}
+			inQuote = !inQuote
+			continue
+		}
+		if inQuote {
+			continue
+		}
+		if r == ',' || r == ';' || r == '\t' || r == '|' {
+			delim = r
+			break
+		}
+	}
+	if delim == 0 {
+		return []string{strings.Trim(strings.TrimSpace(line), `"'`)}, 0
+	}
+	var fields []string
+	var b strings.Builder
+	inQuote = false
+	atFieldStart := true
+	quoted := false
+	flush := func() {
+		value := b.String()
+		if quoted {
+			value = strings.TrimSpace(value)
+		} else {
+			value = strings.Trim(strings.TrimSpace(value), `"'`)
+		}
+		fields = append(fields, value)
+		b.Reset()
+		quoted = false
+		atFieldStart = true
+	}
+	for i := 0; i < len(line); i++ {
+		r := rune(line[i])
+		if inQuote {
+			if r == '"' {
+				if i+1 < len(line) && line[i+1] == '"' {
+					b.WriteByte('"')
+					i++
+					continue
+				}
+				inQuote = false
+				continue
+			}
+			b.WriteByte(line[i])
+			continue
+		}
+		switch {
+		case r == '"' && atFieldStart:
+			inQuote = true
+			quoted = true
+			atFieldStart = false
+		case r == delim:
+			flush()
+		default:
+			if atFieldStart && r != ' ' && r != '\t' {
+				atFieldStart = false
+			}
+			if !atFieldStart || r == ' ' || r == '\t' {
+				b.WriteByte(line[i])
+			}
+		}
+	}
+	flush()
+	return fields, delim
+}
+
 func normalizeAddress(value string) (netip.Addr, bool) {
 	addr, err := netip.ParseAddr(strings.TrimSpace(value))
 	if err != nil {
@@ -196,72 +274,132 @@ func normalizeAddress(value string) (netip.Addr, bool) {
 	return addr.Unmap(), true
 }
 
-// MatchList returns whether value matches any entry of a local IoC or allowlist list.
-func MatchList(entries []IoCInput, kind, value string) (bool, string) {
+// Matcher is an indexed view of a local IoC or allowlist for repeated lookups.
+type Matcher struct {
+	ipExact  map[netip.Addr]string
+	ipPrefix map[netip.Prefix]string
+	domains  map[string]string
+	exact    map[string]string
+}
+
+// NewMatcher builds lookup indexes for a local list.
+func NewMatcher(entries []IoCInput) Matcher {
+	m := Matcher{
+		ipExact:  map[netip.Addr]string{},
+		ipPrefix: map[netip.Prefix]string{},
+		domains:  map[string]string{},
+		exact:    map[string]string{},
+	}
+	for _, e := range entries {
+		value := strings.TrimSpace(e.Value)
+		if value == "" {
+			continue
+		}
+		switch e.Kind {
+		case KindIP:
+			if strings.Contains(value, "/") {
+				if prefix, err := netip.ParsePrefix(value); err == nil {
+					prefix = prefix.Masked()
+					if _, exists := m.ipPrefix[prefix]; !exists {
+						m.ipPrefix[prefix] = "cidr:" + prefix.String()
+					}
+				}
+				continue
+			}
+			if addr, ok := normalizeAddress(value); ok {
+				if _, exists := m.ipExact[addr]; !exists {
+					m.ipExact[addr] = "ip:" + addr.String()
+				}
+			}
+		case KindDomain:
+			ev := strings.ToLower(strings.TrimSuffix(value, "."))
+			if ev != "" {
+				if _, exists := m.domains[ev]; !exists {
+					m.domains[ev] = "domain:" + ev
+				}
+			}
+		default:
+			key := e.Kind + "\x00" + strings.ToLower(value)
+			if _, exists := m.exact[key]; !exists {
+				m.exact[key] = e.Kind + ":" + value
+			}
+		}
+	}
+	return m
+}
+
+// Match reports whether value matches the indexed list for kind.
+func (m Matcher) Match(kind, value string) (bool, string) {
 	value = strings.TrimSpace(value)
 	if value == "" {
 		return false, ""
 	}
-	addr, addrOK := normalizeAddress(value)
-	lowValue := strings.ToLower(strings.TrimSuffix(value, "."))
-	for _, e := range entries {
-		switch kind {
-		case KindIP:
-			if e.Kind != KindIP {
-				continue
+	switch kind {
+	case KindIP:
+		addr, ok := normalizeAddress(value)
+		if !ok {
+			return false, ""
+		}
+		if why, found := m.ipExact[addr]; found {
+			return true, why
+		}
+		for bits := addr.BitLen(); bits >= 0; bits-- {
+			if why, found := m.ipPrefix[netip.PrefixFrom(addr, bits).Masked()]; found {
+				return true, why
 			}
-			if strings.Contains(e.Value, "/") {
-				if prefix, err := netip.ParsePrefix(e.Value); err == nil && addrOK && prefix.Contains(addr) {
-					return true, "cidr:" + prefix.String()
-				}
-				continue
+		}
+	case KindDomain:
+		low := strings.ToLower(strings.TrimSuffix(value, "."))
+		for {
+			if why, found := m.domains[low]; found {
+				return true, why
 			}
-			if eAddr, ok := normalizeAddress(e.Value); ok && addrOK && eAddr == addr {
-				return true, "ip:" + eAddr.String()
+			idx := strings.IndexByte(low, '.')
+			if idx < 0 {
+				break
 			}
-		case KindDomain:
-			if e.Kind != KindDomain {
-				continue
-			}
-			ev := strings.ToLower(strings.TrimSuffix(e.Value, "."))
-			if lowValue == ev || strings.HasSuffix(lowValue, "."+ev) {
-				return true, "domain:" + ev
-			}
-		default:
-			if strings.EqualFold(strings.TrimSpace(e.Value), value) {
-				return true, e.Kind + ":" + value
-			}
+			low = low[idx+1:]
+		}
+	default:
+		if why, found := m.exact[kind+"\x00"+strings.ToLower(value)]; found {
+			return true, why
 		}
 	}
 	return false, ""
 }
 
-// GeoDB is a longest-prefix-first collection of GeoIP entries.
-type GeoDB struct {
-	entries []GeoEntry
+// MatchList returns whether value matches any entry of a local IoC or allowlist list.
+func MatchList(entries []IoCInput, kind, value string) (bool, string) {
+	return NewMatcher(entries).Match(kind, value)
 }
 
-// NewGeoDB sorts entries so lookups prefer the most specific CIDR.
+// GeoDB is a longest-prefix-first collection of GeoIP entries.
+type GeoDB struct {
+	byPrefix map[netip.Prefix]GeoInfo
+}
+
+// NewGeoDB indexes entries by masked prefix for longest-prefix lookups.
 func NewGeoDB(entries []GeoEntry) GeoDB {
-	copied := append([]GeoEntry(nil), entries...)
-	sort.SliceStable(copied, func(i, j int) bool {
-		if copied[i].Prefix.Bits() != copied[j].Prefix.Bits() {
-			return copied[i].Prefix.Bits() > copied[j].Prefix.Bits()
+	byPrefix := make(map[netip.Prefix]GeoInfo, len(entries))
+	for _, e := range entries {
+		prefix := e.Prefix.Masked()
+		if _, exists := byPrefix[prefix]; exists {
+			continue
 		}
-		return copied[i].Prefix.String() < copied[j].Prefix.String()
-	})
-	return GeoDB{entries: copied}
+		byPrefix[prefix] = GeoInfo{Country: e.Country, CountryCode: e.CountryCode, ASN: e.ASN, Org: e.Org}
+	}
+	return GeoDB{byPrefix: byPrefix}
 }
 
 // Lookup resolves the most specific country/ASN entry containing ip.
 func (g GeoDB) Lookup(ip string) (GeoInfo, bool) {
 	addr, ok := normalizeAddress(ip)
-	if !ok {
+	if !ok || len(g.byPrefix) == 0 {
 		return GeoInfo{}, false
 	}
-	for _, e := range g.entries {
-		if e.Prefix.Contains(addr) {
-			return GeoInfo{Country: e.Country, CountryCode: e.CountryCode, ASN: e.ASN, Org: e.Org}, true
+	for bits := addr.BitLen(); bits >= 0; bits-- {
+		if info, found := g.byPrefix[netip.PrefixFrom(addr, bits).Masked()]; found {
+			return info, true
 		}
 	}
 	return GeoInfo{}, false
