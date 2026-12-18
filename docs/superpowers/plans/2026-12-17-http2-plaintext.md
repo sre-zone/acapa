@@ -714,6 +714,134 @@ func TestParseConnectionRequestOnlyAndInvalidPreface(t *testing.T) {
 		t.Fatalf("non-HTTP/2 stream parsed %d transactions", len(got))
 	}
 }
+
+func TestParseConnectionResourceCaps(t *testing.T) {
+	t.Run("too many header fields", func(t *testing.T) {
+		headers := [][2]string{
+			{":method", "GET"}, {":scheme", "http"}, {":authority", "a"}, {":path", "/many"},
+		}
+		for len(headers) <= maxHeaderFields {
+			headers = append(headers, [2]string{"x-pad", "v"})
+		}
+		client := append([]byte(testpackets.H2ClientPreface), testpackets.H2SettingsFrame()...)
+		client = append(client, testpackets.H2HeadersFrame(1, headers, true)...)
+		if txs := ParseConnection(client, nil); len(txs) != 0 {
+			t.Fatalf("got %d transactions, want 0", len(txs))
+		}
+	})
+
+	t.Run("oversized header block", func(t *testing.T) {
+		block := oversizedHeaderBlock("/big")
+		client := append([]byte(testpackets.H2ClientPreface), testpackets.H2SettingsFrame()...)
+		client = append(client, testpackets.H2Frame(1, 0x4|0x1, 1, block)...)
+		if txs := ParseConnection(client, nil); len(txs) != 0 {
+			t.Fatalf("single oversized HEADERS got %d transactions, want 0", len(txs))
+		}
+	})
+
+	t.Run("oversized continuation accumulation", func(t *testing.T) {
+		block := oversizedHeaderBlock("/split-big")
+		split := len(block) / 2
+		var client bytes.Buffer
+		client.WriteString(testpackets.H2ClientPreface)
+		client.Write(testpackets.H2SettingsFrame())
+		client.Write(testpackets.H2Frame(1, 0, 1, block[:split]))
+		client.Write(testpackets.H2Frame(9, 0x4, 1, block[split:]))
+		if txs := ParseConnection(client.Bytes(), nil); len(txs) != 0 {
+			t.Fatalf("oversized CONTINUATION block got %d transactions, want 0", len(txs))
+		}
+	})
+
+	t.Run("max streams per connection", func(t *testing.T) {
+		var client bytes.Buffer
+		client.WriteString(testpackets.H2ClientPreface)
+		client.Write(testpackets.H2SettingsFrame())
+		headers := [][2]string{
+			{":method", "GET"}, {":scheme", "http"}, {":authority", "a"}, {":path", "/many"},
+		}
+		for i := 0; i < maxStreamsPerConnection+8; i++ {
+			id := uint32(i*2 + 1)
+			client.Write(testpackets.H2HeadersFrame(id, headers, false))
+			client.Write(testpackets.H2DataFrame(id, []byte("x"), true))
+		}
+		txs := ParseConnection(client.Bytes(), nil)
+		if len(txs) != maxStreamsPerConnection {
+			t.Fatalf("got %d transactions, want %d", len(txs), maxStreamsPerConnection)
+		}
+		lastID := uint32((maxStreamsPerConnection-1)*2 + 1)
+		if txs[0].StreamID != 1 || txs[len(txs)-1].StreamID != lastID {
+			t.Fatalf("unexpected stream range: first=%d last=%d", txs[0].StreamID, txs[len(txs)-1].StreamID)
+		}
+	})
+}
+
+func TestParseConnectionResponseOnly(t *testing.T) {
+	server := append(testpackets.H2SettingsFrame(), testpackets.H2HeadersFrame(1, [][2]string{
+		{":status", "200"}, {"content-type", "text/plain"},
+	}, false)...)
+	server = append(server, testpackets.H2DataFrame(1, []byte("hello"), true)...)
+	txs := ParseConnection([]byte(testpackets.H2ClientPreface), server)
+	if len(txs) != 1 {
+		t.Fatalf("got %d transactions, want 1", len(txs))
+	}
+	tx := txs[0]
+	if tx.Method != "" || tx.Responded || tx.StatusCode != 200 || tx.ResponseBodyLen != 5 || tx.ResponsePreview != "hello" {
+		t.Fatalf("unexpected response-only transaction: %+v", tx)
+	}
+}
+
+func TestParseConnectionMultiDataFrames(t *testing.T) {
+	var client bytes.Buffer
+	client.WriteString(testpackets.H2ClientPreface)
+	client.Write(testpackets.H2SettingsFrame())
+	client.Write(testpackets.H2HeadersFrame(1, [][2]string{
+		{":method", "POST"}, {":scheme", "http"}, {":authority", "a"}, {":path", "/multi"},
+	}, false))
+	client.Write(testpackets.H2DataFrame(1, []byte("abc\x00"), false))
+	client.Write(testpackets.H2DataFrame(1, []byte("def"), true))
+
+	var server bytes.Buffer
+	server.Write(testpackets.H2SettingsFrame())
+	server.Write(testpackets.H2HeadersFrame(1, [][2]string{{":status", "200"}}, false))
+	server.Write(testpackets.H2DataFrame(1, []byte("hel\x01"), false))
+	server.Write(testpackets.H2DataFrame(1, []byte("lo"), true))
+
+	txs := ParseConnection(client.Bytes(), server.Bytes())
+	if len(txs) != 1 {
+		t.Fatalf("got %d transactions, want 1", len(txs))
+	}
+	tx := txs[0]
+	if tx.RequestBodyLen != 7 || tx.ResponseBodyLen != 6 || tx.RequestPreview != "abc.def" ||
+		tx.ResponsePreview != "hel.lo" || !tx.Responded {
+		t.Fatalf("unexpected multi-DATA transaction: %+v", tx)
+	}
+}
+
+func appendHPACKString(dst []byte, s string) []byte {
+	n := len(s)
+	if n < 127 {
+		dst = append(dst, byte(n))
+	} else {
+		dst = append(dst, 127)
+		n -= 127
+		for n >= 128 {
+			dst = append(dst, byte(n%128|0x80))
+			n /= 128
+		}
+		dst = append(dst, byte(n))
+	}
+	return append(dst, s...)
+}
+
+func oversizedHeaderBlock(path string) []byte {
+	block := testpackets.H2HeaderBlock([][2]string{
+		{":method", "GET"}, {":scheme", "http"}, {":authority", "a"}, {":path", path},
+	})
+	block = append(block, 0x00) // literal header field without indexing, new name
+	block = appendHPACKString(block, "x-big")
+	block = appendHPACKString(block, strings.Repeat("a", maxHeaderBlockBytes+1))
+	return block
+}
 ```
 
 
@@ -815,6 +943,10 @@ const (
 	flagPriority   = 0x20
 
 	previewLimit = 256
+
+	maxHeaderBlockBytes     = 64 << 10
+	maxHeaderFields         = 512
+	maxStreamsPerConnection = 4096
 )
 
 // Transaction is one HTTP/2 request/response pair or partial exchange on a stream.
@@ -857,6 +989,9 @@ type connectionParser struct {
 func (p *connectionParser) stream(id uint32) *streamState {
 	st := p.streams[id]
 	if st == nil {
+		if len(p.streams) >= maxStreamsPerConnection {
+			return nil
+		}
 		st = &streamState{t: Transaction{StreamID: id}}
 		p.streams[id] = st
 	}
@@ -910,10 +1045,13 @@ func (p *connectionParser) applyHeaders(request bool, streamID uint32, block []b
 		dec = p.clientDec
 	}
 	fields, err := dec.DecodeFull(block)
-	if err != nil {
+	if err != nil || len(fields) > maxHeaderFields {
 		return
 	}
 	st := p.stream(streamID)
+	if st == nil {
+		return
+	}
 	for _, field := range fields {
 		switch field.Name {
 		case ":method":
@@ -940,7 +1078,6 @@ func (p *connectionParser) applyHeaders(request bool, streamID uint32, block []b
 					st.t.StatusCode = code
 				}
 				st.responseSeen = true
-				st.t.Responded = true
 			}
 		case "content-type":
 			if !request && st.t.ContentType == "" {
@@ -957,7 +1094,6 @@ func (p *connectionParser) applyHeaders(request bool, streamID uint32, block []b
 	}
 	if !request && !st.responseSeen {
 		st.responseSeen = true
-		st.t.Responded = true
 	}
 }
 
@@ -979,11 +1115,11 @@ func (p *connectionParser) parseDirection(data []byte, request bool) {
 				continue
 			}
 			fragment, ok := headerFragment(payload, flags)
-			if !ok {
+			if !ok || len(fragment) > maxHeaderBlockBytes {
 				if request {
-					p.clientPend, p.clientBlock = 0, nil
+					p.clientPend, p.clientBlock, p.clientEnd = 0, nil, false
 				} else {
-					p.serverPend, p.serverBlock = 0, nil
+					p.serverPend, p.serverBlock, p.serverEnd = 0, nil, false
 				}
 				continue
 			}
@@ -1000,23 +1136,31 @@ func (p *connectionParser) parseDirection(data []byte, request bool) {
 		case frameContinuation:
 			if request {
 				if p.clientPend == 0 || p.clientPend != streamID {
-					p.clientPend, p.clientBlock = 0, nil
+					p.clientPend, p.clientBlock, p.clientEnd = 0, nil, false
+					continue
+				}
+				if len(p.clientBlock)+len(payload) > maxHeaderBlockBytes {
+					p.clientPend, p.clientBlock, p.clientEnd = 0, nil, false
 					continue
 				}
 				p.clientBlock = append(p.clientBlock, payload...)
 				if flags&flagEndHeaders != 0 {
 					p.applyHeaders(true, p.clientPend, p.clientBlock, p.clientEnd)
-					p.clientPend, p.clientBlock = 0, nil
+					p.clientPend, p.clientBlock, p.clientEnd = 0, nil, false
 				}
 			} else {
 				if p.serverPend == 0 || p.serverPend != streamID {
-					p.serverPend, p.serverBlock = 0, nil
+					p.serverPend, p.serverBlock, p.serverEnd = 0, nil, false
+					continue
+				}
+				if len(p.serverBlock)+len(payload) > maxHeaderBlockBytes {
+					p.serverPend, p.serverBlock, p.serverEnd = 0, nil, false
 					continue
 				}
 				p.serverBlock = append(p.serverBlock, payload...)
 				if flags&flagEndHeaders != 0 {
 					p.applyHeaders(false, p.serverPend, p.serverBlock, p.serverEnd)
-					p.serverPend, p.serverBlock = 0, nil
+					p.serverPend, p.serverBlock, p.serverEnd = 0, nil, false
 				}
 			}
 		case frameData:
@@ -1028,6 +1172,9 @@ func (p *connectionParser) parseDirection(data []byte, request bool) {
 				continue
 			}
 			st := p.stream(streamID)
+			if st == nil {
+				continue
+			}
 			if request {
 				st.t.RequestBodyLen += len(chunk)
 				st.reqPreview = appendPreview(st.reqPreview, chunk)
@@ -1039,7 +1186,6 @@ func (p *connectionParser) parseDirection(data []byte, request bool) {
 				st.respPreview = appendPreview(st.respPreview, chunk)
 				if flags&flagEndStream != 0 {
 					st.responseSeen = true
-					st.t.Responded = true
 				}
 			}
 		case framePushPromise:
@@ -1098,6 +1244,7 @@ func ParseConnection(clientStream, serverStream []byte) []Transaction {
 	for _, id := range ids {
 		st := p.streams[id]
 		t := st.t
+		t.Responded = st.requestSeen && st.responseSeen
 		t.RequestPreview = previewText(st.reqPreview)
 		t.ResponsePreview = previewText(st.respPreview)
 		out = append(out, t)
@@ -1471,7 +1618,7 @@ import (
 	"github.com/sre-zone/acapa/internal/tlsdec"
 )
 
-func seedHTTP2Capture(t *testing.T, s *Store) *model.Capture {
+func seedHTTP2Capture(t *testing.T, s *Store, importKeys bool) *model.Capture {
 	t.Helper()
 	ctx := context.Background()
 	c := createCapture(t, s, "h2")
@@ -1499,6 +1646,12 @@ func seedHTTP2Capture(t *testing.T, s *Store) *model.Capture {
 		{":method", "GET"}, {":scheme", "http"}, {":authority", "pending.example"}, {":path", "/slow"},
 	}, true)...)
 
+	reverseReq := [][2]string{
+		{":method", "GET"}, {":scheme", "http"}, {":authority", "reverse.example"}, {":path", "/reverse"},
+	}
+	reverseResp := [][2]string{{":status", "503"}, {"content-type", "text/plain"}}
+	reverseClient, reverseServer := testpackets.H2PlainConnection(reverseReq, reverseResp, nil, []byte("down"))
+
 	var rows []PacketRow
 	rows = append(rows, tlsStreamRows("10.0.1.1", "10.0.1.2", 40000, 80, 1000, plainClient, 1, t)...)
 	rows = append(rows, tlsStreamRows("10.0.1.2", "10.0.1.1", 80, 40000, 2000, plainServer, 40, t)...)
@@ -1507,13 +1660,17 @@ func seedHTTP2Capture(t *testing.T, s *Store) *model.Capture {
 	rows = append(rows, tlsStreamRows("10.0.2.3", "10.0.2.4", 40002, 443, 5000, tlsHTTP1.ClientStream, 160, t)...)
 	rows = append(rows, tlsStreamRows("10.0.2.4", "10.0.2.3", 443, 40002, 6000, tlsHTTP1.ServerStream, 200, t)...)
 	rows = append(rows, tlsStreamRows("10.0.1.3", "10.0.1.4", 40003, 80, 7000, incompleteClient, 220, t)...)
+	rows = append(rows, tlsStreamRows("10.0.3.9", "10.0.3.1", 45000, 8080, 8000, reverseClient, 300, t)...)
+	rows = append(rows, tlsStreamRows("10.0.3.1", "10.0.3.9", 8080, 45000, 9000, reverseServer, 400, t)...)
 	if err := s.InsertBatch(ctx, c.ID, rows, nil, nil); err != nil {
 		t.Fatal(err)
 	}
-	for _, fixture := range []testpackets.TLSDecryptFixture{tlsH2, tlsHTTP1} {
-		parsed := tlsdec.ParseKeylog(fixture.Keylog, "keys.log")
-		if err := s.ImportTLSKeys(ctx, c.ID, parsed.Keys); err != nil {
-			t.Fatalf("ImportTLSKeys: %v", err)
+	if importKeys {
+		for _, fixture := range []testpackets.TLSDecryptFixture{tlsH2, tlsHTTP1} {
+			parsed := tlsdec.ParseKeylog(fixture.Keylog, "keys.log")
+			if err := s.ImportTLSKeys(ctx, c.ID, parsed.Keys); err != nil {
+				t.Fatalf("ImportTLSKeys: %v", err)
+			}
 		}
 	}
 	if err := s.FinishCapture(ctx, c.ID, model.StatusCompleted, ""); err != nil {
@@ -1525,13 +1682,13 @@ func seedHTTP2Capture(t *testing.T, s *Store) *model.Capture {
 func TestHTTP2Report(t *testing.T) {
 	s := newTestStore(t)
 	ctx := context.Background()
-	c := seedHTTP2Capture(t, s)
+	c := seedHTTP2Capture(t, s, true)
 	report, err := s.HTTP2Report(ctx, c.ID, 10, 0)
 	if err != nil {
 		t.Fatalf("HTTP2Report: %v", err)
 	}
-	if report.Total != 3 || len(report.Items) != 3 {
-		t.Fatalf("report total/items = %d/%d, want 3/3", report.Total, len(report.Items))
+	if report.Total != 4 || len(report.Items) != 4 {
+		t.Fatalf("report total/items = %d/%d, want 4/4", report.Total, len(report.Items))
 	}
 	plain := report.Items[0]
 	if plain.Encrypted || plain.ClientIP != "10.0.1.1" || plain.ClientPort == nil || *plain.ClientPort != 40000 ||
@@ -1554,7 +1711,14 @@ func TestHTTP2Report(t *testing.T) {
 	if pending.Method != "GET" || pending.Path != "/slow" || pending.Responded || pending.StatusCode != 0 {
 		t.Errorf("incomplete transaction = %+v", pending)
 	}
-	wantSummary := model.HTTP2Summary{Total: 3, Matched: 2, Incomplete: 1, Encrypted: 1, Plaintext: 2, Status4xx: 1}
+	reverse := report.Items[3]
+	if reverse.Encrypted || reverse.ClientIP != "10.0.3.9" || reverse.ClientPort == nil || *reverse.ClientPort != 45000 ||
+		reverse.ServerIP != "10.0.3.1" || reverse.ServerPort == nil || *reverse.ServerPort != 8080 ||
+		reverse.Method != "GET" || reverse.Path != "/reverse" || reverse.StatusCode != 503 ||
+		reverse.ResponseBodyLen != 4 || reverse.ResponsePreview != "down" || !reverse.Responded {
+		t.Errorf("reversed plaintext transaction = %+v", reverse)
+	}
+	wantSummary := model.HTTP2Summary{Total: 4, Matched: 3, Incomplete: 1, Encrypted: 1, Plaintext: 3, Status4xx: 1, Status5xx: 1}
 	if report.Summary != wantSummary {
 		t.Errorf("summary = %+v, want %+v", report.Summary, wantSummary)
 	}
@@ -1562,15 +1726,67 @@ func TestHTTP2Report(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if page.Total != 3 || len(page.Items) != 1 || page.Items[0].Path != "/secure" || page.Summary != wantSummary {
+	if page.Total != 4 || len(page.Items) != 1 || page.Items[0].Path != "/secure" || page.Summary != wantSummary {
 		t.Errorf("paged report = %+v", page)
 	}
 	empty, err := s.HTTP2Report(ctx, c.ID, 1, 10)
-	if err != nil || empty.Total != 3 || empty.Items == nil || len(empty.Items) != 0 {
+	if err != nil || empty.Total != 4 || empty.Items == nil || len(empty.Items) != 0 {
 		t.Errorf("offset report = %+v, %v", empty, err)
 	}
 	if _, err := s.HTTP2Report(ctx, 999, 10, 0); !errors.Is(err, ErrNotFound) {
 		t.Errorf("missing capture error = %v, want ErrNotFound", err)
+	}
+}
+
+func TestHTTP2ReportWithoutKeys(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	c := seedHTTP2Capture(t, s, false)
+	report, err := s.HTTP2Report(ctx, c.ID, 10, 0)
+	if err != nil {
+		t.Fatalf("HTTP2Report: %v", err)
+	}
+	if report.Total != 3 || len(report.Items) != 3 {
+		t.Fatalf("report total/items = %d/%d, want 3/3", report.Total, len(report.Items))
+	}
+	wantPaths := []string{"/submit", "/slow", "/reverse"}
+	for i, item := range report.Items {
+		if item.Encrypted {
+			t.Errorf("item %d unexpectedly encrypted: %+v", i, item)
+		}
+		if item.Path == "/secure" {
+			t.Errorf("encrypted /secure item should be excluded: %+v", item)
+		}
+		if item.Path != wantPaths[i] {
+			t.Errorf("item %d path = %q, want %q", i, item.Path, wantPaths[i])
+		}
+	}
+	wantSummary := model.HTTP2Summary{Total: 3, Matched: 2, Incomplete: 1, Plaintext: 3, Status5xx: 1}
+	if report.Summary != wantSummary {
+		t.Errorf("summary = %+v, want %+v", report.Summary, wantSummary)
+	}
+}
+
+func TestHTTP2ReportTransactionCap(t *testing.T) {
+	prev := maxHTTP2Transactions
+	t.Cleanup(func() { maxHTTP2Transactions = prev })
+	maxHTTP2Transactions = 1
+	s := newTestStore(t)
+	ctx := context.Background()
+	c := seedHTTP2Capture(t, s, true)
+	report, err := s.HTTP2Report(ctx, c.ID, 10, 0)
+	if err != nil {
+		t.Fatalf("HTTP2Report: %v", err)
+	}
+	if report.Total != 1 || len(report.Items) != 1 {
+		t.Fatalf("report total/items = %d/%d, want 1/1", report.Total, len(report.Items))
+	}
+	if report.Items[0].Path != "/submit" {
+		t.Errorf("retained item = %+v, want /submit", report.Items[0])
+	}
+	wantSummary := model.HTTP2Summary{Total: 1, Matched: 1, Plaintext: 1}
+	if report.Summary != wantSummary {
+		t.Errorf("summary = %+v, want %+v", report.Summary, wantSummary)
 	}
 }
 ```
@@ -2089,6 +2305,8 @@ import (
 	"github.com/sre-zone/acapa/internal/tlsdec"
 )
 
+var maxHTTP2Transactions = 65536
+
 type http2Item struct {
 	firstSeq int64
 	tx       model.HTTP2Transaction
@@ -2131,7 +2349,11 @@ func (s *Store) HTTP2Report(ctx context.Context, captureID int64, limit, offset 
 		return out, err
 	}
 	var items []http2Item
+outer:
 	for _, f := range flows {
+		if len(items) >= maxHTTP2Transactions {
+			break
+		}
 		var (
 			clientStream, serverStream []byte
 			clientIP, serverIP         string
@@ -2169,6 +2391,9 @@ func (s *Store) HTTP2Report(ctx context.Context, captureID int64, limit, offset 
 			continue
 		}
 		for _, tx := range http2.ParseConnection(clientStream, serverStream) {
+			if len(items) >= maxHTTP2Transactions {
+				break outer
+			}
 			cp, sp := clientPort, serverPort
 			items = append(items, http2Item{
 				firstSeq: f.firstSeq,
@@ -2364,14 +2589,13 @@ func TestAppHTTP2API(t *testing.T) {
 		t.Errorf("paged http2 = %+v", paged)
 	}
 
-	if res := call(t, h, http.MethodGet, base+"?limit=0"); res.status != http.StatusBadRequest {
-		t.Errorf("invalid limit status = %d, want 400", res.status)
-	}
-	if res := call(t, h, http.MethodGet, "/api/v1/captures/999/app/http2"); res.status != http.StatusNotFound {
-		t.Errorf("missing capture status = %d, want 404", res.status)
-	}
-	if res := call(t, h, http.MethodPost, base); res.status != http.StatusMethodNotAllowed {
-		t.Errorf("wrong method status = %d, want 405", res.status)
+	wantError(t, call(t, h, http.MethodGet, base+"?limit=0"), http.StatusBadRequest, "bad_request")
+	wantError(t, call(t, h, http.MethodGet, base+"?offset=-1"), http.StatusBadRequest, "bad_request")
+	wantError(t, call(t, h, http.MethodGet, "/api/v1/captures/999/app/http2"), http.StatusNotFound, "not_found")
+	res = call(t, h, http.MethodPost, base)
+	wantError(t, res, http.StatusMethodNotAllowed, "method_not_allowed")
+	if allow := res.header.Get("Allow"); allow != "GET" {
+		t.Errorf("POST http2 Allow = %q, want GET", allow)
 	}
 }
 ```
@@ -7876,3 +8100,37 @@ git commit -m "feat: show HTTP/2 transactions card and e2e coverage"
 ```
 
 ---
+
+## 执行后修订（2026-12-18）
+
+按 Subagent-driven 方式在 worktree `app-http2` 执行 5 个任务并 fast-forward 合并到本地 `main`。实现提交为 `3f8e826`（Task 1 HTTP/2 解析器与夹具）、`4fd6703`（Task 2 共享 TCP 重组/模型/Store HTTP/2 报告）、`12c144d`（Task 3 HTTP/2 API）、`fa65562`（Task 4 词典键/类型/客户端 API）、`7fe38e6`（Task 5 HTTP2Card 与第 18 个 Playwright 验收），收尾修复 `3d7f89e`（解析器/报告状态上限、matched 语义与测试加固）。任务评审 Task 1–5 均 Spec Compliance PASS / Quality APPROVED；整分支终审结论 **Ready to merge? With fixes**（无 Critical；1 个 Important：HTTP/2 解析流/事务状态未纳入内存预算；5 个 Minor：仅响应流误计 matched、ASCII-only 预览、rowKey 5 元组碰撞风险、部分测试断言偏薄、HTTP2Card 辅助重复），随后进行一轮修复并经定向复审：全部发现 ADDRESSED，无新增 Critical/Important；残余观察（显式上限下最坏头字符串放大）接受并记录。合并后 `main` 代码提交为 `3d7f89e`；本计划 5 个修改文件的完整代码块已与合并后实现同步。
+
+### 最终验证（合并后 main，`3d7f89e`）
+
+- Go：`gofmt -l internal cmd` 无输出，`go vet ./...` 无输出，`go test -count=1 -v ./...` 全通过，顶层 `--- PASS` 359 行、`--- FAIL` 0 行（起点 347；本计划最终新增 12 个测试：http2 8、store 3、api 1）；`go.mod` 仅将 `golang.org/x/net v0.55.0` 由间接依赖提升为直接 require，`go.sum`、`web/pnpm-lock.yaml`、`web/package.json` 未变化；无数据库迁移。
+- 前端：`npx tsc --noEmit` 通过；`pnpm test` 24 个文件 96 个测试通过（起点 24/96，仅既有测试内新增断言）；`pnpm build` 成功；`pnpm e2e` 18 个 Playwright 验收通过（约 1.1 分钟，含既有 17 个与第 18 个 `reconstruct HTTP/2 plaintext and TLS-decrypted transactions`）。
+- 任务评审：Task 1–5 均 Approved；终审 With fixes；修复轮定向复审通过。
+
+### 裁决与修复记录
+
+1. **终审 Important 修复（`3d7f89e`）**：
+   - `internal/http2/http2.go` 新增资源上限：单头块（HEADERS+CONTINUATION 累计）`maxHeaderBlockBytes = 64 KiB`、`maxHeaderFields = 512`、每连接 `maxStreamsPerConnection = 4096`；超限头块/字段丢弃，超限新流忽略（已有流照常更新）。
+   - `internal/store/http2.go` 新增单次报告 `maxHTTP2Transactions = 65536` 上限并在循环中提前停止保留；排序、摘要与分页仅基于保留项。
+   - 新增 `TestParseConnectionResourceCaps`（513 字段、超 64 KiB 头块、HEADERS+CONTINUATION 累计超限、4096 流上限）与 `TestHTTP2ReportTransactionCap`（上限设为 1 验证 Total/Items/Summary）。
+2. **终审 Minor 修复（`3d7f89e`）**：
+   - `Responded` 改为仅当 `requestSeen && responseSeen` 时为 true（不再在响应 HEADERS/DATA 时提前置位）；仅响应/推送流保留但 `Method` 为空且计为未完成，不计入 `matched`；新增 `TestParseConnectionResponseOnly`。
+   - 测试加固：`TestParseConnectionMultiDataFrames`（跨多 DATA 累计完整请求/响应长度与净化预览）、`TestHTTP2ReportWithoutKeys`（未导入密钥时仅明文 h2c 可见、加密项排除）、Store 种子新增反向规范化方向（客户端 `10.0.3.9:45000` → 服务端 `10.0.3.1:8080`，503）覆盖 `streamBA` 前言识别与 5xx 摘要；API 测试校验 405 `Allow: GET`、统一错误 JSON 信封与非法 `offset=400`。
+   - 定向复审：全部 ADDRESSED，无新增 Critical/Important。
+3. **接受的非阻塞 Minor / 残余观察**：
+   - 预览保持 ASCII-only 净化（与 `tlsdec.previewText` 一致；非 ASCII 正文显示为 `.`），HTTP/2 正文不做解压/解码。
+   - `HTTP2Card` 的 `rowKey` 基于客户端/服务端 IP+端口+流 ID（模型无连接锚点；同一捕获 5 元组复用时可能重复）；`codeTag`/`endpoint` 与 `AppHTTP` 重复（按计划原文保留）。
+   - 显式上限下最坏头字符串保留量仍可能高于 64 MiB 输入预算（如每连接 4096 流 × 较大头值）；后续可加每连接头字节预算或更低头块/事务上限。
+4. **产物与清理**：worktree 的 `web/node_modules` 符号链接与构建/e2e 产物未入库，合并前已清理（恢复受跟踪的 `internal/webui/dist/.gitkeep`）；合并后清理 worktree、分支、SDD 工作区与 `/tmp/acapa-plan27`。
+
+### 明确阶段限制
+
+见 spec §17.21.3：仅解析明文 h2c（prior knowledge 前言）与 `tlsdec` 成功解密的 TLS h2；TLS 需先导入密钥；忽略 PUSH_PROMISE/SETTINGS/PING/GOAWAY/RST/WINDOW_UPDATE/PRIORITY；不解析 HTTP/1.1 应用数据（仅 6c-1 预览）、不解压正文/不解析 PUSH_PROMISE 流语义、不做流优先级；预览 256 字节 ASCII 净化，完整长度按 DATA 累计；查询时全量重组（共享 64 MiB 预算 + 解析器/事务上限，无缓存）；后端字段/错误为英文；无鉴权。
+
+### 下一阶段交接
+
+阶段 6c-2 已交付 HTTP/2 帧/HPACK 解析、h2c 与 TLS 解密 h2 事务报告 API、HTTP 事务页“HTTP/2 事务”卡片与第 18 个 Playwright 验收。后续候选：ChaCha20-Poly1305/CBC TLS 套件、pcapng DSB 密钥块、HTTP/2 PUSH_PROMISE/流优先级语义、预览非 ASCII 可读化、鉴权等。
