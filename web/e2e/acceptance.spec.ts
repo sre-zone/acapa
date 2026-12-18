@@ -904,6 +904,8 @@ test('switch workspace files, show throughput sparkline and open help', async ({
   await expect(page.getByRole('heading', { name: '使用帮助' })).toBeVisible();
   await expect(page.locator('.ant-card-head-title', { hasText: '显示过滤器' })).toBeVisible();
   await expect(page.locator('.ant-card', { hasText: '安全检测规则' })).toContainText('ARP 欺骗嫌疑');
+  await expect(page.locator('.ant-card', { hasText: '安全检测规则' })).toContainText('HTTP SQL 注入尝试');
+  await expect(page.locator('.ant-card', { hasText: '安全检测规则' })).toContainText('已知恶意 TLS 指纹');
   await expect(page.locator('.ant-card', { hasText: 'API 概览' })).toContainText('/api/v1/captures/{id}/report');
   await page.getByRole('link', { name: /返回列表/ }).click();
   await expect(page).toHaveURL('/');
