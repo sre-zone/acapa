@@ -837,7 +837,7 @@ v1 的 6 份计划（后端基础、解析引擎两期、应用层协议、入�
 | 5. 安全分析与研判 | 5a（第 15 份计划）：内置安全诊断规则引擎（9 条规则）、IoC/ATT&CK 映射、态势摘要、资产风险榜与前端安全态势页面；5b-1（第 16 份计划）：研判裁决/备注持久化、抑制规则 CRUD 与报告集成、前端研判抽屉与抑制规则页签；5b-2（第 17 份计划）：案件管理、证据导出（Markdown/JSON）与审计追踪、前端案件/审计页签；5b-3（第 18 份计划）：扩展检测规则（ICMP 扫描/弱 TLS 密码套件/大流量外传）与资产/IoC 置信度评分、前端置信度列 | 5a **已完成**（第 15 份计划，2026-12-17 合并，提交 `15b06d1`）；5b-1 **已完成**（第 16 份计划，2026-12-17 合并，提交 `e25b54f`）；5b-2 **已完成**（第 17 份计划，2026-12-17 合并，提交 `9d1adb4`）；5b-3 **已完成**（第 18 份计划，2026-12-17 合并，提交 `945c9dc`） |
 | 6. 报告与平台能力 | 6a（第 19 份计划）：综合报告导出（Markdown/HTML/JSON/CSV/pcap/IoC）与前端分析报告页；6b-1（第 20 份计划）：工作区换文件、顶部吞吐缩略时间轴、帮助页面；6b-2a（第 21 份计划）：i18n 基础设施、语言切换与首页/工作区壳层翻译；6b-2b（第 22 份计划）：数据包工作台与流量分析页面翻译（总览/数据包/协议分层/会话端点/流/图表/拓扑）；6b-2c-1（第 23 份计划）：共享标签/格式化辅助与主机清单/分析报告/帮助页面翻译；6b-2c-2（第 24 份计划）：应用层页面（DNS/HTTP/TLS/凭据/文件）翻译；6b-2c-3（第 25 份计划）：安全态势页翻译、本地化选项切换与全站语言验收；6c-1（第 26 份计划）：TLS 密钥导入与 TLS 1.2/1.3 AES-GCM 解密（密钥管理 API、解密报告与 TLS 页解密面板）；6c-2（第 27 份计划）：HTTP/2 明文还原（HPACK 解码与 HTTP/2 事务）；6c-3（第 28 份计划）：pcapng DSB 密钥块与 ChaCha20-Poly1305 TLS 解密 | 6a **已完成**（第 19 份计划，2026-12-17 合并，提交 `59ead4a`）；6b-1 **已完成**（第 20 份计划，2026-12-17 合并，提交 `e9fdbf9`）；6b-2a **已完成**（第 21 份计划，2026-12-17 合并，提交 `919c9d0`）；6b-2b **已完成**（第 22 份计划，2026-12-17 合并，提交 `5526255`）；6b-2c-1 **已完成**（第 23 份计划，2026-12-17 合并，提交 `bfbf9fc`）；6b-2c-2 **已完成**（第 24 份计划，2026-12-17 合并，提交 `b7ad62c`）；6b-2c-3 **已完成**（第 25 份计划，2026-12-17 合并，提交 `6678036`）；6c-1 **已完成**（第 26 份计划，2026-12-18 合并，提交 `7595d12`）；6c-2 **已完成**（第 27 份计划，2026-12-18 合并，提交 `3d7f89e`）；6c-3 **已完成**（第 28 份计划，2026-12-18 合并，提交 `3f38b67`） |
 | 7. PacketLens 对标补全 | 6d-1（第 29 份计划）：HTTP/1.1 流式还原、响应体解压/预览与解密流量回灌 HTTP 事务；6d-2a（第 30 份计划）：HTTP 敏感信息提取扩展与解密 HTTP/1.1 凭据/文件/安全回灌；6d-2b（第 31 份计划）：Telnet/SMTP/POP3/IMAP/IRC/Redis/SNMP/RADIUS/MQTT/LDAP 凭据与 TFTP/SMB 文件提取；6d-3（第 32 份计划）：GeoIP/ASN、本地 IoC 库/白名单与威胁情报页面；6d-4（第 33 份计划）：40+ 安全诊断规则扩充；6d-5（第 34 份计划）：Snoop 容器、正则显示过滤器与 IoC/资产 CSV 导出 | 6d-1 **已完成**（第 29 份计划，2026-12-18 合并，提交 `70395ad`）；6d-2a **已完成**（第 30 份计划，2026-12-18 合并，提交 `8418c40`）；6d-2b **已完成**（第 31 份计划，2026-12-18 合并，提交 `422b9f7`）；6d-3 **已完成**（第 32 份计划，2026-12-18 合并，提交 `aad76af`）；6d-4 **已完成**（第 33 份计划，2026-12-18 合并，提交 `68eaf35`）；6d-5 **已完成**（第 34 份计划，2026-12-18 合并，提交 `f6f8b67`） |
-| 8. PacketLens 深度对标（2026-12-18） | P0-1 行为分析（第 35 份计划）：信标回连/长连接统计检测；P0-2 HTTP/2 明文取证回灌（第 36 份计划）；P0-3 指标级裁决、证据清单与抑制增强；P1-1 MMDB GeoIP/ASN；P1-2 TLS JA3S/PQC/国密；P2 协议树扩展（不做性能优化） | P0-1 **已完成**（第 35 份计划，2026-12-18 合并，提交 `4e8ad3c`）；P0-2 **已完成**（第 36 份计划，2026-12-18 合并，提交 `014285f`）；其余待规划 |
+| 8. PacketLens 深度对标（2026-12-18） | P0-1 行为分析（第 35 份计划）：信标回连/长连接统计检测；P0-2 HTTP/2 明文取证回灌（第 36 份计划）；P0-3 指标级裁决（第 37 份计划）、证据清单与抑制增强；P1-1 MMDB GeoIP/ASN；P1-2 TLS JA3S/PQC/国密；P2 协议树扩展（不做性能优化） | P0-1 **已完成**（第 35 份计划，2026-12-18 合并，提交 `4e8ad3c`）；P0-2 **已完成**（第 36 份计划，2026-12-18 合并，提交 `014285f`）；P0-3a 指标裁决 **计划已编写**（第 37 份计划，2026-12-18，待执行）；其余待规划 |
 
 ### 17.1 阶段 1：解析事实与数据模型扩展
 
@@ -1984,3 +1984,32 @@ TCP 异常以方向流 `(src_ip, src_port, dst_ip, dst_port)` 为状态单位，
 
 - `buildHTTP2Pcap()`：h2c 请求添加 `authorization: Basic YWxpY2U6c2VjcmV0`、`cookie: session=h2-cookie`；h2c 响应添加 `set-cookie: sid=h2-set` 与 `content-disposition: attachment; filename="h2-plain.txt"`；TLS h2 响应添加 `filename="h2-secure.txt"` 附件头。
 - 第 18 个 e2e 导入密钥后追加：凭据页含 `HTTP Basic`/`alice`/`secret`/`HTTP Set-Cookie`/`sid=h2-set`；文件页 2 行含 `h2-plain.txt` 与 `h2-secure.txt`；既有 25 个验收保留。
+
+### 17.31 PacketLens 深度对标（P0-3a）：指标人工裁决（第 37 份计划）
+
+本阶段为捕获级指标增加分析员人工裁决：按 `(capture_id, kind, value)` 持久化 `benign/suspicious/malicious` 与备注，在 `IntelReport` 的自动评分后覆盖分级/评分并追加 `analyst_*` 信号；前端情报页提供裁决列与设置/清除弹窗，不新增路由或 e2e 编号。**不新增依赖；新增迁移 011**；既有 25 个 Playwright 验收与 Vitest 25/98 保留（仅追加断言）；无鉴权。
+
+#### 17.31.1 裁决存储与报告覆盖（`internal/model`、`internal/store`）
+
+- 迁移 `011_intel_verdicts.sql` 创建 `capture_intel_verdicts(capture_id, kind, value, verdict, note, updated_at_ns)`，主键 `(capture_id, kind, value)`、`WITHOUT ROWID`、`capture_id` 外键 `ON DELETE CASCADE`；`StartCapture` 清空表；`store_test.go` 表清单与迁移数更新为 11。
+- `model.IntelIndicator` 增加 `verdict`/`verdict_note`；新增 `IntelVerdict`、`IntelVerdictBenign/Suspicious/Malicious` 与 `ValidIntelVerdict`。
+- `Store.SetIntelVerdict(ctx, captureID, kind, value, verdict, note)`：归一化 kind/verdict 小写、value/note 去空白；kind 须属于 `intel.Kind*`（ip/domain/url/hash/ja3/ja4/file/cert），value 非空且 ≤512 字节，note ≤2000 字节，verdict 为空或合法三值；校验捕获存在（`ErrNotFound`）；空 verdict 删除记录，否则 upsert（value 以小写存储，匹配键 `kind+"\x00"+lower(value)`）。
+- `IntelReport` 加载裁决映射，在 allowlist/internal 自动覆盖之后套用：`malicious`→level `critical`/score 100/confidence 95 + `analyst_malicious`；`suspicious`→`high`/80/85 + `analyst_suspicious`；`benign`→`benign`/0/100 + `analyst_benign`；保留 `Verdict`/`VerdictNote`；`intelLevelRank` 增加 `benign`。
+- 测试：`TestIntelVerdicts` 覆盖设置/覆盖/清除、非法输入与缺失捕获、对白名单与内网指标的覆盖、信号与备注透传。
+
+#### 17.31.2 PATCH API（`internal/api`）
+
+- `PATCH /api/v1/captures/{id}/intel/verdicts`：JSON `{kind, value, verdict, note}`；校验规则与 store 一致（非法 kind/value/note/verdict 返回 400）；成功 200 返回 `model.IntelVerdict`；不存在捕获 404；方法表登记 `PATCH`。
+- 测试：`TestIntelVerdictEndpoint` 覆盖成功保存与报告反映、清除恢复、400 校验、404 与错误方法。
+
+#### 17.31.3 前端裁决工作流与 e2e（`web/src`、`web/e2e`）
+
+- `types.ts` 增加 `verdict/verdict_note` 与 `IntelVerdict`；`api/intel.ts` 增加 `IntelLevelFilter` 的 `benign`、`IntelVerdictValue` 与 `setIntelVerdict`（复用 `apiPatch`）。
+- `lib/intel.ts` 增加 `benign` 级别映射/顺序/颜色（lime）、`intelVerdictLabel`（空裁决显示 `无裁决`）、`intelVerdictColor`、`intelVerdictOptions`（`''/benign/suspicious/malicious`）；`messages.ts` 增加中英 `intel.level.benign`、`intel.col.verdict` 与 `intel.verdict.*` 共 13 键。
+- Intel 页增加“人工裁决”列与设置按钮、裁决 Modal（Select + 备注 TextArea + 保存/取消），保存后失效 `['intel', captureId]` 查询刷新；信号列同时展示 `verdict_note`；表格横向滚动 1550。
+- 第 23 个 e2e（`score indicators with local IoC, allowlist and GeoIP`）追加：对白名单 `10.0.0.1` 设置恶意裁决并填写备注 → 行显示 恶意/严重/备注；清除裁决 → 恢复 白名单；既有 25 个验收保留。
+
+#### 17.31.4 本阶段限制
+
+- 裁决仅按捕获隔离，不跨捕获共享；只有指标粒度的三档裁决与备注，无自定义分数/自由文本裁决；裁决不会改变原始指标证据或 allowlist 库内容，只影响该捕获 `IntelReport` 输出；无审计事件记录；无鉴权。
+
