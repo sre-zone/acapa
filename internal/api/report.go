@@ -48,6 +48,8 @@ var reportFormats = map[string]reportFormat{
 	"json":     {suffix: "-report.json", contentType: "application/json; charset=utf-8"},
 	"csv":      {suffix: "-findings.csv", contentType: "text/csv; charset=utf-8"},
 	"ioc":      {suffix: "-iocs.txt", contentType: "text/plain; charset=utf-8"},
+	"ioccsv":   {suffix: "-iocs.csv", contentType: "text/csv; charset=utf-8"},
+	"assets":   {suffix: "-assets.csv", contentType: "text/csv; charset=utf-8"},
 	"pcap":     {suffix: "-report.pcap", contentType: "application/vnd.tcpdump.pcap"},
 }
 
@@ -78,7 +80,7 @@ func (a *API) exportReport(w http.ResponseWriter, r *http.Request) {
 	}
 	spec, ok := reportFormats[format]
 	if !ok {
-		writeError(w, r, badRequest("invalid format %q: want markdown, html, json, csv, ioc or pcap", raw))
+		writeError(w, r, badRequest("invalid format %q: want markdown, html, json, csv, ioc, ioccsv, assets or pcap", raw))
 		return
 	}
 	if format == "pcap" {
@@ -111,6 +113,10 @@ func (a *API) exportReport(w http.ResponseWriter, r *http.Request) {
 		body = []byte(report.FindingsCSV(*rep))
 	case "ioc":
 		body = []byte(report.IoCs(*rep))
+	case "ioccsv":
+		body = []byte(report.IoCCSV(*rep))
+	case "assets":
+		body = []byte(report.AssetsCSV(*rep))
 	}
 	filename := "capture-" + strconv.FormatInt(captureID, 10) + spec.suffix
 	w.Header().Set("X-Content-Type-Options", "nosniff")

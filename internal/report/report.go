@@ -151,6 +151,69 @@ func csvGuard(s string) string {
 	}
 }
 
+var iocsCSVHeader = []string{"value", "kind", "level", "score", "confidence", "alerts", "techniques"}
+
+var assetsCSVHeader = []string{
+	"ip", "hostname", "os_guess", "country", "country_code", "asn", "org", "internal",
+	"packets", "bytes", "risk_score", "risk_level", "risk_confidence", "risk_alerts", "risk_techniques", "macs",
+}
+
+// IoCCSV renders the security IoC list as one CSV row per indicator.
+func IoCCSV(r model.CaptureReport) string {
+	var b strings.Builder
+	w := csv.NewWriter(&b)
+	_ = w.Write(iocsCSVHeader)
+	for _, ioc := range r.Security.IoCs {
+		_ = w.Write([]string{
+			csvGuard(ioc.Value), csvGuard(ioc.Kind), csvGuard(ioc.Level),
+			strconv.Itoa(ioc.Score), strconv.Itoa(ioc.Confidence), strconv.FormatInt(ioc.Alerts, 10),
+			csvGuard(strings.Join(ioc.Techniques, "; ")),
+		})
+	}
+	w.Flush()
+	return b.String()
+}
+
+// AssetsCSV renders the host inventory enriched with security asset-risk columns as CSV.
+func AssetsCSV(r model.CaptureReport) string {
+	var b strings.Builder
+	w := csv.NewWriter(&b)
+	_ = w.Write(assetsCSVHeader)
+	riskByAsset := make(map[string]model.AssetRisk, len(r.Security.Assets))
+	for _, a := range r.Security.Assets {
+		riskByAsset[a.Asset] = a
+	}
+	seen := make(map[string]bool, len(r.Hosts.Items))
+	writeRow := func(host model.HostStat) {
+		macs := make([]string, 0, len(host.MACs))
+		for _, m := range host.MACs {
+			macs = append(macs, m.MAC)
+		}
+		risk := riskByAsset[host.IP]
+		_ = w.Write([]string{
+			csvGuard(host.IP), csvGuard(host.Hostname), csvGuard(host.OSGuess), csvGuard(host.Country),
+			csvGuard(host.CountryCode), csvGuard(host.ASN), csvGuard(host.Org), strconv.FormatBool(host.Internal),
+			strconv.FormatInt(host.Packets, 10), strconv.FormatInt(host.Bytes, 10),
+			strconv.Itoa(risk.Score), csvGuard(risk.Level), strconv.Itoa(risk.Confidence),
+			strconv.FormatInt(risk.Alerts, 10), csvGuard(strings.Join(risk.Techniques, "; ")),
+			csvGuard(strings.Join(macs, " ")),
+		})
+	}
+	for _, h := range r.Hosts.Items {
+		seen[h.IP] = true
+		writeRow(h)
+	}
+	for _, a := range r.Security.Assets {
+		if seen[a.Asset] {
+			continue
+		}
+		seen[a.Asset] = true
+		writeRow(model.HostStat{IP: a.Asset})
+	}
+	w.Flush()
+	return b.String()
+}
+
 // IoCs renders the indicator list as tab-separated text with leading comment lines.
 func IoCs(r model.CaptureReport) string {
 	var b strings.Builder

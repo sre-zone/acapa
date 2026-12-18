@@ -199,6 +199,37 @@ func TestReportEndpointAndExports(t *testing.T) {
 				}
 			},
 		},
+		{
+			query:       "?format=ioccsv",
+			filename:    "capture-" + id(c.ID) + "-iocs.csv",
+			contentType: "text/csv; charset=utf-8",
+			check: func(t *testing.T, body []byte) {
+				rows, err := csv.NewReader(bytes.NewReader(body)).ReadAll()
+				if err != nil {
+					t.Fatalf("ioccsv: %v", err)
+				}
+				if len(rows) < 2 || strings.Join(rows[0], ",") != "value,kind,level,score,confidence,alerts,techniques" ||
+					rows[1][0] != "10.0.0.1" || rows[1][1] != "ip" {
+					t.Errorf("ioccsv rows = %v", rows)
+				}
+			},
+		},
+		{
+			query:       "?format=assets",
+			filename:    "capture-" + id(c.ID) + "-assets.csv",
+			contentType: "text/csv; charset=utf-8",
+			check: func(t *testing.T, body []byte) {
+				rows, err := csv.NewReader(bytes.NewReader(body)).ReadAll()
+				if err != nil {
+					t.Fatalf("assets csv: %v", err)
+				}
+				if len(rows) < 2 || strings.Join(rows[0], ",") !=
+					"ip,hostname,os_guess,country,country_code,asn,org,internal,packets,bytes,risk_score,risk_level,risk_confidence,risk_alerts,risk_techniques,macs" ||
+					rows[1][0] != "10.0.0.1" {
+					t.Errorf("assets csv rows = %v", rows)
+				}
+			},
+		},
 	} {
 		rec := rawGet(t, h, exportBase+tc.query)
 		if rec.Code != http.StatusOK {
@@ -243,7 +274,7 @@ func TestReportEndpointAndExports(t *testing.T) {
 	if invalid.status != http.StatusBadRequest {
 		t.Errorf("invalid format status = %d", invalid.status)
 	}
-	if msg := string(invalid.body["error"]); !strings.Contains(msg, "want markdown, html, json, csv, ioc or pcap") {
+	if msg := string(invalid.body["error"]); !strings.Contains(msg, "want markdown, html, json, csv, ioc, ioccsv, assets or pcap") {
 		t.Errorf("invalid format error = %s", msg)
 	}
 	for _, target := range []string{"/api/v1/captures/999/report", "/api/v1/captures/999/report/export"} {

@@ -310,3 +310,39 @@ func TestReportIoCsOneLineFolding(t *testing.T) {
 		}
 	}
 }
+
+func TestIoCAndAssetsCSV(t *testing.T) {
+	r := sampleReport()
+	iocRows, err := csv.NewReader(strings.NewReader(IoCCSV(r))).ReadAll()
+	if err != nil {
+		t.Fatalf("parse IoC csv: %v", err)
+	}
+	if len(iocRows) != 2 || strings.Join(iocRows[0], ",") != "value,kind,level,score,confidence,alerts,techniques" {
+		t.Fatalf("IoC csv rows = %v", iocRows)
+	}
+	if strings.Join(iocRows[1], ",") != "10.0.0.1,ip,critical,100,95,1,T1557" {
+		t.Errorf("IoC row = %v", iocRows[1])
+	}
+	assetRows, err := csv.NewReader(strings.NewReader(AssetsCSV(r))).ReadAll()
+	if err != nil {
+		t.Fatalf("parse assets csv: %v", err)
+	}
+	if len(assetRows) != 2 || strings.Join(assetRows[0], ",") !=
+		"ip,hostname,os_guess,country,country_code,asn,org,internal,packets,bytes,risk_score,risk_level,risk_confidence,risk_alerts,risk_techniques,macs" {
+		t.Fatalf("assets csv rows = %v", assetRows)
+	}
+	if strings.Join(assetRows[1], ",") != "10.0.0.1,alice,Linux,,,,,false,10,2000,100,critical,95,1,,aa:bb:cc:dd:ee:ff" {
+		t.Errorf("asset row = %v", assetRows[1])
+	}
+	guarded := model.CaptureReport{Security: model.SecurityReport{IoCs: []model.IoC{{Value: "=cmd", Kind: "+kind", Level: "-level"}}}}
+	if got := IoCCSV(guarded); !strings.Contains(got, "'=cmd,'+kind,'-level") {
+		t.Errorf("IoC csv formula guard = %q", got)
+	}
+	empty := model.CaptureReport{}
+	if lines := strings.Split(strings.TrimRight(IoCCSV(empty), "\n"), "\n"); len(lines) != 1 {
+		t.Errorf("empty IoC csv lines = %v", lines)
+	}
+	if lines := strings.Split(strings.TrimRight(AssetsCSV(empty), "\n"), "\n"); len(lines) != 1 {
+		t.Errorf("empty assets csv lines = %v", lines)
+	}
+}
