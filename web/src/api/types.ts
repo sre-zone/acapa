@@ -798,6 +798,8 @@ export interface IntelIndicator {
   allowlisted: boolean;
   local_match: boolean;
   local_note: string;
+  verdict: string;
+  verdict_note: string;
   external_urls: IntelLink[];
 }
 
@@ -828,4 +830,12 @@ export interface IntelImportResult {
   imported: number;
   skipped: number;
   total: number;
+}
+
+export interface IntelVerdict {
+  kind: string;
+  value: string;
+  verdict: string;
+  note: string;
+  updated_at: string;
 }

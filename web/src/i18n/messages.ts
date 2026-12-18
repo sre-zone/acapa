@@ -845,6 +845,19 @@ const zh = {
   'intel.level.internal': '内网',
   'intel.level.clean': '正常',
   'intel.level.allow': '白名单',
+  'intel.level.benign': '良性',
+  'intel.col.verdict': '人工裁决',
+  'intel.verdict.none': '无裁决',
+  'intel.verdict.benign': '良性',
+  'intel.verdict.suspicious': '可疑',
+  'intel.verdict.malicious': '恶意',
+  'intel.verdict.action': '设置裁决',
+  'intel.verdict.title': '设置人工裁决',
+  'intel.verdict.note': '备注（可选）',
+  'intel.verdict.save': '保存裁决',
+  'intel.verdict.cancel': '取消',
+  'intel.verdict.success': '已保存人工裁决',
+  'intel.verdict.error': '保存人工裁决失败',
 } as const;
 
 export type MessageKey = keyof typeof zh;
@@ -1692,6 +1705,19 @@ const en: Record<MessageKey, string> = {
   'intel.level.internal': 'Internal',
   'intel.level.clean': 'Clean',
   'intel.level.allow': 'Allowlisted',
+  'intel.level.benign': 'Benign',
+  'intel.col.verdict': 'Verdict',
+  'intel.verdict.none': 'No Verdict',
+  'intel.verdict.benign': 'Benign',
+  'intel.verdict.suspicious': 'Suspicious',
+  'intel.verdict.malicious': 'Malicious',
+  'intel.verdict.action': 'Set Verdict',
+  'intel.verdict.title': 'Set Analyst Verdict',
+  'intel.verdict.note': 'Note (optional)',
+  'intel.verdict.save': 'Save Verdict',
+  'intel.verdict.cancel': 'Cancel',
+  'intel.verdict.success': 'Analyst verdict saved',
+  'intel.verdict.error': 'Failed to save analyst verdict',
 };
 
 export const messages: Record<Lang, Record<MessageKey, string>> = { zh, en };

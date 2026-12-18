@@ -42,9 +42,10 @@ const LEVEL_KEYS: Record<string, MessageKey> = {
   internal: 'intel.level.internal',
   clean: 'intel.level.clean',
   allow: 'intel.level.allow',
+  benign: 'intel.level.benign',
 };
 
-const LEVEL_ORDER = ['all', 'critical', 'high', 'medium', 'low', 'info', 'internal', 'clean', 'allow'];
+const LEVEL_ORDER = ['all', 'critical', 'high', 'medium', 'low', 'info', 'internal', 'clean', 'allow', 'benign'];
 
 const LEVEL_COLORS: Record<string, string> = {
   critical: 'magenta',
@@ -55,6 +56,22 @@ const LEVEL_COLORS: Record<string, string> = {
   internal: 'cyan',
   clean: 'default',
   allow: 'green',
+  benign: 'lime',
+};
+
+const VERDICT_KEYS: Record<string, MessageKey> = {
+  '': 'intel.verdict.none',
+  benign: 'intel.verdict.benign',
+  suspicious: 'intel.verdict.suspicious',
+  malicious: 'intel.verdict.malicious',
+};
+
+const VERDICT_ORDER = ['', 'benign', 'suspicious', 'malicious'];
+
+const VERDICT_COLORS: Record<string, string> = {
+  benign: 'green',
+  suspicious: 'orange',
+  malicious: 'magenta',
 };
 
 function label(map: Record<string, MessageKey>, value: string, lang: Lang): string {
@@ -91,6 +108,18 @@ export function intelKindOptions(lang: Lang = 'zh'): IntelOption[] {
 
 export function intelLevelOptions(lang: Lang = 'zh'): IntelOption[] {
   return options(LEVEL_ORDER, LEVEL_KEYS, lang);
+}
+
+export function intelVerdictLabel(verdict: string, lang: Lang = 'zh'): string {
+  return Object.hasOwn(VERDICT_KEYS, verdict) ? translate(lang, VERDICT_KEYS[verdict]) : verdict || '—';
+}
+
+export function intelVerdictColor(verdict: string): string {
+  return Object.hasOwn(VERDICT_COLORS, verdict) ? VERDICT_COLORS[verdict] : 'default';
+}
+
+export function intelVerdictOptions(lang: Lang = 'zh'): IntelOption[] {
+  return options(VERDICT_ORDER, VERDICT_KEYS, lang);
 }
 
 export function indicatorGeoText(indicator: IntelIndicator): string {

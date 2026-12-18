@@ -9,10 +9,12 @@ import {
   clearIntelLibrary,
   getIntelReport,
   importIntelLibrary,
+  setIntelVerdict,
   type IntelKindFilter,
   type IntelLevelFilter,
   type IntelLibraryKind,
   type IntelImportMode,
+  type IntelVerdictValue,
 } from '../../../api/intel';
 import type { Capture, IntelIndicator } from '../../../api/types';
 import { formatCount } from '../../../lib/format';
@@ -24,6 +26,9 @@ import {
   intelLevelColor,
   intelLevelLabel,
   intelLevelOptions,
+  intelVerdictColor,
+  intelVerdictLabel,
+  intelVerdictOptions,
 } from '../../../lib/intel';
 import { useI18n } from '../../../i18n';
 import type { MessageKey } from '../../../i18n';
@@ -61,6 +66,10 @@ export default function Intel() {
   const [importText, setImportText] = useState('');
   const [importMode, setImportMode] = useState<IntelImportMode>('append');
   const [submitting, setSubmitting] = useState(false);
+  const [verdictTarget, setVerdictTarget] = useState<IntelIndicator | null>(null);
+  const [verdictValue, setVerdictValue] = useState<IntelVerdictValue>('');
+  const [verdictNote, setVerdictNote] = useState('');
+  const [verdictSaving, setVerdictSaving] = useState(false);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedQ(q.trim()), 250);
@@ -93,6 +102,32 @@ export default function Intel() {
       message.error(`${t('intel.import.error')}: ${errorMessage(err)}`);
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const openVerdict = (item: IntelIndicator) => {
+    setVerdictTarget(item);
+    setVerdictValue((item.verdict || '') as IntelVerdictValue);
+    setVerdictNote(item.verdict_note || '');
+  };
+
+  const submitVerdict = async () => {
+    if (!verdictTarget) return;
+    setVerdictSaving(true);
+    try {
+      await setIntelVerdict(capture.id, {
+        kind: verdictTarget.kind,
+        value: verdictTarget.value,
+        verdict: verdictValue,
+        note: verdictNote,
+      });
+      message.success(t('intel.verdict.success'));
+      setVerdictTarget(null);
+      await queryClient.invalidateQueries({ queryKey: ['intel', capture.id] });
+    } catch (err) {
+      message.error(`${t('intel.verdict.error')}: ${errorMessage(err)}`);
+    } finally {
+      setVerdictSaving(false);
     }
   };
 
@@ -153,11 +188,22 @@ export default function Intel() {
       render: (_, item) => <span className="mono">{item.sources.join(', ') || '—'}</span>,
     },
     {
+      title: t('intel.col.verdict'),
+      key: 'verdict',
+      width: 170,
+      render: (_, item) => (
+        <span style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
+          {item.verdict ? <Tag color={intelVerdictColor(item.verdict)}>{intelVerdictLabel(item.verdict, lang)}</Tag> : null}
+          <Button size="small" onClick={() => openVerdict(item)}>{t('intel.verdict.action')}</Button>
+        </span>
+      ),
+    },
+    {
       title: t('intel.col.signals'),
       key: 'signals',
       ellipsis: true,
       render: (_, item) => {
-        const signals = [item.local_note, ...item.signals].filter(Boolean);
+        const signals = [item.local_note, item.verdict_note, ...item.signals].filter(Boolean);
         return <span title={signals.join(', ')}>{signals.join(', ') || '—'}</span>;
       },
     },
@@ -280,7 +326,7 @@ export default function Intel() {
                 }
               },
             }}
-            scroll={{ x: 1400 }}
+            scroll={{ x: 1550 }}
           />
         )}
       </>
@@ -321,6 +367,36 @@ export default function Intel() {
           rows={10}
           placeholder={importKind ? t(IMPORT_PLACEHOLDER_KEYS[importKind]) : ''}
           aria-label={importKind ? t(IMPORT_TITLE_KEYS[importKind]) : ''}
+        />
+      </Modal>
+      <Modal
+        open={verdictTarget !== null}
+        title={t('intel.verdict.title')}
+        onCancel={() => setVerdictTarget(null)}
+        onOk={submitVerdict}
+        confirmLoading={verdictSaving}
+        okText={t('intel.verdict.save')}
+        cancelText={t('intel.verdict.cancel')}
+      >
+        {verdictTarget && (
+          <div className="page-subtitle mono" style={{ marginBottom: 8 }}>
+            {verdictTarget.kind} · {verdictTarget.value}
+          </div>
+        )}
+        <Select
+          value={verdictValue}
+          onChange={(value) => setVerdictValue(value as IntelVerdictValue)}
+          options={intelVerdictOptions(lang)}
+          style={{ width: 180 }}
+          aria-label={t('intel.verdict.title')}
+        />
+        <Input.TextArea
+          value={verdictNote}
+          onChange={(event) => setVerdictNote(event.target.value)}
+          rows={3}
+          maxLength={2000}
+          placeholder={t('intel.verdict.note')}
+          style={{ marginTop: 8 }}
         />
       </Modal>
     </>

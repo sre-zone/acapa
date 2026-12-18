@@ -1700,6 +1700,26 @@ test('score indicators with local IoC, allowlist and GeoIP', async ({ page }) =>
   await expect(rows.filter({ hasText: '10.0.0.1' })).toContainText('白名单');
   await expect(card.locator('.kpi-grid')).toContainText('指标总数');
 
+  const allowRow = rows.filter({ hasText: '10.0.0.1' });
+  await allowRow.getByRole('button', { name: '设置裁决' }).click();
+  const verdictDialog = page.getByRole('dialog');
+  await expect(verdictDialog).toContainText('设置人工裁决');
+  await verdictDialog.locator('.ant-select').click();
+  await page.locator('.ant-select-item-option', { hasText: '恶意' }).click();
+  await verdictDialog.locator('textarea').fill('manual analyst review');
+  await verdictDialog.getByRole('button', { name: '保存裁决' }).click();
+  await expect(verdictDialog).toHaveCount(0);
+  await expect(rows.filter({ hasText: '10.0.0.1' })).toContainText('恶意');
+  await expect(rows.filter({ hasText: '10.0.0.1' })).toContainText('严重');
+  await expect(rows.filter({ hasText: '10.0.0.1' })).toContainText('manual analyst review');
+  await rows.filter({ hasText: '10.0.0.1' }).getByRole('button', { name: '设置裁决' }).click();
+  const clearDialog = page.getByRole('dialog');
+  await clearDialog.locator('.ant-select').click();
+  await page.locator('.ant-select-item-option', { hasText: '无裁决' }).click();
+  await clearDialog.getByRole('button', { name: '保存裁决' }).click();
+  await expect(clearDialog).toHaveCount(0);
+  await expect(rows.filter({ hasText: '10.0.0.1' })).toContainText('白名单');
+
   await nav.getByText('主机清单', { exact: true }).click();
   await expect(page).toHaveURL(/\/captures\/\d+\/hosts$/);
   const hostCard = page.locator('.ant-card', { hasText: '主机清单与取证' });

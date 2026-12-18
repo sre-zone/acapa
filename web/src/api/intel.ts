@@ -1,10 +1,11 @@
-import { apiDelete, apiGet, apiPost } from './client';
-import type { IntelImportResult, IntelReport } from './types';
+import { apiDelete, apiGet, apiPatch, apiPost } from './client';
+import type { IntelImportResult, IntelReport, IntelVerdict } from './types';
 
 export type IntelKindFilter = 'all' | 'ip' | 'domain' | 'url' | 'hash' | 'ja3' | 'ja4' | 'file' | 'cert';
-export type IntelLevelFilter = 'all' | 'critical' | 'high' | 'medium' | 'low' | 'info' | 'internal' | 'clean' | 'allow';
+export type IntelLevelFilter = 'all' | 'critical' | 'high' | 'medium' | 'low' | 'info' | 'internal' | 'clean' | 'allow' | 'benign';
 export type IntelLibraryKind = 'iocs' | 'allowlist' | 'geoip';
 export type IntelImportMode = 'append' | 'replace';
+export type IntelVerdictValue = '' | 'benign' | 'suspicious' | 'malicious';
 
 export function getIntelReport(
   captureId: number,
@@ -35,4 +36,11 @@ export function importIntelLibrary(
 
 export function clearIntelLibrary(which: IntelLibraryKind): Promise<IntelImportResult> {
   return apiDelete(`/api/v1/intel/${which}`).then(() => ({ imported: 0, skipped: 0, total: 0 }));
+}
+
+export function setIntelVerdict(
+  captureId: number,
+  options: { kind: string; value: string; verdict: IntelVerdictValue; note: string },
+): Promise<IntelVerdict> {
+  return apiPatch<IntelVerdict>(`/api/v1/captures/${captureId}/intel/verdicts`, options);
 }
