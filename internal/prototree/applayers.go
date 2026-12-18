@@ -105,10 +105,17 @@ func ApplicationLayers(ls []gopacket.Layer) []gopacket.Layer {
 						own = m
 					}
 				}
+				if own == nil {
+					own = extraTCPLayer(v.SrcPort, v.DstPort, payload)
+				}
 			}
 		case *layers.UDP:
-			if _, payloadLayer := ls[i+1].(*gopacket.Payload); payloadLayer && (v.SrcPort == mdnsPort || v.DstPort == mdnsPort) {
-				own = MDNS(payload)
+			if _, payloadLayer := ls[i+1].(*gopacket.Payload); payloadLayer {
+				if v.SrcPort == mdnsPort || v.DstPort == mdnsPort {
+					own = MDNS(payload)
+				} else {
+					own = extraUDPLayer(v.SrcPort, v.DstPort, payload)
+				}
 			}
 		}
 		if own != nil {
@@ -123,7 +130,7 @@ func isTLSPort(p layers.TCPPort) bool { return p.LayerType() == layers.LayerType
 
 // ownSummary lists the layers whose decoder writes the protocol node's show itself: the application protocols, whose
 // show is the packet's Info.
-var ownSummary = map[string]bool{"dns": true, "mdns": true, "http": true, "tls": true}
+var ownSummary = map[string]bool{"dns": true, "mdns": true, "http": true, "tls": true, "quic": true, "smb": true, "mqtt": true, "mysql": true, "pgsql": true, "syslog": true, "nbns": true, "ftp": true, "smtp": true, "pop3": true, "imap": true, "irc": true, "redis": true}
 
 // OwnSummary reports whether the decoder of the layer writes the protocol node's show itself.
 func OwnSummary(t gopacket.LayerType) bool { return ownSummary[Abbr(t)] }

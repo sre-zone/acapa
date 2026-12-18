@@ -58,6 +58,19 @@ var layerNames = map[gopacket.LayerType]layerName{
 	LayerTypeMDNS:                      {"Multicast Domain Name System", "mdns"},
 	LayerTypeHTTPRequest:               {"Hypertext Transfer Protocol", "http"},
 	LayerTypeHTTPResponse:              {"Hypertext Transfer Protocol", "http"},
+	LayerTypeQUIC:                      {"QUIC IETF", "quic"},
+	LayerTypeSMB:                       {"Server Message Block", "smb"},
+	LayerTypeMQTT:                      {"MQTT", "mqtt"},
+	LayerTypeMySQL:                     {"MySQL Protocol", "mysql"},
+	LayerTypePostgreSQL:                {"PostgreSQL Wire Protocol", "pgsql"},
+	LayerTypeSyslog:                    {"Syslog", "syslog"},
+	LayerTypeNBNS:                      {"NetBIOS Name Service", "nbns"},
+	LayerTypeFTP:                       {"File Transfer Protocol", "ftp"},
+	LayerTypeSMTP:                      {"Simple Mail Transfer Protocol", "smtp"},
+	LayerTypePOP3:                      {"Post Office Protocol v3", "pop3"},
+	LayerTypeIMAP:                      {"Internet Message Access Protocol", "imap"},
+	LayerTypeIRC:                       {"Internet Relay Chat", "irc"},
+	LayerTypeRedis:                     {"Redis Protocol", "redis"},
 	layers.LayerTypeNTP:                {"Network Time Protocol", "ntp"},
 	layers.LayerTypeLinuxSLL:           {"Linux cooked capture", "sll"},
 	layers.LayerTypeLinuxSLL2:          {"Linux cooked capture v2", "sll2"},
@@ -105,6 +118,32 @@ func typeName(t gopacket.LayerType) string {
 		return "HTTP request"
 	case LayerTypeHTTPResponse:
 		return "HTTP response"
+	case LayerTypeQUIC:
+		return "QUIC"
+	case LayerTypeSMB:
+		return "SMB"
+	case LayerTypeMQTT:
+		return "MQTT"
+	case LayerTypeMySQL:
+		return "MySQL"
+	case LayerTypePostgreSQL:
+		return "PostgreSQL"
+	case LayerTypeSyslog:
+		return "Syslog"
+	case LayerTypeNBNS:
+		return "NBNS"
+	case LayerTypeFTP:
+		return "FTP"
+	case LayerTypeSMTP:
+		return "SMTP"
+	case LayerTypePOP3:
+		return "POP3"
+	case LayerTypeIMAP:
+		return "IMAP"
+	case LayerTypeIRC:
+		return "IRC"
+	case LayerTypeRedis:
+		return "Redis"
 	}
 	return t.String()
 }
