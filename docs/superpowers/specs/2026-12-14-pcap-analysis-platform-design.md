@@ -837,6 +837,7 @@ v1 的 6 份计划（后端基础、解析引擎两期、应用层协议、入�
 | 5. 安全分析与研判 | 5a（第 15 份计划）：内置安全诊断规则引擎（9 条规则）、IoC/ATT&CK 映射、态势摘要、资产风险榜与前端安全态势页面；5b-1（第 16 份计划）：研判裁决/备注持久化、抑制规则 CRUD 与报告集成、前端研判抽屉与抑制规则页签；5b-2（第 17 份计划）：案件管理、证据导出（Markdown/JSON）与审计追踪、前端案件/审计页签；5b-3（第 18 份计划）：扩展检测规则（ICMP 扫描/弱 TLS 密码套件/大流量外传）与资产/IoC 置信度评分、前端置信度列 | 5a **已完成**（第 15 份计划，2026-12-17 合并，提交 `15b06d1`）；5b-1 **已完成**（第 16 份计划，2026-12-17 合并，提交 `e25b54f`）；5b-2 **已完成**（第 17 份计划，2026-12-17 合并，提交 `9d1adb4`）；5b-3 **已完成**（第 18 份计划，2026-12-17 合并，提交 `945c9dc`） |
 | 6. 报告与平台能力 | 6a（第 19 份计划）：综合报告导出（Markdown/HTML/JSON/CSV/pcap/IoC）与前端分析报告页；6b-1（第 20 份计划）：工作区换文件、顶部吞吐缩略时间轴、帮助页面；6b-2a（第 21 份计划）：i18n 基础设施、语言切换与首页/工作区壳层翻译；6b-2b（第 22 份计划）：数据包工作台与流量分析页面翻译（总览/数据包/协议分层/会话端点/流/图表/拓扑）；6b-2c-1（第 23 份计划）：共享标签/格式化辅助与主机清单/分析报告/帮助页面翻译；6b-2c-2（第 24 份计划）：应用层页面（DNS/HTTP/TLS/凭据/文件）翻译；6b-2c-3（第 25 份计划）：安全态势页翻译、本地化选项切换与全站语言验收；6c-1（第 26 份计划）：TLS 密钥导入与 TLS 1.2/1.3 AES-GCM 解密（密钥管理 API、解密报告与 TLS 页解密面板）；6c-2（第 27 份计划）：HTTP/2 明文还原（HPACK 解码与 HTTP/2 事务）；6c-3（第 28 份计划）：pcapng DSB 密钥块与 ChaCha20-Poly1305 TLS 解密 | 6a **已完成**（第 19 份计划，2026-12-17 合并，提交 `59ead4a`）；6b-1 **已完成**（第 20 份计划，2026-12-17 合并，提交 `e9fdbf9`）；6b-2a **已完成**（第 21 份计划，2026-12-17 合并，提交 `919c9d0`）；6b-2b **已完成**（第 22 份计划，2026-12-17 合并，提交 `5526255`）；6b-2c-1 **已完成**（第 23 份计划，2026-12-17 合并，提交 `bfbf9fc`）；6b-2c-2 **已完成**（第 24 份计划，2026-12-17 合并，提交 `b7ad62c`）；6b-2c-3 **已完成**（第 25 份计划，2026-12-17 合并，提交 `6678036`）；6c-1 **已完成**（第 26 份计划，2026-12-18 合并，提交 `7595d12`）；6c-2 **已完成**（第 27 份计划，2026-12-18 合并，提交 `3d7f89e`）；6c-3 **已完成**（第 28 份计划，2026-12-18 合并，提交 `3f38b67`） |
 | 7. PacketLens 对标补全 | 6d-1（第 29 份计划）：HTTP/1.1 流式还原、响应体解压/预览与解密流量回灌 HTTP 事务；6d-2a（第 30 份计划）：HTTP 敏感信息提取扩展与解密 HTTP/1.1 凭据/文件/安全回灌；6d-2b（第 31 份计划）：Telnet/SMTP/POP3/IMAP/IRC/Redis/SNMP/RADIUS/MQTT/LDAP 凭据与 TFTP/SMB 文件提取；6d-3（第 32 份计划）：GeoIP/ASN、本地 IoC 库/白名单与威胁情报页面；6d-4（第 33 份计划）：40+ 安全诊断规则扩充；6d-5（第 34 份计划）：Snoop 容器、正则显示过滤器与 IoC/资产 CSV 导出 | 6d-1 **已完成**（第 29 份计划，2026-12-18 合并，提交 `70395ad`）；6d-2a **已完成**（第 30 份计划，2026-12-18 合并，提交 `8418c40`）；6d-2b **已完成**（第 31 份计划，2026-12-18 合并，提交 `422b9f7`）；6d-3 **已完成**（第 32 份计划，2026-12-18 合并，提交 `aad76af`）；6d-4 **已完成**（第 33 份计划，2026-12-18 合并，提交 `68eaf35`）；6d-5 **已完成**（第 34 份计划，2026-12-18 合并，提交 `f6f8b67`） |
+| 8. PacketLens 深度对标（2026-12-18） | P0-1 行为分析（第 35 份计划）：信标回连/长连接统计检测；P0-2 HTTP/2 明文取证回灌；P0-3 指标级裁决、证据清单与抑制增强；P1-1 MMDB GeoIP/ASN；P1-2 TLS JA3S/PQC/国密；P2 协议树扩展（不做性能优化） | P0-1 **计划已编写**（第 35 份计划，2026-12-18，待执行）；其余待规划 |
 
 ### 17.1 阶段 1：解析事实与数据模型扩展
 
@@ -1935,3 +1936,23 @@ TCP 异常以方向流 `(src_ip, src_port, dst_ip, dst_port)` 为状态单位，
 - 帮助示例增加第 8 条 `http.request.uri matches "^/api/"` 与 `help.filter.regex` 中英词条；`help.test.ts` 更新 8 条断言；`messages.ts` 更新上传标题/步骤/视图说明/过滤器提示/API 上传说明提及 snoop 与 `matches`/IoC CSV/资产 CSV，并更新 `messages.test.ts`；`UploadArea.tsx` 与工作区隐藏文件输入 `accept` 增加 `.cap,.snoop`。
 - e2e：`fixtures.ts` 增加 `plainSnoop`/`buildSnoopPcap()`（Snoop v2、Ethernet datalink=4、5 帧：2 个 ARP 冲突 + HTTP `/api/v1/secret` + HTTP `/health` + DNS 查询 `snoop.example`）；既有报告导出用例改用精确链接名并追加 `-iocs.csv`/`-assets.csv` 下载断言；语言切换用例更新上传标题英文文案；新增第 24 个用例 `read snoop captures, filter with regex and export CSV reports` 上传 `snoop-demo.snoop` 断言 5 包 → 数据包页 `http.request.uri matches "^/api/v1/"` 过滤到 1 包并含 `/api/v1/secret` → 报告页下载 `导出 IoC CSV`（表头+`10.0.0.1,ip`）与 `导出资产 CSV`（表头+`10.0.0.1`）；既有 23 个验收保留。
 - 本阶段限制：Snoop 仅支持 v2 与 5 种 datalink 映射，单记录负载上限 64 MiB，不解析 Snoop 丢弃计数，未校验 origLen>=inclLen；正则使用 RE2（不支持反向引用/环视），模式长度上限 256 字节，既有过滤器词法会消费未知反斜杠转义，`matches` 正则中的 `\\.` 等需按过滤器转义规则双写（`eth.src/eth.dst` 的 `matches` 保留模式原文并由 `(?i)` 大小写不敏感）；`matches` 仅支持字符串字段（多列 `eth.addr` 不支持），否定 `! field matches` 会把 NULL 字段视为不匹配而命中；资产 CSV 仅导出报告快照中的前 200 台主机加其余风险资产（非 IP 资产放入 ip 列），`csvGuard` 只处理首字符 `= + - @`；无鉴权。
+
+### 17.29 PacketLens 深度对标（P0-1）：信标回连与长连接行为分析（第 35 份计划）
+
+本阶段补齐 PacketLens 的行为统计检测：从已入库数据包重建客户端发起的连接，按 `源 IP > 目的 IP:端口` 聚合连接起始时间与字节数，计算间隔中位数、归一化 MAD 离散度与字节离散度，识别周期性信标、抖动信标与长时间低流量连接，并作为安全告警参与既有态势摘要/资产/IoC/情报评分链路。**不新增 Go/前端依赖，无数据库迁移**；既有 42 条规则与既有捕获告警数量不变；无鉴权。
+
+#### 17.29.1 连接事实与行为规则（`internal/security`、`internal/store`）
+
+- `security.ConnectionFact{Transport, SrcIP, DstIP, DstPort, StartNS, EndNS, Bytes, Packets, FirstSeq}`，`Facts` 增加 `Connections`；`evaluate` 在 `evaluateMore` 之后调用 `evaluateBehavior`。
+- `store/behavior.go` `buildConnectionFacts(packets)`：按 seq 顺序遍历包，TCP/UDP 且 IP/端口完整、端口 0–65535；无序端点键（`transport|ip:port|ip:port`）归并双向包，保留首包方向为 `Src→Dst`，累计 `WireLen`/包数并更新 `StartNS/EndNS`；无端口/非 TCP/UDP 跳过。
+- `security/behavior.go` 规则（`ruleIDs` 注册 3 条，总数 45）：
+  - 连接过滤：排除目的端口 `53/123/67/68/5353`；源和目的均为非公网（非法/私网/回环/链路本地/组播/未指定）跳过；按 `SrcIP|DstIP|DstPort` 分组并按起始时间排序。
+  - 信标：≥8 个连接且相邻间隔全 >0、间隔中位数 ≥1 秒；计算间隔归一化 MAD（`median(|x-med|)/med`）与连接字节归一化 MAD；`beacon_regular`（High/c2，mT1071，`周期性信标回连`）：间隔离散度 ≤0.25 且字节离散度 ≤0.15；否则 `beacon_jitter`（Medium/c2，`抖动信标回连`）：间隔离散度 ≤0.75 且字节离散度 ≤0.15。告警 Count=连接数，实体为源/目的 IP，Filter=`ip.addr==src && ip.addr==dst && port==dport`。
+  - 长连接 `long_connection`（Medium/c2，`长时间低流量连接`）：单连接 `EndNS-StartNS >= 300s`、`Bytes < 8 KiB` 且目的 IP 公网；Count=1，按连接起始时间生成唯一告警 ID。
+- 测试：`TestBehaviorBeaconsAndLongConnection`（规则/抖动/长连接触发、字段/技术与过滤编译）、`TestBehaviorBoundariesAndExclusions`（7 连接、53 端口、内网互访、高字节离散度、299s、8KiB、内网长连接、空/非法连接）；`TestBuildConnectionFacts`（TCP 双向归并、源端口新连接、UDP 聚合、缺端口跳过）、`TestSecurityReportBeaconAndLongConnection`（真实插入 8 个 SYN + 一条 301 秒长连接行，报告触发两条告警且过滤正确）。
+- 本阶段限制：TCP 不按 SYN 序号拆分同一四元组复用（源端口不同才视为新连接），无 SYN 中途接入按首包定方向；UDP 按 5 元组视为单连接；仅基于连接起始时间与总字节的启发式，不做包级时序/上下行业务语义判断；非公网判定按 `netip` 全球单播并排除私网/回环/链路本地/组播；无持久化阈值配置；无鉴权。
+
+#### 17.29.2 前端规则标签与第 25 个验收（`web/src`、`web/e2e`）
+
+- `security.ts` 追加 `beacon_regular`/`beacon_jitter`/`long_connection`（`RULE_ORDER` 末尾，总 45；既有索引 9/41 不变）；`messages.ts` 增 3 对中英 `security.rule.*`；`securityWorkflow.test.ts`/`messages.test.ts` 更新断言。
+- `fixtures.ts` 新增 `buildBeaconPcap()`（8 帧每秒一次到 `203.0.113.10:8443` 的 TCP SYN）；`acceptance.spec.ts` 新增第 25 个用例 `detect periodic beacon behavior`：上传 `beacon.pcap` 8 包 → 态势研判页唯一样式行含 `周期性信标回连`/`高危`/`T1071`；既有 24 个验收保留。
