@@ -40,6 +40,8 @@ const http: HTTPTransaction = {
   response_body_len: 5,
   duration_ms: 1000,
   responded: true,
+  encrypted: false,
+  response_preview: '',
 };
 
 describe('app transaction filter expressions', () => {
@@ -63,6 +65,9 @@ describe('app transaction filter expressions', () => {
       'ip.addr==10.0.0.1 && ip.addr==93.184.216.34',
     );
     expect(httpTransactionFilter({ ...http, client_ip: '', server_ip: '', client_port: null, server_port: null, method: '' })).toBe('http');
+    expect(httpTransactionFilter({ ...http, encrypted: true })).toBe(
+      'ip.addr==10.0.0.1 && ip.addr==93.184.216.34 && tcp.port==40000 && tcp.port==80',
+    );
   });
 });
 

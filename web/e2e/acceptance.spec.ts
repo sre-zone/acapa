@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
-import { buildCredsPcap, buildDemoPcap, buildDSBChaChaPcapng, buildExtendedPcap, buildFlowsPcap, buildHostsPcap, buildHTTP2Pcap, buildSecurityPcap, buildTLSDecryptPcap, buildTLSPcap, HTTP2_KEYLOG, TLS_DECRYPT_KEYLOG } from './fixtures';
+import { buildCredsPcap, buildDemoPcap, buildDSBChaChaPcapng, buildExtendedPcap, buildFlowsPcap, buildHostsPcap, buildHTTP2Pcap, buildSecurityPcap, buildTLSDecryptPcap, buildTLSHTTP1GzipPcap, buildTLSPcap, HTTP2_KEYLOG, TLS_DECRYPT_KEYLOG, TLS_HTTP1_GZIP_KEYLOG } from './fixtures';
 
 test('upload, browse, link tree and hex, and delete a capture', async ({ page }) => {
   await page.goto('/');
@@ -1473,4 +1473,43 @@ test('decrypt ChaCha20-Poly1305 traffic with pcapng DSB keys', async ({ page }) 
   await page.locator('.ant-popconfirm').getByRole('button', { name: '清除' }).click();
   await expect(decryptCard).toContainText('尚未导入 TLS 密钥');
   await expect(decryptCard.locator('.packet-table')).toContainText('无密钥');
+});
+
+test('reconstruct decrypted HTTP/1.1 transactions with gzip preview', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'tlsgzip.pcap',
+    mimeType: 'application/vnd.tcpdump.pcap',
+    buffer: buildTLSHTTP1GzipPcap(),
+  });
+  const row = page.locator('tr', { hasText: 'tlsgzip.pcap' }).first();
+  await expect(row).toBeVisible();
+  await expect(row.locator('td').nth(2)).toHaveText('2', { timeout: 15_000 });
+  await row.getByRole('button', { name: '打开' }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/overview$/);
+
+  const nav = page.locator('.workspace-view-switch');
+  await nav.getByText('TLS / 证书', { exact: true }).click();
+  const decryptCard = page.locator('.ant-card', { hasText: 'TLS 解密' });
+  await decryptCard.getByRole('button', { name: '导入密钥' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('选择密钥日志文件').setInputFiles({
+    name: 'gzipkeys.log',
+    mimeType: 'text/plain',
+    buffer: Buffer.from(TLS_HTTP1_GZIP_KEYLOG, 'utf8'),
+  });
+  await dialog.getByRole('button', { name: '导入', exact: true }).click();
+  await expect(page.locator('.ant-message')).toContainText('已导入 1 条有效密钥');
+  await expect(dialog).toHaveCount(0);
+
+  await nav.getByText('HTTP 事务', { exact: true }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/app\/http$/);
+  const httpCard = page.locator('.ant-card').filter({ has: page.locator('.ant-card-head-title', { hasText: 'HTTP 事务' }).filter({ hasNotText: 'HTTP/2' }) });
+  const rows = httpCard.locator('.packet-table tbody tr.ant-table-row');
+  await expect(rows).toHaveCount(1);
+  await expect(httpCard.locator('.packet-table')).toContainText('TLS');
+  await expect(httpCard.locator('.packet-table')).toContainText('GET');
+  await expect(httpCard.locator('.packet-table')).toContainText('/gzip');
+  await expect(httpCard.locator('.packet-table')).toContainText('gzip response preview body');
+  await expect(httpCard.locator('.kpi-grid')).toContainText('匹配');
 });

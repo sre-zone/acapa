@@ -61,6 +61,8 @@ describe('i18n messages', () => {
     expect(translate('zh', 'app.http2.title')).toBe('HTTP/2 事务');
     expect(translate('en', 'app.http2.title')).toBe('HTTP/2 Transactions');
     expect(translate('en', 'app.http2.col.responseBody')).toBe('Response Body');
+    expect(translate('zh', 'app.http.col.preview')).toBe('响应预览');
+    expect(translate('en', 'app.http.col.transport')).toBe('Transport');
     expect(translate('zh', 'app.tls.decrypt.subtitle')).toContain('ChaCha20-Poly1305');
     expect(translate('en', 'app.tls.decrypt.subtitle')).toContain('pcapng DSB');
   });

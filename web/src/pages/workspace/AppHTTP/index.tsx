@@ -51,6 +51,12 @@ export default function AppHTTP() {
     },
     { title: t('app.col.client'), key: 'client', width: 170, ellipsis: true, render: (_, tx) => <span className="mono">{endpoint(tx.client_ip, tx.client_port)}</span> },
     { title: t('app.col.server'), key: 'server', width: 170, ellipsis: true, render: (_, tx) => <span className="mono">{endpoint(tx.server_ip, tx.server_port)}</span> },
+    {
+      title: t('app.http.col.transport'),
+      key: 'transport',
+      width: 90,
+      render: (_, tx) => (tx.encrypted ? <Tag color="blue">TLS</Tag> : <Tag>HTTP</Tag>),
+    },
     { title: t('app.http.col.method'), key: 'method', width: 80, render: (_, tx) => <span className="mono">{tx.method || '—'}</span> },
     { title: 'Host', key: 'host', width: 160, ellipsis: true, render: (_, tx) => <span className="mono">{tx.host || '—'}</span> },
     { title: 'URI', key: 'uri', ellipsis: true, render: (_, tx) => <span className="mono">{tx.uri || '—'}</span> },
@@ -69,6 +75,7 @@ export default function AppHTTP() {
       align: 'right',
       render: (_, tx) => <span className="mono">{tx.responded ? formatBytes(tx.response_body_len) : '—'}</span>,
     },
+    { title: t('app.http.col.preview'), key: 'preview', ellipsis: true, render: (_, tx) => <span className="mono">{tx.response_preview || '—'}</span> },
     { title: 'User-Agent', key: 'ua', ellipsis: true, render: (_, tx) => <span className="mono">{tx.user_agent || '—'}</span> },
     { title: t('app.col.result'), key: 'state', width: 90, render: (_, tx) => statusTag(tx) },
   ];
@@ -142,7 +149,7 @@ export default function AppHTTP() {
               }
             },
           }}
-          scroll={{ x: 1250 }}
+          scroll={{ x: 1550 }}
         />
       </>
     );

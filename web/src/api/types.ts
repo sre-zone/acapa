@@ -319,6 +319,8 @@ export interface HTTPTransaction {
   response_body_len: number;
   duration_ms: number;
   responded: boolean;
+  encrypted: boolean;
+  response_preview: string;
 }
 
 export interface HTTPSummary {

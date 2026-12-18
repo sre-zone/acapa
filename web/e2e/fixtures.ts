@@ -1,4 +1,5 @@
 import { createCipheriv, createHmac } from 'node:crypto';
+import { gzipSync } from 'node:zlib';
 
 function mac(...octets: number[]): Buffer {
   return Buffer.from(octets);
@@ -1065,5 +1066,74 @@ export function buildDSBChaChaPcapng(): Buffer {
     pcapngBlock(0x0a, dsb),
     ...frames.map((frame, index) => pcapngPacketBlock(frame, baseMicros + (index + 1) * 1000)),
   ];
+  return Buffer.concat(records);
+}
+
+
+const TLS_HTTP1_GZIP_CLIENT_RANDOM = deterministicBytes(0x07, 32);
+const TLS_HTTP1_GZIP_SERVER_RANDOM = deterministicBytes(0x27, 32);
+const TLS_HTTP1_GZIP_MASTER_SECRET = deterministicBytes(0x47, 48);
+
+export const TLS_HTTP1_GZIP_KEYLOG = `CLIENT_RANDOM ${TLS_HTTP1_GZIP_CLIENT_RANDOM.toString('hex')} ${TLS_HTTP1_GZIP_MASTER_SECRET.toString('hex')}\n`;
+
+export function buildTLSHTTP1GzipPcap(): Buffer {
+  const cipherId = 0x009c;
+  const clientHello = tlsClientHelloRecord(TLS_HTTP1_GZIP_CLIENT_RANDOM, cipherId, 'http/1.1');
+  const serverHello = tlsServerHelloRecord(TLS_HTTP1_GZIP_SERVER_RANDOM, cipherId, 'http/1.1');
+  const keyBlock = tls12Prf(
+    TLS_HTTP1_GZIP_MASTER_SECRET,
+    'key expansion',
+    Buffer.concat([TLS_HTTP1_GZIP_SERVER_RANDOM, TLS_HTTP1_GZIP_CLIENT_RANDOM]),
+    40,
+  );
+  const clientKey = keyBlock.subarray(0, 16);
+  const serverKey = keyBlock.subarray(16, 32);
+  const clientIv = keyBlock.subarray(32, 36);
+  const serverIv = keyBlock.subarray(36, 40);
+  const ccs = wrapTlsRecord(0x14, 0x0303, Buffer.from([1]));
+  const clientFinished = Buffer.from([0x14, 0x00, 0x00, 0x0c, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+  const serverFinished = Buffer.from([0x14, 0x00, 0x00, 0x0c, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1]);
+  const clientApp = Buffer.from('GET /gzip HTTP/1.1\r\nHost: example.com\r\nUser-Agent: gzip-test/1.0\r\n\r\n', 'ascii');
+  const gz = gzipSync(Buffer.from('gzip response preview body', 'ascii'));
+  const serverApp = Buffer.concat([
+    Buffer.from(
+      `HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Encoding: gzip\r\nContent-Length: ${gz.length}\r\n\r\n`,
+      'ascii',
+    ),
+    gz,
+  ]);
+  const clientStream = Buffer.concat([
+    clientHello,
+    ccs,
+    tls12EncryptedRecord(0x16, 0, clientKey, clientIv, tls12ExplicitNonce(0), clientFinished),
+    tls12EncryptedRecord(0x17, 1, clientKey, clientIv, tls12ExplicitNonce(1), clientApp),
+  ]);
+  const serverStream = Buffer.concat([
+    serverHello,
+    ccs,
+    tls12EncryptedRecord(0x16, 0, serverKey, serverIv, tls12ExplicitNonce(0), serverFinished),
+    tls12EncryptedRecord(0x17, 1, serverKey, serverIv, tls12ExplicitNonce(1), serverApp),
+  ]);
+  const frames = [
+    tlsDecryptFrame([10, 0, 0, 1], [10, 0, 0, 2], 40000, 443, 1000, clientStream),
+    tlsDecryptFrame([10, 0, 0, 2], [10, 0, 0, 1], 443, 40000, 2000, serverStream),
+  ];
+  const baseSeconds = Math.floor(Date.UTC(2026, 6, 29, 11, 58, 42) / 1000);
+  const globalHeader = Buffer.alloc(24);
+  globalHeader.writeUInt32LE(0xa1b2c3d4, 0);
+  globalHeader.writeUInt16LE(2, 4);
+  globalHeader.writeUInt16LE(4, 6);
+  globalHeader.writeUInt32LE(0, 12);
+  globalHeader.writeUInt32LE(65535, 16);
+  globalHeader.writeUInt32LE(1, 20);
+  const records: Buffer[] = [globalHeader];
+  frames.forEach((frame, index) => {
+    const header = Buffer.alloc(16);
+    header.writeUInt32LE(baseSeconds + index + 1, 0);
+    header.writeUInt32LE(0, 4);
+    header.writeUInt32LE(frame.length, 8);
+    header.writeUInt32LE(frame.length, 12);
+    records.push(header, frame);
+  });
   return Buffer.concat(records);
 }

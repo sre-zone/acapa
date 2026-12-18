@@ -41,7 +41,7 @@ export function httpTransactionFilter(tx: HTTPTransaction): string {
   if (tx.client_port !== null) ports.add(tx.client_port);
   if (tx.server_port !== null) ports.add(tx.server_port);
   for (const port of ports) parts.push(`tcp.port==${port}`);
-  if (tx.method) parts.push('http');
+  if (tx.method && !tx.encrypted) parts.push('http');
   return parts.length > 0 ? parts.join(' && ') : 'http';
 }
 
