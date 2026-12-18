@@ -8171,7 +8171,7 @@ git commit -m "feat: add TLS key import and decrypt UI with e2e"
 
 ### 最终验证（合并后 main，`7595d12`）
 
-- Go：`gofmt -l internal cmd` 无输出，`go vet ./...` 无输出，`go test -count=1 -v ./...` 全通过，顶层 `--- PASS` 347 行、`--- FAIL` 0 行（起点 333；本计划新增 14 个测试：tlsdec 8、store 4、api 1，以及既有测试内扩展；`go.mod`、`go.sum`、`web/pnpm-lock.yaml`、`web/package.json` 未变化；新增迁移 `009_tls_decrypt.sql`，`store_test.go` 表清单与迁移计数同步为 9）。
+- Go：`gofmt -l internal cmd` 无输出，`go vet ./...` 无输出，`go test -count=1 -v ./...` 全通过，顶层 `--- PASS` 347 行、`--- FAIL` 0 行（起点 333；本计划新增 14 个测试：tlsdec 9、store 4、api 1；`go.mod`、`go.sum`、`web/pnpm-lock.yaml`、`web/package.json` 未变化；新增迁移 `009_tls_decrypt.sql`，`store_test.go` 表清单与迁移计数同步为 9）。
 - 前端：`npx tsc --noEmit` 通过；`pnpm test` 24 个文件 96 个测试通过（起点 24 个文件 96 个测试；新增断言位于既有测试内）；`pnpm build` 成功；`pnpm e2e` 17 个 Playwright 验收通过（约 1.1 分钟，含既有 16 个与第 17 个 `decrypt TLS traffic with an imported keylog`）。
 - 任务评审：Task 1–5 均 Approved；终审 With fixes/No；修复轮定向复审通过。
 
