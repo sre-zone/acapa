@@ -396,6 +396,58 @@ export interface CertificateReport {
   items: Certificate[];
 }
 
+export interface TLSKeySummary {
+  total: number;
+  labels: Record<string, number>;
+  sources: string[];
+}
+
+export interface TLSKeyImportResult {
+  name: string;
+  lines: number;
+  accepted: number;
+  skipped: number;
+  summary: TLSKeySummary;
+}
+
+export interface TLSSessionDecrypt {
+  client_ip: string;
+  client_port: number | null;
+  server_ip: string;
+  server_port: number | null;
+  sni: string;
+  alpn: string;
+  version: string;
+  cipher: string;
+  status: string;
+  reason: string;
+  app_records: number;
+  decrypted_records: number;
+  client_bytes: number;
+  server_bytes: number;
+  client_preview: string;
+  server_preview: string;
+  protocol: string;
+}
+
+export interface TLSDecryptSummary {
+  total: number;
+  decrypted: number;
+  no_key: number;
+  unsupported_cipher: number;
+  failed: number;
+  no_app_data: number;
+  incomplete: number;
+  plaintext_bytes: number;
+  http2: number;
+}
+
+export interface TLSDecryptReport {
+  total: number;
+  items: TLSSessionDecrypt[];
+  summary: TLSDecryptSummary;
+}
+
 export interface CredentialInfo {
   seq: number;
   timestamp: string | null;

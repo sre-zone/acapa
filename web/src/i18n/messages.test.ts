@@ -51,6 +51,12 @@ describe('i18n messages', () => {
     expect(translate('en', 'security.caseAlertLabel', { severity: 'High', title: 'X', rule: 'port_scan' })).toBe(
       'High X (port_scan)',
     );
+    expect(translate('en', 'app.tls.decrypt.title')).toBe('TLS Decryption');
+    expect(translate('zh', 'app.tls.decrypt.keys.summary', { count: '2' })).toBe('已导入 2 条密钥');
+    expect(translate('en', 'app.tls.decrypt.keys.imported', { accepted: 1, skipped: 0 })).toBe(
+      'Imported 1 valid keys, skipped 0 lines',
+    );
+    expect(translate('zh', 'app.tls.decrypt.status.decrypted')).toBe('已解密');
   });
 
   it('normalizes and loads a stored language with safe fallbacks', () => {

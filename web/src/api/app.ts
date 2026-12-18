@@ -1,5 +1,15 @@
-import { apiGet } from './client';
-import type { CertificateReport, CredentialReport, DNSReport, FileReport, HTTPReport, TLSReport } from './types';
+import { apiDelete, apiGet, apiPost } from './client';
+import type {
+  CertificateReport,
+  CredentialReport,
+  DNSReport,
+  FileReport,
+  HTTPReport,
+  TLSDecryptReport,
+  TLSKeyImportResult,
+  TLSKeySummary,
+  TLSReport,
+} from './types';
 
 export interface AppPageOptions {
   limit?: number;
@@ -43,4 +53,23 @@ export function getFileReport(captureId: number, options: AppPageOptions = {}): 
 
 export function fileDownloadURL(captureId: number, sha256: string): string {
   return `/api/v1/captures/${captureId}/app/files/${encodeURIComponent(sha256)}/download`;
+}
+
+export function getTLSKeys(captureId: number): Promise<TLSKeySummary> {
+  return apiGet<TLSKeySummary>(`/api/v1/captures/${captureId}/app/tls/keys`);
+}
+
+export function importTLSKeys(
+  captureId: number,
+  options: { name?: string; content: string },
+): Promise<TLSKeyImportResult> {
+  return apiPost<TLSKeyImportResult>(`/api/v1/captures/${captureId}/app/tls/keys`, options);
+}
+
+export function clearTLSKeys(captureId: number): Promise<void> {
+  return apiDelete(`/api/v1/captures/${captureId}/app/tls/keys`);
+}
+
+export function getTLSDecryptReport(captureId: number, options: AppPageOptions = {}): Promise<TLSDecryptReport> {
+  return apiGet<TLSDecryptReport>(`/api/v1/captures/${captureId}/app/tls/decrypt?${pageQuery(options)}`);
 }
