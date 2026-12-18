@@ -218,11 +218,13 @@ import (
 	"github.com/gopacket/gopacket/layers"
 )
 
-func smb2TestPayload() []byte {
+func smb2TestPayload(command uint16, status uint32) []byte {
 	b := make([]byte, 68)
 	b[3] = 64
 	copy(b[4:], []byte{0xfe, 'S', 'M', 'B'})
 	b[4+4] = 64
+	b[4+8], b[4+9], b[4+10], b[4+11] = byte(status), byte(status>>8), byte(status>>16), byte(status>>24)
+	b[4+12], b[4+13] = byte(command), byte(command>>8)
 	b[4+24] = 1
 	return b
 }
@@ -263,11 +265,14 @@ func TestExtraApplicationProtocols(t *testing.T) {
 		info     string
 	}{
 		{"QUIC long header", appUDP(40000, 443, quic), "QUIC", "quic", []string{"eth", "ipv4", "udp", "quic"}, "QUIC Long Header, Version 0x00000001"},
-		{"SMB2 negotiate", appTCP(40000, 445, smb2TestPayload()), "SMB", "smb", []string{"eth", "ipv4", "tcp", "smb"}, "SMB2 Negotiate (0x00000000)"},
+		{"SMB2 negotiate", appTCP(40000, 445, smb2TestPayload(0, 0)), "SMB", "smb", []string{"eth", "ipv4", "tcp", "smb"}, "SMB2 Negotiate (0x00000000)"},
+		{"SMB2 tree connect denied", appTCP(40000, 445, smb2TestPayload(3, 0xc0000022)), "SMB", "smb", []string{"eth", "ipv4", "tcp", "smb"}, "SMB2 Tree Connect (0xc0000022)"},
 		{"MQTT CONNECT", appTCP(40000, 1883, mqttConnect), "MQTT", "mqtt", []string{"eth", "ipv4", "tcp", "mqtt"}, "MQTT CONNECT"},
 		{"MQTT PUBLISH", appTCP(40000, 1883, mqttPublish), "MQTT", "mqtt", []string{"eth", "ipv4", "tcp", "mqtt"}, "MQTT PUBLISH a/b"},
 		{"MySQL query", appTCP(40000, 3306, []byte{8, 0, 0, 0, 3, 'S', 'E', 'L', 'E', 'C', 'T', 1}), "MySQL", "mysql", []string{"eth", "ipv4", "tcp", "mysql"}, "MySQL COM_QUERY"},
 		{"PostgreSQL startup", appTCP(40000, 5432, []byte{0, 0, 0, 8, 0, 3, 0, 0}), "PostgreSQL", "postgresql", []string{"eth", "ipv4", "tcp", "pgsql"}, "PostgreSQL Startup"},
+		{"PostgreSQL SSLRequest", appTCP(40000, 5432, []byte{0, 0, 0, 8, 4, 210, 22, 47}), "PostgreSQL", "postgresql", []string{"eth", "ipv4", "tcp", "pgsql"}, "PostgreSQL SSLRequest"},
+		{"PostgreSQL Sync five bytes", appTCP(40000, 5432, []byte{'S', 0, 0, 0, 4}), "PostgreSQL", "postgresql", []string{"eth", "ipv4", "tcp", "pgsql"}, "PostgreSQL Sync"},
 		{"PostgreSQL query", appTCP(40000, 5432, pgQuery), "PostgreSQL", "postgresql", []string{"eth", "ipv4", "tcp", "pgsql"}, "PostgreSQL Query: SELECT 1"},
 		{"PostgreSQL query without NUL", appTCP(40000, 5432, pgQueryNoNUL), "PostgreSQL", "postgresql", []string{"eth", "ipv4", "tcp", "pgsql"}, "PostgreSQL Query: SELECT 1"},
 		{"Syslog", appUDP(40000, 514, []byte("<34>Oct 11 22:14:15 host app: hello")), "Syslog", "syslog", []string{"eth", "ipv4", "udp", "syslog"}, "Syslog [2] Oct 11 22:14:15 host app: hello"},
@@ -560,17 +565,19 @@ func looksNBNS(b []byte) bool {
 }
 
 func looksPostgreSQL(b []byte) bool {
-	if len(b) < 8 {
+	if len(b) < 5 {
 		return false
 	}
-	n := int(binary.BigEndian.Uint32(b[:4]))
-	if n >= 8 && n <= len(b) {
-		if binary.BigEndian.Uint32(b[4:8]) == 0x00030000 || binary.BigEndian.Uint32(b[4:8]) == 80877103 {
-			return true
+	if len(b) >= 8 {
+		n := int(binary.BigEndian.Uint32(b[:4]))
+		if n >= 8 && n <= len(b) {
+			if binary.BigEndian.Uint32(b[4:8]) == 0x00030000 || binary.BigEndian.Uint32(b[4:8]) == 80877103 {
+				return true
+			}
 		}
 	}
-	if len(b) >= 5 && b[0] >= 'A' && b[0] <= 'Z' {
-		n = int(binary.BigEndian.Uint32(b[1:5]))
+	if b[0] >= 'A' && b[0] <= 'Z' {
+		n := int(binary.BigEndian.Uint32(b[1:5]))
 		return n >= 4 && n <= len(b)-1
 	}
 	return false
@@ -591,7 +598,7 @@ func looksPrintableLine(b []byte) bool {
 	if len(b) == 0 {
 		return false
 	}
-	line := printableLine(b, 256)
+	line := printableLine(b, 512)
 	if line == "" {
 		return false
 	}
@@ -711,8 +718,8 @@ func decodeSMB(b *builder) {
 		if !b.has(lead, 64) {
 			return
 		}
-		command := b.u16(lead + 12)
-		status := b.u32(lead + 8)
+		command := binary.LittleEndian.Uint16(b.buf[lead+12 : lead+14])
+		status := binary.LittleEndian.Uint32(b.buf[lead+8 : lead+12])
 		msgID := binary.LittleEndian.Uint64(b.buf[lead+24 : lead+32])
 		b.field(n, lead+8, 4, "Status", "smb2.status", fmt.Sprintf("0x%08x", status), fmt.Sprintf("0x%08x", status))
 		b.field(n, lead+12, 2, "Command", "smb2.command", dec(command), smb2CommandName(command))
@@ -724,7 +731,7 @@ func decodeSMB(b *builder) {
 }
 
 func smb2CommandName(cmd uint16) string {
-	names := map[uint16]string{0: "Negotiate", 1: "Session Setup", 2: "Logoff", 3: "Tree Connect", 4: "Tree Disconnect", 5: "Create", 6: "Close", 8: "Read", 9: "Write", 10: "Lock", 11: "IOCTL", 12: "Cancel", 14: "Echo", 15: "Query Directory", 16: "Change Notify", 17: "Query Info", 18: "Set Info", 19: "Oplock Break"}
+	names := map[uint16]string{0: "Negotiate", 1: "Session Setup", 2: "Logoff", 3: "Tree Connect", 4: "Tree Disconnect", 5: "Create", 6: "Close", 7: "Flush", 8: "Read", 9: "Write", 10: "Lock", 11: "IOCTL", 12: "Cancel", 13: "Echo", 14: "Query Directory", 15: "Change Notify", 16: "Query Info", 17: "Set Info", 18: "Oplock Break"}
 	if name, ok := names[cmd]; ok {
 		return name
 	}
@@ -5298,7 +5305,7 @@ test('decode additional application protocols in packet list and tree', async ({
   });
   const captureRow = page.locator('tr', { hasText: 'extra-protocols.pcap' });
   await expect(captureRow).toBeVisible();
-  await expect(captureRow).toContainText('8', { timeout: 15_000 });
+  await expect(captureRow.locator('td').nth(2)).toHaveText('8', { timeout: 15_000 });
   await captureRow.getByRole('button', { name: '打开' }).click();
   await expect(page).toHaveURL(/\/captures\/\d+\/overview$/);
 
@@ -5307,19 +5314,24 @@ test('decode additional application protocols in packet list and tree', async ({
   await expect(page).toHaveURL(/\/captures\/\d+\/packets$/);
   await expect(page.getByText('共 8 个包')).toBeVisible();
   const table = page.locator('.packet-table');
-  for (const want of ['QUIC', 'SMB', 'MQTT', 'MySQL', 'PostgreSQL', 'Syslog', 'NBNS', 'FTP']) {
-    await expect(table).toContainText(want);
+  const rows = table.locator('tbody tr.ant-table-row');
+  await expect(rows).toHaveCount(8);
+  const expected = [
+    ['QUIC', 'QUIC Long Header, Version 0x00000001'],
+    ['SMB', 'SMB2 Negotiate (0x00000000)'],
+    ['MQTT', 'MQTT CONNECT'],
+    ['MySQL', 'MySQL COM_QUERY'],
+    ['PostgreSQL', 'PostgreSQL Startup'],
+    ['Syslog', 'Syslog [2]'],
+    ['NBNS', 'NBNS Query TEST'],
+    ['FTP', 'FTP USER bob'],
+  ];
+  for (let i = 0; i < expected.length; i += 1) {
+    await expect(rows.nth(i).locator('td').nth(6)).toHaveText(expected[i][0]);
+    await expect(rows.nth(i).locator('td').nth(8)).toContainText(expected[i][1]);
   }
-  await expect(table).toContainText('QUIC Long Header, Version 0x00000001');
-  await expect(table).toContainText('SMB2 Negotiate (0x00000000)');
-  await expect(table).toContainText('MQTT CONNECT');
-  await expect(table).toContainText('MySQL COM_QUERY');
-  await expect(table).toContainText('PostgreSQL Startup');
-  await expect(table).toContainText('Syslog [2]');
-  await expect(table).toContainText('NBNS Query TEST');
-  await expect(table).toContainText('FTP USER bob');
 
-  await table.locator('tbody tr.ant-table-row', { hasText: 'MQTT CONNECT' }).click();
+  await rows.filter({ hasText: 'MQTT CONNECT' }).click();
   await expect(page).toHaveURL(/packet=\d+/);
   const treePanel = page.locator('.tree-panel');
   await expect(treePanel).toContainText('MQTT');
@@ -5340,3 +5352,12 @@ Expected: PASS（Vitest 25/98；Playwright 27/27 通过）。
 git add web/e2e/fixtures.ts web/e2e/acceptance.spec.ts
 git commit -m "test: cover additional protocol tree in e2e"
 ```
+
+### 执行后修订
+
+按 Subagent-driven 方式在 worktree `protocol-tree-expansion` 执行 2 个任务并 fast-forward 合并到本地 `main`。实现提交：`2cd329e`（Task 1 13 种协议层/检测/解码器/名称与服务映射及测试）、`b8a44df`（Task 1 评审修复：PostgreSQL 长度边界、源端口行协议、NBNS 头校验与 NetBIOS 0x20 名称解码、PG Query 长度/NUL 处理、行首偏移）、`eeb3aeb`（同步计划文档）、`d430e1f`（Task 2 `extra-protocols.pcap` 夹具与第 27 个验收）、`1556bf8`（终审修复：SMB2 状态/命令改为小端、补全 SMB2 命令表 7/13 与 14–18 偏移、允许 PostgreSQL 5 字节短消息、行检测上限统一 512、e2e 改为逐行协议列/Info 断言与包数单元格断言）。任务评审 Task 1 Spec PASS / Quality CHANGES REQUESTED（4 Important）→ 修复后定向复审 ADDRESSED/READY；Task 2 Spec PASS / Quality PASS；整分支终审 With fixes（3 Important：SMB2 端序与命令表、PostgreSQL 5 字节消息、e2e 协议列断言）→ `1556bf8` 修复并定向复审 ADDRESSED/READY。合并后 `main` 代码提交 `1556bf8`；本计划文件代码块已同步最终实现，spec §17.36 与路线图同步更新。
+
+### 最终验证（合并后 main，`1556bf8`）
+
+- 后端：`gofmt -l internal cmd` 无输出，`go vet ./...` 通过，`go test ./...` 全部包通过（顶层 459 个测试 PASS；新增 `TestApplicationLayersExtraProtocols`、`TestExtraApplicationProtocols`）。
+- 前端：`npx tsc --noEmit` 通过，Vitest 25 文件/98 测试通过，Playwright 27/27 通过（新增 `decode additional application protocols in packet list and tree`）。
