@@ -230,6 +230,42 @@ func TestReportEndpointAndExports(t *testing.T) {
 				}
 			},
 		},
+		{
+			query:       "?format=manifest",
+			filename:    "capture-" + id(c.ID) + "-manifest.json",
+			contentType: "application/json; charset=utf-8",
+			check: func(t *testing.T, body []byte) {
+				var manifest model.EvidenceManifest
+				if err := json.Unmarshal(body, &manifest); err != nil {
+					t.Fatalf("manifest json: %v", err)
+				}
+				if manifest.Schema != model.EvidenceManifestSchema || manifest.Capture.ID != c.ID ||
+					manifest.Counts.Alerts != 4 || manifest.Counts.Files != 1 || manifest.Counts.Credentials != 1 ||
+					len(manifest.Alerts) != 4 || len(manifest.Files) != 1 || manifest.Files[0].Filename != "payload.exe" ||
+					manifest.Files[0].SHA256 == "" || manifest.Tool.Name != "acapa" || len(manifest.Limits.Notes) == 0 {
+					t.Errorf("manifest content = %+v", manifest)
+				}
+				if strings.Contains(string(body), `"password"`) || strings.Contains(string(body), `"alice"`) {
+					t.Errorf("manifest leaked credential details: %s", body)
+				}
+			},
+		},
+		{
+			query:       "?format=manifestmd",
+			filename:    "capture-" + id(c.ID) + "-manifest.md",
+			contentType: "text/markdown; charset=utf-8",
+			check: func(t *testing.T, body []byte) {
+				text := string(body)
+				for _, want := range []string{
+					"# 证据清单：workflow.pcap", model.EvidenceManifestSchema, "## 文件哈希",
+					"payload.exe", "## 告警", "端口扫描嫌疑", "## 证据边界与限制",
+				} {
+					if !strings.Contains(text, want) {
+						t.Errorf("manifest markdown missing %q\n%s", want, text)
+					}
+				}
+			},
+		},
 	} {
 		rec := rawGet(t, h, exportBase+tc.query)
 		if rec.Code != http.StatusOK {
@@ -274,7 +310,7 @@ func TestReportEndpointAndExports(t *testing.T) {
 	if invalid.status != http.StatusBadRequest {
 		t.Errorf("invalid format status = %d", invalid.status)
 	}
-	if msg := string(invalid.body["error"]); !strings.Contains(msg, "want markdown, html, json, csv, ioc, ioccsv, assets or pcap") {
+	if msg := string(invalid.body["error"]); !strings.Contains(msg, "want markdown, html, json, csv, ioc, ioccsv, assets, pcap, manifest or manifestmd") {
 		t.Errorf("invalid format error = %s", msg)
 	}
 	for _, target := range []string{"/api/v1/captures/999/report", "/api/v1/captures/999/report/export"} {

@@ -43,14 +43,16 @@ type reportFormat struct {
 }
 
 var reportFormats = map[string]reportFormat{
-	"markdown": {suffix: "-report.md", contentType: "text/markdown; charset=utf-8"},
-	"html":     {suffix: "-report.html", contentType: "text/html; charset=utf-8"},
-	"json":     {suffix: "-report.json", contentType: "application/json; charset=utf-8"},
-	"csv":      {suffix: "-findings.csv", contentType: "text/csv; charset=utf-8"},
-	"ioc":      {suffix: "-iocs.txt", contentType: "text/plain; charset=utf-8"},
-	"ioccsv":   {suffix: "-iocs.csv", contentType: "text/csv; charset=utf-8"},
-	"assets":   {suffix: "-assets.csv", contentType: "text/csv; charset=utf-8"},
-	"pcap":     {suffix: "-report.pcap", contentType: "application/vnd.tcpdump.pcap"},
+	"markdown":   {suffix: "-report.md", contentType: "text/markdown; charset=utf-8"},
+	"html":       {suffix: "-report.html", contentType: "text/html; charset=utf-8"},
+	"json":       {suffix: "-report.json", contentType: "application/json; charset=utf-8"},
+	"csv":        {suffix: "-findings.csv", contentType: "text/csv; charset=utf-8"},
+	"ioc":        {suffix: "-iocs.txt", contentType: "text/plain; charset=utf-8"},
+	"ioccsv":     {suffix: "-iocs.csv", contentType: "text/csv; charset=utf-8"},
+	"assets":     {suffix: "-assets.csv", contentType: "text/csv; charset=utf-8"},
+	"pcap":       {suffix: "-report.pcap", contentType: "application/vnd.tcpdump.pcap"},
+	"manifest":   {suffix: "-manifest.json", contentType: "application/json; charset=utf-8"},
+	"manifestmd": {suffix: "-manifest.md", contentType: "text/markdown; charset=utf-8"},
 }
 
 func (a *API) captureReport(w http.ResponseWriter, r *http.Request) {
@@ -80,7 +82,7 @@ func (a *API) exportReport(w http.ResponseWriter, r *http.Request) {
 	}
 	spec, ok := reportFormats[format]
 	if !ok {
-		writeError(w, r, badRequest("invalid format %q: want markdown, html, json, csv, ioc, ioccsv, assets or pcap", raw))
+		writeError(w, r, badRequest("invalid format %q: want markdown, html, json, csv, ioc, ioccsv, assets, pcap, manifest or manifestmd", raw))
 		return
 	}
 	if format == "pcap" {
@@ -90,6 +92,25 @@ func (a *API) exportReport(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		a.exportReportPCAP(w, r, capture, spec)
+		return
+	}
+	if format == "manifest" || format == "manifestmd" {
+		manifest, err := a.store.CaptureManifest(r.Context(), captureID)
+		if err != nil {
+			writeError(w, r, storeError(err, "capture", captureID))
+			return
+		}
+		var body []byte
+		if format == "manifest" {
+			body, err = report.ManifestJSON(*manifest)
+			if err != nil {
+				writeError(w, r, internal(err))
+				return
+			}
+		} else {
+			body = []byte(report.ManifestMarkdown(*manifest))
+		}
+		writeReportDownload(w, captureID, spec, body)
 		return
 	}
 	rep, err := a.store.CaptureReport(r.Context(), captureID)
@@ -118,6 +139,10 @@ func (a *API) exportReport(w http.ResponseWriter, r *http.Request) {
 	case "assets":
 		body = []byte(report.AssetsCSV(*rep))
 	}
+	writeReportDownload(w, captureID, spec, body)
+}
+
+func writeReportDownload(w http.ResponseWriter, captureID int64, spec reportFormat, body []byte) {
 	filename := "capture-" + strconv.FormatInt(captureID, 10) + spec.suffix
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Type", spec.contentType)
