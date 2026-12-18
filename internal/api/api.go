@@ -70,6 +70,7 @@ func (a *API) Routes() http.Handler {
 	mux.HandleFunc("POST /api/v1/captures/{id}/app/tls/keys", a.importAppTLSKeys)
 	mux.HandleFunc("DELETE /api/v1/captures/{id}/app/tls/keys", a.clearAppTLSKeys)
 	mux.HandleFunc("GET /api/v1/captures/{id}/app/tls/decrypt", a.appTLSDecrypt)
+	mux.HandleFunc("GET /api/v1/captures/{id}/app/http2", a.appHTTP2)
 	mux.HandleFunc("GET /api/v1/captures/{id}/app/certs", a.appCerts)
 	mux.HandleFunc("GET /api/v1/captures/{id}/app/certs/{sha}/download", a.appCertDownload)
 	mux.HandleFunc("GET /api/v1/captures/{id}/app/credentials", a.appCredentials)
@@ -120,6 +121,7 @@ func (a *API) Routes() http.Handler {
 		"/api/v1/captures/{id}/app/tls":                         "GET",
 		"/api/v1/captures/{id}/app/tls/keys":                    "GET, POST, DELETE",
 		"/api/v1/captures/{id}/app/tls/decrypt":                 "GET",
+		"/api/v1/captures/{id}/app/http2":                       "GET",
 		"/api/v1/captures/{id}/app/certs":                       "GET",
 		"/api/v1/captures/{id}/app/certs/{sha}/download":        "GET",
 		"/api/v1/captures/{id}/app/credentials":                 "GET",
