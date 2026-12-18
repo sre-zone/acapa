@@ -63,6 +63,7 @@ type Message struct {
 	ContentEncoding string
 	ContentLength   int
 	UserAgent       string
+	Headers         map[string]string
 	Body            []byte
 	BodyLen         int
 	Preview         string
@@ -259,6 +260,7 @@ func ParseStreamWithOptions(data []byte, isRequest bool, opts ParseOptions) []Me
 			break
 		}
 		headers := parseHeaders(lines[1:])
+		msg.Headers = headers
 		msg.Host = headers["host"]
 		msg.ContentType = headers["content-type"]
 		msg.ContentEncoding = headers["content-encoding"]

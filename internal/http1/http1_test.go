@@ -42,6 +42,9 @@ func TestParseRequestAndResponseStreams(t *testing.T) {
 		string(reqs[0].Body) != `{"a":"bc"}` || reqs[0].BodyLen != 10 {
 		t.Errorf("first request = %+v", reqs[0])
 	}
+	if reqs[0].Headers["host"] != "example.com" || reqs[0].Headers["content-type"] != "application/json" || reqs[0].Headers["user-agent"] != "t/1" {
+		t.Errorf("request headers = %v", reqs[0].Headers)
+	}
 	if reqs[1].Method != "GET" || reqs[1].URI != "/next" || reqs[1].BodyLen != 0 || len(reqs[1].Body) != 0 {
 		t.Errorf("second request = %+v", reqs[1])
 	}

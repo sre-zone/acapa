@@ -24,6 +24,7 @@ package app
 
 import (
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -207,5 +208,93 @@ func TestParseFTP(t *testing.T) {
 	first := ParseFTP([]byte("USER one\r\nUSER two\r\nPASS p1\r\nPASS p2\r\n"))
 	if first == nil || first.Username != "one" || first.Password != "p1" || !reflect.DeepEqual(first.Source, "ftp") {
 		t.Errorf("first-wins FTP credential = %+v", first)
+	}
+}
+
+func findCred(creds []model.Credential, source, token, username string) *model.Credential {
+	for i := range creds {
+		c := &creds[i]
+		if c.Source != source {
+			continue
+		}
+		if token != "" && c.Token != token {
+			continue
+		}
+		if username != "" && c.Username != username {
+			continue
+		}
+		return c
+	}
+	return nil
+}
+
+func TestExtractHTTPEnhancedRequestFieldsAndTokens(t *testing.T) {
+	body := `{"auth":{"username":"bob","password":"pw123"},"meta":{"phone":"13800138000"},"note":"eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.sigabcdef","ak":"LTAI1234567890abcdef","id":"110105199001011234","refresh_token":"refresh-123456"}`
+	raw := "POST /login?token=querytok123 HTTP/1.1\r\nHost: example.com\r\nAuthorization: Digest username=\"bob\", realm=\"x\"\r\n" +
+		"X-API-Key: key-123456\r\nContent-Type: application/json\r\n\r\n" + body
+	creds, file := ExtractHTTP([]byte(raw), ParseHTTP([]byte(raw), true))
+	if file != nil {
+		t.Errorf("request file = %+v, want nil", file)
+	}
+	if c := findCred(creds, "http_digest", "", "bob"); c == nil || c.Detail != "Authorization: Digest" {
+		t.Errorf("digest credential missing in %+v", creds)
+	}
+	if c := findCred(creds, "http_api_key", "key-123456", ""); c == nil || c.Detail != "x-api-key" {
+		t.Errorf("api key credential missing in %+v", creds)
+	}
+	if c := findCred(creds, "http_json", "", "bob"); c == nil || c.Password != "pw123" || c.Detail != "auth.username,auth.password" {
+		t.Errorf("json credential missing in %+v", creds)
+	}
+	if c := findCred(creds, "http_param", "querytok123", ""); c == nil || c.Detail != "token" {
+		t.Errorf("query token param missing in %+v", creds)
+	}
+	if c := findCred(creds, "http_param", "refresh-123456", ""); c == nil || c.Detail != "refresh_token" {
+		t.Errorf("json token param missing in %+v", creds)
+	}
+	if findCred(creds, "token_jwt", "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.sigabcdef", "") == nil {
+		t.Errorf("jwt token missing in %+v", creds)
+	}
+	if findCred(creds, "token_accesskey", "LTAI1234567890abcdef", "") == nil {
+		t.Errorf("access key missing in %+v", creds)
+	}
+	if findCred(creds, "sensitive_phone", "13800138000", "") == nil {
+		t.Errorf("phone missing in %+v", creds)
+	}
+	if findCred(creds, "sensitive_idcard", "110105199001011234", "") == nil {
+		t.Errorf("id card missing in %+v", creds)
+	}
+
+	other := []byte("GET / HTTP/1.1\r\nAuthorization: Token abc123\r\n\r\n")
+	creds, _ = ExtractHTTP(other, ParseHTTP(other, true))
+	if c := findCred(creds, "http_auth", "abc123", ""); c == nil || c.Detail != "Authorization: Token" {
+		t.Errorf("generic auth credential = %+v", creds)
+	}
+
+	queryForm := []byte("POST /submit?username=quser&password=qpass HTTP/1.1\r\nHost: example.com\r\n\r\n")
+	creds, _ = ExtractHTTP(queryForm, ParseHTTP(queryForm, true))
+	if c := findCred(creds, "http_form", "", "quser"); c == nil || c.Password != "qpass" || c.Detail != "username,password" {
+		t.Errorf("query form credential = %+v", creds)
+	}
+
+	partsCreds, _ := ExtractHTTPParts(map[string]string{"content-type": "application/json", "x-auth-token": "part-token-123"}, []byte(`{"login":"partuser","passwd":"partpass"}`), "", true)
+	if c := findCred(partsCreds, "http_api_key", "part-token-123", ""); c == nil {
+		t.Errorf("ExtractHTTPParts api key = %+v", partsCreds)
+	}
+	if c := findCred(partsCreds, "http_json", "", "partuser"); c == nil || c.Detail != "login,passwd" {
+		t.Errorf("ExtractHTTPParts json = %+v", partsCreds)
+	}
+}
+
+func TestExtractHTTPResponseSensitiveTokens(t *testing.T) {
+	body := "phone 13900139000 id 11010519900101123X jwt eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIyIn0.othersig"
+	raw := "HTTP/1.1 200 OK\r\nSet-Cookie: sid=1\r\nContent-Length: " + strconv.Itoa(len(body)) + "\r\n\r\n" + body
+	creds, file := ExtractHTTP([]byte(raw), ParseHTTP([]byte(raw), false))
+	if file == nil || file.Size != len(body) {
+		t.Errorf("response file = %+v", file)
+	}
+	if findCred(creds, "http_set_cookie", "sid=1", "") == nil || findCred(creds, "sensitive_phone", "13900139000", "") == nil ||
+		findCred(creds, "sensitive_idcard", "11010519900101123X", "") == nil ||
+		findCred(creds, "token_jwt", "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIyIn0.othersig", "") == nil {
+		t.Errorf("response sensitive credentials = %+v", creds)
 	}
 }
