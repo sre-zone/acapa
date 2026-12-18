@@ -92,6 +92,7 @@ type IntelLibraries struct {
 	IoCs      int64 `json:"iocs"`
 	Allowlist int64 `json:"allowlist"`
 	GeoIP     int64 `json:"geoip"`
+	MMDB      int64 `json:"mmdb"`
 }
 
 // IntelReport is one filtered page of indicators plus library counts and capture-wide summary.

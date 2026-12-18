@@ -24,7 +24,9 @@ package store
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"fmt"
 	"net"
 	"net/netip"
@@ -136,6 +138,37 @@ func (s *Store) ImportGeoIP(ctx context.Context, text, mode string) (model.Intel
 	return model.IntelImportResult{Imported: int64(len(entries)), Skipped: int64(skipped), Total: total}, nil
 }
 
+// ImportMMDB validates and stores a MaxMind DB (country or ASN) binary, replacing the same database kind.
+func (s *Store) ImportMMDB(ctx context.Context, filename string, data []byte) (model.IntelImportResult, error) {
+	db, err := intel.ParseMMDB(data)
+	if err != nil {
+		return model.IntelImportResult{}, fmt.Errorf("invalid MMDB: %w", err)
+	}
+	filename = strings.TrimSpace(filename)
+	if filename == "" {
+		filename = "import.mmdb"
+	}
+	if len(filename) > 255 {
+		return model.IntelImportResult{}, fmt.Errorf("MMDB filename is longer than 255 bytes")
+	}
+	meta := db.Metadata()
+	sum := sha256.Sum256(data)
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	if _, err := s.db.ExecContext(ctx, `INSERT INTO intel_mmdb (kind, filename, sha256, database_type, build_epoch, imported_at, data)
+		VALUES (?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT(kind) DO UPDATE SET
+			filename = excluded.filename, sha256 = excluded.sha256, database_type = excluded.database_type,
+			build_epoch = excluded.build_epoch, imported_at = excluded.imported_at, data = excluded.data`,
+		db.Kind(), filename, hex.EncodeToString(sum[:]), meta.DatabaseType, int64(meta.BuildEpoch), now, data); err != nil {
+		return model.IntelImportResult{}, fmt.Errorf("save intel mmdb: %w", err)
+	}
+	var total int64
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM intel_mmdb`).Scan(&total); err != nil {
+		return model.IntelImportResult{}, fmt.Errorf("count intel_mmdb: %w", err)
+	}
+	return model.IntelImportResult{Imported: 1, Skipped: 0, Total: total}, nil
+}
+
 // ClearIocs removes all entries from the global IoC library.
 func (s *Store) ClearIocs(ctx context.Context) error {
 	if _, err := s.db.ExecContext(ctx, `DELETE FROM intel_iocs`); err != nil {
@@ -152,10 +185,21 @@ func (s *Store) ClearAllowlist(ctx context.Context) error {
 	return nil
 }
 
-// ClearGeoIP removes all entries from the global GeoIP table.
+// ClearGeoIP removes all CSV GeoIP entries and imported MMDB databases.
 func (s *Store) ClearGeoIP(ctx context.Context) error {
-	if _, err := s.db.ExecContext(ctx, `DELETE FROM intel_geo`); err != nil {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin clear geoip: %w", err)
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `DELETE FROM intel_geo`); err != nil {
 		return fmt.Errorf("clear intel_geo: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM intel_mmdb`); err != nil {
+		return fmt.Errorf("clear intel_mmdb: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit clear geoip: %w", err)
 	}
 	return nil
 }
@@ -204,6 +248,50 @@ func (s *Store) loadGeoEntries(ctx context.Context) ([]intel.GeoEntry, error) {
 	return geoEntries, nil
 }
 
+func (s *Store) loadMMDBs(ctx context.Context) (*intel.MMDB, *intel.MMDB, int64, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT kind, data FROM intel_mmdb ORDER BY kind`)
+	if err != nil {
+		return nil, nil, 0, fmt.Errorf("query intel_mmdb: %w", err)
+	}
+	defer rows.Close()
+	var country, asn *intel.MMDB
+	var count int64
+	for rows.Next() {
+		var kind string
+		var data []byte
+		if err := rows.Scan(&kind, &data); err != nil {
+			return nil, nil, 0, fmt.Errorf("scan intel_mmdb: %w", err)
+		}
+		db, err := intel.ParseMMDB(data)
+		if err != nil {
+			return nil, nil, 0, fmt.Errorf("parse stored intel_mmdb %s: %w", kind, err)
+		}
+		switch kind {
+		case "asn":
+			asn = db
+		default:
+			country = db
+		}
+		count++
+	}
+	if err := rows.Err(); err != nil {
+		return nil, nil, 0, fmt.Errorf("query intel_mmdb: %w", err)
+	}
+	return country, asn, count, nil
+}
+
+func (s *Store) loadGeoDB(ctx context.Context) (intel.GeoDB, int64, error) {
+	geoEntries, err := s.loadGeoEntries(ctx)
+	if err != nil {
+		return intel.GeoDB{}, 0, err
+	}
+	country, asn, count, err := s.loadMMDBs(ctx)
+	if err != nil {
+		return intel.GeoDB{}, 0, err
+	}
+	return intel.NewGeoDB(geoEntries).WithMMDB(country, asn), count, nil
+}
+
 func (s *Store) loadIntelLists(ctx context.Context) ([]intel.IoCInput, []intel.IoCInput, intel.GeoDB, model.IntelLibraries, error) {
 	var libs model.IntelLibraries
 	iocs, err := s.loadIoCList(ctx, "intel_iocs")
@@ -218,16 +306,17 @@ func (s *Store) loadIntelLists(ctx context.Context) ([]intel.IoCInput, []intel.I
 	if err != nil {
 		return nil, nil, intel.GeoDB{}, libs, err
 	}
-	libs = model.IntelLibraries{IoCs: int64(len(iocs)), Allowlist: int64(len(allow)), GeoIP: int64(len(geoEntries))}
-	return iocs, allow, intel.NewGeoDB(geoEntries), libs, nil
+	geo, mmdbCount, err := s.loadGeoDB(ctx)
+	if err != nil {
+		return nil, nil, intel.GeoDB{}, libs, err
+	}
+	libs = model.IntelLibraries{IoCs: int64(len(iocs)), Allowlist: int64(len(allow)), GeoIP: int64(len(geoEntries)), MMDB: mmdbCount}
+	return iocs, allow, geo, libs, nil
 }
 
 func (s *Store) geoDB(ctx context.Context) (intel.GeoDB, error) {
-	geoEntries, err := s.loadGeoEntries(ctx)
-	if err != nil {
-		return intel.GeoDB{}, err
-	}
-	return intel.NewGeoDB(geoEntries), nil
+	geo, _, err := s.loadGeoDB(ctx)
+	return geo, err
 }
 
 func parsePrefixText(raw string) (netip.Prefix, error) {

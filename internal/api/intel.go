@@ -152,6 +152,44 @@ func (a *API) importIntelGeoIP(w http.ResponseWriter, r *http.Request) {
 	a.importIntel(w, r, "geoip")
 }
 
+const maxMMDBUploadBytes = 32 << 20
+
+func (a *API) importIntelMMDB(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, maxMMDBUploadBytes)
+	data, err := io.ReadAll(r.Body)
+	if err != nil {
+		var maxErr *http.MaxBytesError
+		if errors.As(err, &maxErr) {
+			writeError(w, r, &Error{Status: http.StatusRequestEntityTooLarge, Code: "payload_too_large", Message: "MMDB file exceeds 32 MiB"})
+			return
+		}
+		writeError(w, r, badRequest("read MMDB file: %v", err))
+		return
+	}
+	if len(data) == 0 {
+		writeError(w, r, badRequest("MMDB file is required"))
+		return
+	}
+	filename := strings.TrimSpace(queryText(r, "filename"))
+	if filename == "" {
+		filename = "database.mmdb"
+	}
+	if len(filename) > 255 {
+		writeError(w, r, badRequest("filename is longer than 255 bytes"))
+		return
+	}
+	if _, err := intel.ParseMMDB(data); err != nil {
+		writeError(w, r, badRequest("invalid MMDB file: %v", err))
+		return
+	}
+	res, err := a.store.ImportMMDB(r.Context(), filename, data)
+	if err != nil {
+		writeError(w, r, internal(err))
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
 func (a *API) clearIntel(w http.ResponseWriter, r *http.Request, which string) {
 	var err error
 	switch which {

@@ -373,9 +373,11 @@ func MatchList(entries []IoCInput, kind, value string) (bool, string) {
 	return NewMatcher(entries).Match(kind, value)
 }
 
-// GeoDB is a longest-prefix-first collection of GeoIP entries.
+// GeoDB is a longest-prefix-first collection of GeoIP entries with optional MMDB databases.
 type GeoDB struct {
-	byPrefix map[netip.Prefix]GeoInfo
+	byPrefix    map[netip.Prefix]GeoInfo
+	mmdbCountry *MMDB
+	mmdbASN     *MMDB
 }
 
 // NewGeoDB indexes entries by masked prefix for longest-prefix lookups.
@@ -391,18 +393,57 @@ func NewGeoDB(entries []GeoEntry) GeoDB {
 	return GeoDB{byPrefix: byPrefix}
 }
 
-// Lookup resolves the most specific country/ASN entry containing ip.
+// WithMMDB attaches optional country and ASN MMDB readers to the GeoIP resolver.
+func (g GeoDB) WithMMDB(country, asn *MMDB) GeoDB {
+	g.mmdbCountry = country
+	g.mmdbASN = asn
+	return g
+}
+
+// Lookup resolves country/ASN fields from CSV entries and fallback MMDB databases.
 func (g GeoDB) Lookup(ip string) (GeoInfo, bool) {
 	addr, ok := normalizeAddress(ip)
-	if !ok || len(g.byPrefix) == 0 {
+	if !ok || (len(g.byPrefix) == 0 && g.mmdbCountry == nil && g.mmdbASN == nil) {
 		return GeoInfo{}, false
 	}
+	var info GeoInfo
+	found := false
 	for bits := addr.BitLen(); bits >= 0; bits-- {
-		if info, found := g.byPrefix[netip.PrefixFrom(addr, bits).Masked()]; found {
-			return info, true
+		if entry, ok := g.byPrefix[netip.PrefixFrom(addr, bits).Masked()]; ok {
+			info = entry
+			found = true
+			break
 		}
 	}
-	return GeoInfo{}, false
+	merge := func(geo GeoInfo) {
+		if geo.Country == "" && geo.CountryCode == "" && geo.ASN == "" && geo.Org == "" {
+			return
+		}
+		if info.Country == "" {
+			info.Country = geo.Country
+		}
+		if info.CountryCode == "" {
+			info.CountryCode = geo.CountryCode
+		}
+		if info.ASN == "" {
+			info.ASN = geo.ASN
+		}
+		if info.Org == "" {
+			info.Org = geo.Org
+		}
+		found = true
+	}
+	if g.mmdbCountry != nil {
+		if geo, ok := g.mmdbCountry.Lookup(ip); ok {
+			merge(geo)
+		}
+	}
+	if g.mmdbASN != nil {
+		if geo, ok := g.mmdbASN.Lookup(ip); ok {
+			merge(geo)
+		}
+	}
+	return info, found
 }
 
 // ClassifyIP marks private, loopback, link-local, multicast and unspecified addresses.

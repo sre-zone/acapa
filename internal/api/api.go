@@ -101,6 +101,7 @@ func (a *API) Routes() http.Handler {
 	mux.HandleFunc("POST /api/v1/intel/allowlist", a.importIntelAllowlist)
 	mux.HandleFunc("DELETE /api/v1/intel/allowlist", a.clearIntelAllowlist)
 	mux.HandleFunc("POST /api/v1/intel/geoip", a.importIntelGeoIP)
+	mux.HandleFunc("POST /api/v1/intel/mmdb", a.importIntelMMDB)
 	mux.HandleFunc("DELETE /api/v1/intel/geoip", a.clearIntelGeoIP)
 
 	// Without a method-less twin, a wrong-method request would fall through to the catch-all 404.
@@ -155,6 +156,7 @@ func (a *API) Routes() http.Handler {
 		"/api/v1/intel/iocs":                                    "POST, DELETE",
 		"/api/v1/intel/allowlist":                               "POST, DELETE",
 		"/api/v1/intel/geoip":                                   "POST, DELETE",
+		"/api/v1/intel/mmdb":                                    "POST",
 	} {
 		mux.HandleFunc(path, methodNotAllowed(allow))
 	}
