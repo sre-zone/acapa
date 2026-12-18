@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
-import { buildBeaconPcap, buildCredsPcap, buildDemoPcap, buildSnoopPcap, buildDSBChaChaPcapng, buildExtendedPcap, buildFlowsPcap, buildHostsPcap, buildHTTP2Pcap, buildMMDBASN, buildMMDBCountry, buildProtocolsPcap, buildSecurityPcap, buildTLSDecryptPcap, buildTLSHTTP1ForensicsPcap, buildTLSHTTP1GzipPcap, buildTLSCryptoPcap, buildTLSPcap, HTTP2_KEYLOG, TLS_DECRYPT_KEYLOG, TLS_HTTP1_FORENSICS_KEYLOG, TLS_HTTP1_GZIP_KEYLOG } from './fixtures';
+import { buildBeaconPcap, buildCredsPcap, buildDemoPcap, buildSnoopPcap, buildDSBChaChaPcapng, buildExtendedPcap, buildExtraProtocolsPcap, buildFlowsPcap, buildHostsPcap, buildHTTP2Pcap, buildMMDBASN, buildMMDBCountry, buildProtocolsPcap, buildSecurityPcap, buildTLSDecryptPcap, buildTLSHTTP1ForensicsPcap, buildTLSHTTP1GzipPcap, buildTLSCryptoPcap, buildTLSPcap, HTTP2_KEYLOG, TLS_DECRYPT_KEYLOG, TLS_HTTP1_FORENSICS_KEYLOG, TLS_HTTP1_GZIP_KEYLOG } from './fixtures';
 
 test('upload, browse, link tree and hex, and delete a capture', async ({ page }) => {
   await page.goto('/');
@@ -1891,4 +1891,42 @@ test('detect PQC and ShangMi TLS handshakes', async ({ page }) => {
   await expect(smRow).toContainText('国密');
   await expect(smRow).toContainText('0x00c6');
   await expect(smRow).toContainText('5d6883ba3e9763ab4fd750f5ca55e50c');
+});
+
+test('decode additional application protocols in packet list and tree', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'extra-protocols.pcap',
+    mimeType: 'application/vnd.tcpdump.pcap',
+    buffer: buildExtraProtocolsPcap(),
+  });
+  const captureRow = page.locator('tr', { hasText: 'extra-protocols.pcap' });
+  await expect(captureRow).toBeVisible();
+  await expect(captureRow).toContainText('8', { timeout: 15_000 });
+  await captureRow.getByRole('button', { name: '打开' }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/overview$/);
+
+  const nav = page.locator('.workspace-view-switch');
+  await nav.getByText('数据包', { exact: true }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/packets$/);
+  await expect(page.getByText('共 8 个包')).toBeVisible();
+  const table = page.locator('.packet-table');
+  for (const want of ['QUIC', 'SMB', 'MQTT', 'MySQL', 'PostgreSQL', 'Syslog', 'NBNS', 'FTP']) {
+    await expect(table).toContainText(want);
+  }
+  await expect(table).toContainText('QUIC Long Header, Version 0x00000001');
+  await expect(table).toContainText('SMB2 Negotiate (0x00000000)');
+  await expect(table).toContainText('MQTT CONNECT');
+  await expect(table).toContainText('MySQL COM_QUERY');
+  await expect(table).toContainText('PostgreSQL Startup');
+  await expect(table).toContainText('Syslog [2]');
+  await expect(table).toContainText('NBNS Query TEST');
+  await expect(table).toContainText('FTP USER bob');
+
+  await table.locator('tbody tr.ant-table-row', { hasText: 'MQTT CONNECT' }).click();
+  await expect(page).toHaveURL(/packet=\d+/);
+  const treePanel = page.locator('.tree-panel');
+  await expect(treePanel).toContainText('MQTT');
+  await expect(treePanel).toContainText('Packet Type: CONNECT');
+  await expect(treePanel).toContainText('Remaining Length: 14');
 });

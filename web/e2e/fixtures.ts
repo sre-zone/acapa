@@ -1396,3 +1396,71 @@ export function buildTLSCryptoPcap(): Buffer {
   });
   return Buffer.concat(records);
 }
+
+export function buildExtraProtocolsPcap(): Buffer {
+  const baseSeconds = Math.floor(Date.UTC(2026, 6, 29, 11, 58, 42) / 1000);
+  const globalHeader = Buffer.alloc(24);
+  globalHeader.writeUInt32LE(0xa1b2c3d4, 0);
+  globalHeader.writeUInt16LE(2, 4);
+  globalHeader.writeUInt16LE(4, 6);
+  globalHeader.writeUInt32LE(0, 12);
+  globalHeader.writeUInt32LE(65535, 16);
+  globalHeader.writeUInt32LE(1, 20);
+  const srcIP = ipv4(10, 1, 0, 1);
+  const dstIP = ipv4(10, 1, 0, 2);
+  const tcpFrame = (sport: number, dport: number, seq: number, payload: Buffer, id: number) => {
+    const tcp = tcpHeader(sport, dport, seq, 0x18);
+    const ip = ipv4Header(6, srcIP, dstIP, 20 + tcp.length + payload.length, id);
+    return ethernet(Buffer.concat([ip, tcp, payload]));
+  };
+  const udpFrame = (sport: number, dport: number, payload: Buffer, id: number) => {
+    const udp = udpHeader(sport, dport, 8 + payload.length);
+    const ip = ipv4Header(17, srcIP, dstIP, 20 + udp.length + payload.length, id);
+    return ethernet(Buffer.concat([ip, udp, payload]));
+  };
+  const quic = Buffer.from([0xc0, 0, 0, 0, 1, 8, 1, 2, 3, 4, 5, 6, 7, 8, 0, 0, 4, 1, 2, 3, 4]);
+  const smb = Buffer.alloc(68);
+  smb[3] = 64;
+  smb.set([0xfe, 0x53, 0x4d, 0x42], 4);
+  smb[8] = 64;
+  smb[28] = 1;
+  const mqtt = Buffer.from([0x10, 14, 0, 4, 0x4d, 0x51, 0x54, 0x54, 4, 2, 0, 30, 0, 2, 0x63, 0x31]);
+  const mysql = Buffer.from([8, 0, 0, 0, 3, 0x53, 0x45, 0x4c, 0x45, 0x43, 0x54, 1]);
+  const pgsql = Buffer.from([0, 0, 0, 8, 0, 3, 0, 0]);
+  const syslog = Buffer.from('<34>Oct 11 22:14:15 host app: hello', 'ascii');
+  const nbns = Buffer.alloc(12 + 33 + 4);
+  nbns.writeUInt16BE(0x1234, 0);
+  nbns.writeUInt16BE(0x0100, 2);
+  nbns.writeUInt16BE(1, 4);
+  nbns[12] = 32;
+  const nbnsRaw = Buffer.alloc(16, 0x20);
+  Buffer.from('TEST', 'ascii').copy(nbnsRaw);
+  nbnsRaw[15] = 0;
+  for (let i = 0; i < 16; i += 1) {
+    nbns[13 + i * 2] = 0x41 + (nbnsRaw[i] >> 4);
+    nbns[14 + i * 2] = 0x41 + (nbnsRaw[i] & 0x0f);
+  }
+  nbns.writeUInt16BE(0x0020, 45);
+  nbns.writeUInt16BE(1, 47);
+  const ftp = Buffer.from('USER bob\r\n', 'ascii');
+  const frames = [
+    udpFrame(50000, 443, quic, 1),
+    tcpFrame(50001, 445, 1000, smb, 2),
+    tcpFrame(50002, 1883, 2000, mqtt, 3),
+    tcpFrame(50003, 3306, 3000, mysql, 4),
+    tcpFrame(50004, 5432, 4000, pgsql, 5),
+    udpFrame(50005, 514, syslog, 6),
+    udpFrame(50006, 137, nbns, 7),
+    tcpFrame(50007, 21, 5000, ftp, 8),
+  ];
+  const records: Buffer[] = [globalHeader];
+  frames.forEach((frame, index) => {
+    const header = Buffer.alloc(16);
+    header.writeUInt32LE(baseSeconds + index + 1, 0);
+    header.writeUInt32LE(0, 4);
+    header.writeUInt32LE(frame.length, 8);
+    header.writeUInt32LE(frame.length, 12);
+    records.push(header, frame);
+  });
+  return Buffer.concat(records);
+}
