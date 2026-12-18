@@ -960,3 +960,110 @@ export function buildHTTP2Pcap(): Buffer {
     tlsDecryptFrame([10, 0, 0, 2], [10, 0, 0, 1], 443, 40001, 4000, tlsServerStream),
   ]);
 }
+
+const DSB_CHACHA_CLIENT_RANDOM = deterministicBytes(0x06, 32);
+const DSB_CHACHA_SERVER_RANDOM = deterministicBytes(0x26, 32);
+const DSB_CHACHA_MASTER_SECRET = deterministicBytes(0x46, 48);
+
+export const DSB_CHACHA_KEYLOG = `CLIENT_RANDOM ${DSB_CHACHA_CLIENT_RANDOM.toString('hex')} ${DSB_CHACHA_MASTER_SECRET.toString('hex')}\n`;
+
+function tls12ChaChaRecord(type: number, seq: number, key: Buffer, iv: Buffer, plaintext: Buffer): Buffer {
+  const nonce = Buffer.from(iv);
+  const seqBytes = Buffer.alloc(8);
+  seqBytes.writeBigUInt64BE(BigInt(seq), 0);
+  for (let i = 0; i < 8; i++) {
+    nonce[4 + i] ^= seqBytes[i];
+  }
+  const aad = Buffer.alloc(13);
+  aad.writeBigUInt64BE(BigInt(seq), 0);
+  aad[8] = type;
+  aad.writeUInt16BE(0x0303, 9);
+  aad.writeUInt16BE(plaintext.length, 11);
+  const cipher = createCipheriv('chacha20-poly1305', key, nonce, { authTagLength: 16 });
+  cipher.setAAD(aad);
+  const sealed = Buffer.concat([cipher.update(plaintext), cipher.final(), cipher.getAuthTag()]);
+  return wrapTlsRecord(type, 0x0303, sealed);
+}
+
+function pcapngBlock(type: number, body: Buffer): Buffer {
+  const padded = body.length % 4 === 0 ? body : Buffer.concat([body, Buffer.alloc(4 - (body.length % 4))]);
+  const total = 12 + padded.length;
+  const header = Buffer.alloc(8);
+  header.writeUInt32LE(type, 0);
+  header.writeUInt32LE(total, 4);
+  const trailer = Buffer.alloc(4);
+  trailer.writeUInt32LE(total, 0);
+  return Buffer.concat([header, padded, trailer]);
+}
+
+function pcapngPacketBlock(packet: Buffer, tsMicros: number): Buffer {
+  const body = Buffer.alloc(20 + packet.length);
+  body.writeUInt32LE(0, 0);
+  body.writeUInt32LE(Math.floor(tsMicros / 0x100000000), 4);
+  body.writeUInt32LE(tsMicros >>> 0, 8);
+  body.writeUInt32LE(packet.length, 12);
+  body.writeUInt32LE(packet.length, 16);
+  packet.copy(body, 20);
+  return pcapngBlock(6, body);
+}
+
+export function buildDSBChaChaPcapng(): Buffer {
+  const cipherId = 0xcca9;
+  const clientHello = tlsClientHelloRecord(DSB_CHACHA_CLIENT_RANDOM, cipherId, 'http/1.1');
+  const serverHello = tlsServerHelloRecord(DSB_CHACHA_SERVER_RANDOM, cipherId, 'http/1.1');
+  const keyBlock = tls12Prf(
+    DSB_CHACHA_MASTER_SECRET,
+    'key expansion',
+    Buffer.concat([DSB_CHACHA_SERVER_RANDOM, DSB_CHACHA_CLIENT_RANDOM]),
+    32 * 2 + 12 * 2,
+  );
+  const clientKey = keyBlock.subarray(0, 32);
+  const serverKey = keyBlock.subarray(32, 64);
+  const clientIV = keyBlock.subarray(64, 76);
+  const serverIV = keyBlock.subarray(76, 88);
+  const ccs = wrapTlsRecord(0x14, 0x0303, Buffer.from([1]));
+  const clientFinished = Buffer.from([0x14, 0x00, 0x00, 0x0c, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+  const serverFinished = Buffer.from([0x14, 0x00, 0x00, 0x0c, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1]);
+  const clientApp = Buffer.from('GET /dsb HTTP/1.1\r\nHost: example.com\r\n\r\n', 'ascii');
+  const serverApp = Buffer.from('HTTP/1.1 200 OK\r\nContent-Length: 14\r\n\r\nhello from dsb', 'ascii');
+  const clientStream = Buffer.concat([
+    clientHello,
+    ccs,
+    tls12ChaChaRecord(0x16, 0, clientKey, clientIV, clientFinished),
+    tls12ChaChaRecord(0x17, 1, clientKey, clientIV, clientApp),
+  ]);
+  const serverStream = Buffer.concat([
+    serverHello,
+    ccs,
+    tls12ChaChaRecord(0x16, 0, serverKey, serverIV, serverFinished),
+    tls12ChaChaRecord(0x17, 1, serverKey, serverIV, serverApp),
+  ]);
+  const frames = [
+    tlsDecryptFrame([10, 0, 0, 1], [10, 0, 0, 2], 40000, 443, 1000, clientStream),
+    tlsDecryptFrame([10, 0, 0, 2], [10, 0, 0, 1], 443, 40000, 2000, serverStream),
+  ];
+
+  const shb = Buffer.alloc(16);
+  shb.writeUInt32LE(0x1a2b3c4d, 0);
+  shb.writeUInt16LE(1, 4);
+  shb.writeUInt16LE(0, 6);
+  shb.writeBigUInt64LE(BigInt('0xffffffffffffffff'), 8);
+  const idb = Buffer.alloc(8);
+  idb.writeUInt16LE(1, 0);
+  idb.writeUInt16LE(0, 2);
+  idb.writeUInt32LE(65535, 4);
+  const keylog = Buffer.from(DSB_CHACHA_KEYLOG, 'utf8');
+  const dsb = Buffer.alloc(8 + keylog.length);
+  dsb.writeUInt32LE(0x544c534b, 0);
+  dsb.writeUInt32LE(keylog.length, 4);
+  keylog.copy(dsb, 8);
+
+  const baseMicros = Math.floor(Date.UTC(2026, 6, 29, 11, 58, 42) / 1000) * 1_000_000;
+  const records = [
+    pcapngBlock(0x0a0d0d0a, shb),
+    pcapngBlock(1, idb),
+    pcapngBlock(0x0a, dsb),
+    ...frames.map((frame, index) => pcapngPacketBlock(frame, baseMicros + (index + 1) * 1000)),
+  ];
+  return Buffer.concat(records);
+}

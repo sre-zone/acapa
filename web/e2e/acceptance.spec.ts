@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
-import { buildCredsPcap, buildDemoPcap, buildExtendedPcap, buildFlowsPcap, buildHostsPcap, buildHTTP2Pcap, buildSecurityPcap, buildTLSDecryptPcap, buildTLSPcap, HTTP2_KEYLOG, TLS_DECRYPT_KEYLOG } from './fixtures';
+import { buildCredsPcap, buildDemoPcap, buildDSBChaChaPcapng, buildExtendedPcap, buildFlowsPcap, buildHostsPcap, buildHTTP2Pcap, buildSecurityPcap, buildTLSDecryptPcap, buildTLSPcap, HTTP2_KEYLOG, TLS_DECRYPT_KEYLOG } from './fixtures';
 
 test('upload, browse, link tree and hex, and delete a capture', async ({ page }) => {
   await page.goto('/');
@@ -1442,4 +1442,35 @@ test('reconstruct HTTP/2 plaintext and TLS-decrypted transactions', async ({ pag
   await expect(h2Card.locator('.packet-table')).toContainText('secure-ok');
   await expect(h2Card.locator('.packet-table')).toContainText('h2c');
   await expect(h2Card.locator('.packet-table')).toContainText('匹配');
+});
+
+test('decrypt ChaCha20-Poly1305 traffic with pcapng DSB keys', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'dsb.pcapng',
+    mimeType: 'application/octet-stream',
+    buffer: buildDSBChaChaPcapng(),
+  });
+  const row = page.locator('tr', { hasText: 'dsb.pcapng' }).first();
+  await expect(row).toBeVisible();
+  await expect(row.locator('td').nth(2)).toHaveText('2', { timeout: 15_000 });
+  await row.getByRole('button', { name: '打开' }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/overview$/);
+
+  const nav = page.locator('.workspace-view-switch');
+  await nav.getByText('TLS / 证书', { exact: true }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/app\/tls$/);
+  const decryptCard = page.locator('.ant-card', { hasText: 'TLS 解密' });
+  await expect(decryptCard).toContainText('已导入 1 条密钥');
+  await expect(decryptCard.locator('.kpi-grid')).toContainText('已解密会话');
+  await expect(decryptCard.locator('.packet-table')).toContainText('已解密');
+  await expect(decryptCard.locator('.packet-table')).toContainText('0xcca9');
+  await expect(decryptCard.locator('.packet-table')).toContainText('TLS 1.2');
+  await expect(decryptCard.locator('.packet-table')).toContainText('GET /dsb');
+  await expect(decryptCard.locator('.packet-table')).toContainText('hello from dsb');
+
+  await decryptCard.getByRole('button', { name: '清除密钥' }).click();
+  await page.locator('.ant-popconfirm').getByRole('button', { name: '清除' }).click();
+  await expect(decryptCard).toContainText('尚未导入 TLS 密钥');
+  await expect(decryptCard.locator('.packet-table')).toContainText('无密钥');
 });
