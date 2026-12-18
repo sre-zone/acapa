@@ -31,6 +31,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sre-zone/acapa/internal/http1"
 	"github.com/sre-zone/acapa/internal/model"
 	"github.com/sre-zone/acapa/internal/testpackets"
 	"github.com/sre-zone/acapa/internal/tlsdec"
@@ -153,5 +154,27 @@ func TestDecryptedCredentialFileAndSecurityReports(t *testing.T) {
 		t.Errorf("CreateCase decrypted alert: %v", err)
 	} else if exported, err := s.CaseExport(ctx, c.ID, created.ID); err != nil || len(exported.Alerts) != 1 || exported.Alerts[0].ID != decryptedAlertID {
 		t.Errorf("CaseExport decrypted case = %+v, %v", exported, err)
+	}
+}
+
+func TestAddDecryptedMessageEnforcesFileByteBudget(t *testing.T) {
+	old := maxDecryptedFileBytes
+	maxDecryptedFileBytes = 10
+	defer func() { maxDecryptedFileBytes = old }()
+	out := &decryptedAnalysis{fileData: map[string][]byte{}}
+	msg := func(body string) http1.Message {
+		return http1.Message{Headers: map[string]string{"content-type": "application/octet-stream"}, Body: []byte(body)}
+	}
+	addDecryptedMessage(out, msg("AAAAAA"), false, 1, 1000, "10.0.0.2", 443, "10.0.0.1", 40000)
+	addDecryptedMessage(out, msg("AAAAAA"), false, 2, 1000, "10.0.0.2", 443, "10.0.0.1", 40000)
+	addDecryptedMessage(out, msg("BBBBBB"), false, 3, 1000, "10.0.0.2", 443, "10.0.0.1", 40000)
+	if len(out.files) != 1 {
+		t.Fatalf("stored files = %d, want 1", len(out.files))
+	}
+	if out.fileBytes != 6 {
+		t.Errorf("stored file bytes = %d, want 6", out.fileBytes)
+	}
+	if len(out.fileData) != 1 {
+		t.Errorf("stored file digests = %d, want 1", len(out.fileData))
 	}
 }

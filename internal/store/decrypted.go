@@ -44,6 +44,7 @@ type decryptedAnalysis struct {
 	credentials []model.CredentialInfo
 	files       []model.FileInfo
 	fileData    map[string][]byte
+	fileBytes   int
 }
 
 func nanoFromNS(tsNS int64) model.NanoTime {
@@ -72,7 +73,7 @@ func addDecryptedMessage(out *decryptedAnalysis, msg http1.Message, isRequest bo
 	if _, exists := out.fileData[file.SHA256]; exists {
 		return
 	}
-	if len(out.fileData)+len(file.Data) > maxDecryptedFileBytes {
+	if out.fileBytes+len(file.Data) > maxDecryptedFileBytes {
 		return
 	}
 	filename := file.Filename
@@ -85,6 +86,7 @@ func addDecryptedMessage(out *decryptedAnalysis, msg http1.Message, isRequest bo
 		Encrypted: true,
 	})
 	out.fileData[file.SHA256] = append([]byte(nil), file.Data...)
+	out.fileBytes += len(file.Data)
 }
 
 // decryptedAnalysis decodes TLS HTTP/1.1 flows of a capture using stored keys and extracts credentials, tokens and files.
