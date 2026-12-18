@@ -47,20 +47,25 @@ type HostPort struct {
 
 // HostStat is one IP address seen in IPv4/IPv6 traffic, with its traffic totals, MACs, ports and TTL hint.
 type HostStat struct {
-	IP        string     `json:"ip"`
-	Packets   int64      `json:"packets"`
-	Bytes     int64      `json:"bytes"`
-	PacketsTx int64      `json:"packets_tx"`
-	BytesTx   int64      `json:"bytes_tx"`
-	PacketsRx int64      `json:"packets_rx"`
-	BytesRx   int64      `json:"bytes_rx"`
-	TTL       int        `json:"ttl"`
-	MACs      []HostMAC  `json:"macs"`
-	Hostname  string     `json:"hostname"`
-	OSGuess   string     `json:"os_guess"`
-	Ports     []HostPort `json:"ports"`
-	FirstTS   *NanoTime  `json:"first_ts"`
-	LastTS    *NanoTime  `json:"last_ts"`
+	IP          string     `json:"ip"`
+	Packets     int64      `json:"packets"`
+	Bytes       int64      `json:"bytes"`
+	PacketsTx   int64      `json:"packets_tx"`
+	BytesTx     int64      `json:"bytes_tx"`
+	PacketsRx   int64      `json:"packets_rx"`
+	BytesRx     int64      `json:"bytes_rx"`
+	TTL         int        `json:"ttl"`
+	MACs        []HostMAC  `json:"macs"`
+	Hostname    string     `json:"hostname"`
+	OSGuess     string     `json:"os_guess"`
+	Country     string     `json:"country"`
+	CountryCode string     `json:"country_code"`
+	ASN         string     `json:"asn"`
+	Org         string     `json:"org"`
+	Internal    bool       `json:"internal"`
+	Ports       []HostPort `json:"ports"`
+	FirstTS     *NanoTime  `json:"first_ts"`
+	LastTS      *NanoTime  `json:"last_ts"`
 }
 
 // HostStats is one page of the host inventory; Total counts all hosts of the capture.
