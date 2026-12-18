@@ -1507,6 +1507,17 @@ type directionResult struct {
 	plaintext        []byte
 }
 
+func xorSeqNonce(iv []byte, seq uint64) []byte {
+	nonce := make([]byte, 12)
+	copy(nonce, iv[:12])
+	var seqBytes [8]byte
+	binary.BigEndian.PutUint64(seqBytes[:], seq)
+	for i := 0; i < 8; i++ {
+		nonce[4+i] ^= seqBytes[i]
+	}
+	return nonce
+}
+
 func decryptTLS12Direction(stream []byte, suite uint16, key, iv []byte) (directionResult, error) {
 	var out directionResult
 	aead, err := newSuiteAEAD(suite, key)
@@ -1535,13 +1546,7 @@ func decryptTLS12Direction(stream []byte, suite uint16, key, iv []byte) (directi
 				return out, &decryptFailure{status: StatusDecryptFailed, reason: "truncated TLS 1.2 encrypted record"}
 			}
 			ciphertext = rec.payload
-			nonce = make([]byte, 12)
-			copy(nonce, iv[:12])
-			var seqBytes [8]byte
-			binary.BigEndian.PutUint64(seqBytes[:], seq)
-			for i := 0; i < 8; i++ {
-				nonce[4+i] ^= seqBytes[i]
-			}
+			nonce = xorSeqNonce(iv, seq)
 		} else {
 			if len(rec.payload) < 8+aead.Overhead() {
 				return out, &decryptFailure{status: StatusDecryptFailed, reason: "truncated TLS 1.2 encrypted record"}
@@ -1611,13 +1616,7 @@ func newTLS13Cipher(hashFunc func() hash.Hash, suite uint16, secret []byte, keyL
 }
 
 func (c *tls13Cipher) open(seq uint64, header [5]byte, payload []byte) (byte, []byte, error) {
-	nonce := make([]byte, 12)
-	copy(nonce, c.iv)
-	var seqBytes [8]byte
-	binary.BigEndian.PutUint64(seqBytes[:], seq)
-	for i := 0; i < 8; i++ {
-		nonce[4+i] ^= seqBytes[i]
-	}
+	nonce := xorSeqNonce(c.iv, seq)
 	plain, err := c.aead.Open(nil, nonce, payload, header[:])
 	if err != nil {
 		return 0, nil, err
@@ -1666,7 +1665,7 @@ func decryptTLS13Direction(stream []byte, hashFunc func() hash.Hash, suite uint1
 	return out, nil
 }
 
-// DecryptConnection decrypts the application data of one TLS 1.2 or TLS 1.3 AES-GCM connection from its reassembled direction streams.
+// DecryptConnection decrypts the application data of one TLS 1.2 or TLS 1.3 AES-GCM or ChaCha20-Poly1305 connection from its reassembled direction streams.
 func DecryptConnection(clientStream, serverStream []byte, keys KeyStore) Result {
 	if !HasClientHello(clientStream) && HasClientHello(serverStream) {
 		clientStream, serverStream = serverStream, clientStream
@@ -1833,7 +1832,7 @@ func looksHTTP1(data []byte) bool {
 ```
 
 
-Run: `gofmt -l internal cmd && go mod tidy && test -z "$(git status --porcelain go.sum | grep -v 'golang.org/x/crypto v0.51.0')" && go vet ./... && go test ./internal/tlsdec/... ./internal/testpackets/...`
+Run: `gofmt -l internal cmd && go mod tidy && test "$(git diff --numstat -- go.sum | cut -f1)" = 2 && test "$(git diff --numstat -- go.mod | cut -f1)" = 1 && go vet ./... && go test ./internal/tlsdec/... ./internal/testpackets/...`
 
 Expected: PASS（`TestDecryptTLS12ChaCha20Poly1305`/`TestDecryptTLS13ChaCha20Poly1305` 与既有 AES-GCM/失败分类测试通过；`go.mod`/`go.sum` 不再被 tidy 修改；`gofmt`/`vet` 无输出）。
 
@@ -2086,6 +2085,9 @@ import (
 	"bytes"
 	"context"
 	"net"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -2116,14 +2118,14 @@ func dsbTLSFrame(t *testing.T, srcIP, dstIP string, sport, dport uint16, seq uin
 	return testpackets.Build(eth, ip, tcp, gopacket.Payload(payload))
 }
 
-func buildDSBPcapng(t *testing.T, keylog []byte, frames [][]byte) []byte {
+func buildDSBPcapng(t *testing.T, keylogs [][]byte, frames [][]byte) []byte {
 	t.Helper()
 	var buf bytes.Buffer
 	w, err := pcapgo.NewNgWriter(&buf, layers.LinkTypeEthernet)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if keylog != nil {
+	for _, keylog := range keylogs {
 		if err := w.WriteDecryptionSecretsBlock(pcapgo.DSB_SECRETS_TYPE_TLS, keylog); err != nil {
 			t.Fatal(err)
 		}
@@ -2148,7 +2150,7 @@ func TestWorkerImportsDSBKeysAndDecryptsChaCha(t *testing.T) {
 		dsbTLSFrame(t, "10.0.0.1", "10.0.0.2", 40000, 443, 1000, fixture.ClientStream),
 		dsbTLSFrame(t, "10.0.0.2", "10.0.0.1", 443, 40000, 2000, fixture.ServerStream),
 	}
-	c := env.upload("dsb.pcapng", buildDSBPcapng(t, []byte(fixture.Keylog), frames))
+	c := env.upload("dsb.pcapng", buildDSBPcapng(t, [][]byte{[]byte(fixture.Keylog)}, frames))
 	env.svc.process(context.Background(), c.ID)
 	got, err := env.st.GetCapture(context.Background(), c.ID)
 	if err != nil {
@@ -2198,6 +2200,60 @@ func TestWorkerWithoutDSBImportsNoKeys(t *testing.T) {
 	}
 	if _, err := pcapfile.ReadDecryptionSecrets(env.uploadPath(c.ID)); err == nil {
 		t.Error("upload file should be removed after completion")
+	}
+}
+
+func TestWorkerImportsMultipleDSBKeylogs(t *testing.T) {
+	env := newTestEnv(t, 1<<20)
+	chacha := testpackets.TLS12ChaCha20Poly1305Fixture()
+	aes := testpackets.TLS12AES128GCMFixture()
+	keylogs := [][]byte{[]byte(chacha.Keylog), []byte(aes.Keylog)}
+	c := env.upload("multi-dsb.pcapng", buildDSBPcapng(t, keylogs, sampleFrames()))
+	env.svc.process(context.Background(), c.ID)
+	got, err := env.st.GetCapture(context.Background(), c.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Status != model.StatusCompleted {
+		t.Fatalf("capture = %+v", got)
+	}
+	summary, err := env.st.TLSKeySummary(context.Background(), c.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if summary.Total != 2 || summary.Labels[tlsdec.LabelClientRandom] != 2 || !slices.Equal(summary.Sources, []string{tlsdec.SourceDSB}) {
+		t.Errorf("key summary = %+v", summary)
+	}
+}
+
+func TestImportDSBKeysScannerErrorIsNonFatal(t *testing.T) {
+	env := newTestEnv(t, 1<<20)
+	// pcapng magic followed by a section header block declaring 28 bytes in a 12-byte file.
+	bad := []byte{0x0a, 0x0d, 0x0d, 0x0a, 0x1c, 0x00, 0x00, 0x00, 0x4d, 0x3c, 0x2b, 0x1a}
+	path := filepath.Join(t.TempDir(), "malformed.pcapng")
+	if err := os.WriteFile(path, bad, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pcapfile.ReadDecryptionSecrets(path); err == nil {
+		t.Fatal("ReadDecryptionSecrets accepted a malformed pcapng")
+	}
+	c := env.upload("malformed.pcapng", bad)
+	if err := env.svc.importDSBKeys(context.Background(), c.ID, path, pcapfile.PCAPNG); err != nil {
+		t.Fatalf("importDSBKeys on scanner error = %v, want nil", err)
+	}
+	summary, err := env.st.TLSKeySummary(context.Background(), c.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if summary.Total != 0 || len(summary.Sources) != 0 {
+		t.Errorf("key summary = %+v, want no keys", summary)
+	}
+	got, err := env.st.GetCapture(context.Background(), c.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Status != model.StatusQueued {
+		t.Errorf("capture status = %q, want queued", got.Status)
 	}
 }
 ```
@@ -2467,7 +2523,7 @@ func ReadDecryptionSecrets(path string) ([]DecryptionSecret, error) {
 			if uint64(secretLen) > uint64(blockLen)-20 {
 				return nil, fmt.Errorf("decryption secrets length %d exceeds block at offset %d", secretLen, off)
 			}
-			if int(secretLen) <= maxDSBSecretBytes && total+int(secretLen) <= maxDSBTotalBytes {
+			if uint64(secretLen) <= uint64(maxDSBSecretBytes) && uint64(total)+uint64(secretLen) <= uint64(maxDSBTotalBytes) {
 				data := make([]byte, secretLen)
 				if _, err := f.ReadAt(data, off+16); err != nil {
 					return nil, fmt.Errorf("read decryption secrets data at offset %d: %w", off, err)
@@ -7122,3 +7178,36 @@ git commit -m "feat: verify DSB ChaCha decryption in e2e"
 ```
 
 ---
+
+## 执行后修订（2026-12-18）
+
+按 Subagent-driven 方式在 worktree `dsb-chacha` 执行 3 个任务并 fast-forward 合并到本地 `main`。实现提交为 `e12bae7`（Task 1 ChaCha20-Poly1305 TLS 1.2/1.3 解密与夹具）、`e5393c0`（Task 2 pcapng DSB 扫描与入库自动导入）、`1263278`（Task 3 副标题、pcapng/ChaCha e2e 夹具与第 19 个 Playwright 验收），收尾修复 `3f38b67`（更新 AES-GCM-only 过时注释、提取 `xorSeqNonce`、DSB 上限比较改 uint64、补充多 DSB 与扫描错误不阻塞测试）。任务评审 Task 1–3 均 Spec Compliance PASS / Quality APPROVED；整分支终审结论 **Ready to merge? Yes**（无 Critical/Important；5 个 Minor：过时注释、缺少多 DSB/扫描错误测试、DSB 上限 `int` 比较与静默跳过、隐式 nonce 重复、扫描器逐块 ReadAt 性能），随后进行一轮小修复并经定向复审：选定发现全部 ADDRESSED，无新增 Critical/Important。合并后 `main` 代码提交为 `3f38b67`；本计划修改的 3 个代码块已与合并后实现同步（`internal/store/tlskeys.go` 仅注释更新、不在计划原文件清单中，属计划遗漏，已在实现中修正）。
+
+### 最终验证（合并后 main，`3f38b67`）
+
+- Go：`gofmt -l internal cmd` 无输出，`go vet ./...` 无输出，`go test -count=1 -v ./...` 全通过，顶层 `--- PASS` 368 行、`--- FAIL` 0 行（起点 359；本计划最终新增 9 个测试：tlsdec 2、pcapfile 3、ingest 4）；`go.mod` 仅新增直接依赖 `golang.org/x/crypto v0.51.0` 一行，`go.sum` 仅新增该模块两行，`web/pnpm-lock.yaml`/`web/package.json` 未变化；无数据库迁移。
+- 前端：`npx tsc --noEmit` 通过；`pnpm test` 24 个文件 96 个测试通过（起点 24/96，仅既有测试内新增断言）；`pnpm build` 成功；`pnpm e2e` 19 个 Playwright 验收通过（约 1.1 分钟，含既有 18 个与第 19 个 `decrypt ChaCha20-Poly1305 traffic with pcapng DSB keys`）。
+- 任务评审：Task 1–3 均 Approved；终审 Yes；修复轮定向复审通过。
+
+### 裁决与修复记录
+
+1. **终审 Minor 修复（`3f38b67`）**：
+   - 更新 `internal/tlsdec/decrypt.go` 的 `DecryptConnection` 与 `internal/store/tlskeys.go` 的 `TLSDecryptReport` 注释为 AES-GCM 与 ChaCha20-Poly1305。
+   - `internal/tlsdec/decrypt.go` 提取 `xorSeqNonce(iv, seq)` 供 TLS 1.2 ChaCha 与 TLS 1.3 共用，行为不变。
+   - `internal/pcapfile/secrets.go` 将 DSB 单 secret/总量上限比较改为 `uint64`，消除 32 位下长度转换回绕风险；超限静默跳过语义保留。
+   - `internal/ingest/secrets_test.go` 新增 `TestWorkerImportsMultipleDSBKeylogs`（两个 TLS DSB 导入 2 条密钥，source `pcapng-dsb`）与 `TestImportDSBKeysScannerErrorIsNonFatal`（坏 pcapng 扫描错误时 `importDSBKeys` 返回 nil、无密钥写入、捕获保持 queued）。
+   - 定向复审：选定发现全部 ADDRESSED，无新增 Critical/Important。
+2. **接受的非阻塞 Minor / 残余观察**：
+   - 超过 1 MiB/4 MiB 上限的 DSB 静默跳过（无 warning/计数返回到 worker；规范跳过语义）。
+   - `ReadDecryptionSecrets` 逐块 `ReadAt` 头/尾（百万包级捕获有额外系统调用；后续可改为缓冲扫描窗口）。
+   - 单元测试夹具中隐式 nonce 构造仍独立实现（Go 测试夹具与 JS 夹具作为独立实现交叉校验）。
+3. **计划文档修正**：Task 1 的 `go.sum`/`go.mod` 校验命令原写法无效（`git status --porcelain` 对修改文件只有 ` M`，`grep -v` 永远为空），已改为 `git diff --numstat` 精确校验新增行数；原计划文件清单遗漏 `internal/store/tlskeys.go` 注释同步，已在执行中修正并在此记录。
+4. **产物与清理**：worktree 的 `web/node_modules` 符号链接与构建/e2e 产物未入库，合并前已清理（恢复受跟踪的 `internal/webui/dist/.gitkeep`）；合并后清理 worktree、分支、SDD 工作区与 `/tmp/acapa-plan28`。
+
+### 明确阶段限制
+
+见 spec §17.22.3：仅新增 ChaCha20-Poly1305（TLS 1.3 `0x1303`、TLS 1.2 `0xcca8/0xcca9/0xccaa`），CBC 等其他套件仍返回 `unsupported_cipher`；仅 `DSBSecretsTypeTLS` 自动导入（SSH/WireGuard 等其他 secret type 忽略）；DSB 单 secret 1 MiB、总量 4 MiB 上限，超限静默跳过，坏块扫描错误仅 warning 不阻塞解析；DSB 密钥在解析完成前写入并与手工密钥共存；明文预览仍 256 字节 ASCII 净化；无缓存、无鉴权。
+
+### 下一阶段交接
+
+阶段 6c-3 已交付：TLS 解密现已覆盖 AES-GCM 与 ChaCha20-Poly1305（TLS 1.2/1.3），支持 SSLKEYLOGFILE 手动导入与 pcapng DSB 自动导入，HTTP/2 明文还原（6c-2）可消费 ChaCha 解密流量。PacketLens TLS 解密能力已完整对齐。后续候选：GeoIP/ASN（MMDB）、40+ 威胁规则扩展、敏感信息正则提取/JSON 深度解析/Telnet 凭据、鉴权、取消解析等。
