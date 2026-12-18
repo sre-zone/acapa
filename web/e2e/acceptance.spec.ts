@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
-import { buildCredsPcap, buildDemoPcap, buildExtendedPcap, buildFlowsPcap, buildHostsPcap, buildSecurityPcap, buildTLSPcap } from './fixtures';
+import { buildCredsPcap, buildDemoPcap, buildExtendedPcap, buildFlowsPcap, buildHostsPcap, buildSecurityPcap, buildTLSDecryptPcap, buildTLSPcap, TLS_DECRYPT_KEYLOG } from './fixtures';
 
 test('upload, browse, link tree and hex, and delete a capture', async ({ page }) => {
   await page.goto('/');
@@ -1337,4 +1337,51 @@ test('show security page in English and verify full-site language coverage', asy
   await page.locator('.workspace-sidebar').getByRole('link', { name: 'Help' }).click();
   await expect(page).toHaveURL(/\/help$/);
   await expect(page.getByRole('heading', { name: 'Help' })).toBeVisible();
+});
+
+test('decrypt TLS traffic with an imported keylog', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'tlsdec.pcap',
+    mimeType: 'application/vnd.tcpdump.pcap',
+    buffer: buildTLSDecryptPcap(),
+  });
+  const row = page.locator('tr', { hasText: 'tlsdec.pcap' }).first();
+  await expect(row).toBeVisible();
+  await expect(row.locator('td').nth(2)).toHaveText('2', { timeout: 15_000 });
+  await row.getByRole('button', { name: '打开' }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/overview$/);
+
+  const nav = page.locator('.workspace-view-switch');
+  await nav.getByText('TLS / 证书', { exact: true }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/app\/tls$/);
+  const decryptCard = page.locator('.ant-card', { hasText: 'TLS 解密' });
+  await expect(decryptCard.locator('.ant-card-head-title', { hasText: 'TLS 解密' })).toBeVisible();
+  await expect(decryptCard).toContainText('尚未导入 TLS 密钥');
+  await expect(decryptCard.locator('.packet-table')).toContainText('无密钥');
+
+  await decryptCard.getByRole('button', { name: '导入密钥' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('导入 TLS 密钥');
+  await dialog.getByLabel('选择密钥日志文件').setInputFiles({
+    name: 'sslkeylog.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from(TLS_DECRYPT_KEYLOG, 'utf8'),
+  });
+  await dialog.getByRole('button', { name: '导入', exact: true }).click();
+  await expect(page.locator('.ant-message')).toContainText('已导入 1 条有效密钥');
+  await expect(dialog).toHaveCount(0);
+  await expect(decryptCard).toContainText('已导入 1 条密钥');
+  await expect(decryptCard.locator('.kpi-grid')).toContainText('已解密会话');
+  await expect(decryptCard.locator('.kpi-grid')).toContainText('明文字节');
+  await expect(decryptCard.locator('.packet-table')).toContainText('已解密');
+  await expect(decryptCard.locator('.packet-table')).toContainText('HTTP/1.1');
+  await expect(decryptCard.locator('.packet-table')).toContainText('GET /secret');
+  await expect(decryptCard.locator('.packet-table')).toContainText('hello from tls');
+
+  await decryptCard.getByRole('button', { name: '清除密钥' }).click();
+  await page.locator('.ant-popconfirm').getByRole('button', { name: '清除' }).click();
+  await expect(decryptCard).toContainText('尚未导入 TLS 密钥');
+  await expect(decryptCard.locator('.packet-table')).toContainText('无密钥');
+  await expect(decryptCard.locator('.packet-table')).not.toContainText('已解密');
 });

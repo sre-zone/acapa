@@ -1,14 +1,23 @@
 import { useState } from 'react';
-import { Alert, Card, Empty, Spin, Table, Tag } from 'antd';
+import type { ChangeEvent } from 'react';
+import { Alert, App, Button, Card, Empty, Input, Modal, Popconfirm, Spin, Table, Tag } from 'antd';
 import type { TableProps } from 'antd';
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useOutletContext } from 'react-router';
 import { errorMessage } from '../../../api/client';
-import { certificateDownloadURL, getCertificateReport, getTLSReport } from '../../../api/app';
+import {
+  certificateDownloadURL,
+  clearTLSKeys,
+  getCertificateReport,
+  getTLSDecryptReport,
+  getTLSKeys,
+  getTLSReport,
+  importTLSKeys,
+} from '../../../api/app';
 import { isActiveStatus } from '../../../api/hooks';
-import type { Capture, Certificate, TLSSession } from '../../../api/types';
+import type { Capture, Certificate, TLSSession, TLSSessionDecrypt } from '../../../api/types';
 import { tlsSessionFilter } from '../../../lib/app';
-import { formatCount } from '../../../lib/format';
+import { formatBytes, formatCount } from '../../../lib/format';
 import { formatLocalDateTime } from '../../../lib/time';
 import { useI18n } from '../../../i18n';
 
@@ -21,14 +30,27 @@ function shortDigest(sha: string): string {
   return sha.length > 16 ? `${sha.slice(0, 16)}…` : sha;
 }
 
+function decryptPreview(item: TLSSessionDecrypt): string {
+  return [item.client_preview, item.server_preview].filter(Boolean).join(' | ');
+}
+
 export default function AppTLS() {
   const capture = useOutletContext<Capture>();
   const { t } = useI18n();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const { message } = App.useApp();
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(50);
   const [certPage, setCertPage] = useState(1);
   const [certPageSize, setCertPageSize] = useState(50);
+  const [decryptPage, setDecryptPage] = useState(1);
+  const [decryptPageSize, setDecryptPageSize] = useState(50);
+  const [keyModalOpen, setKeyModalOpen] = useState(false);
+  const [keylogText, setKeylogText] = useState('');
+  const [keylogName, setKeylogName] = useState('');
+  const [savingKeys, setSavingKeys] = useState(false);
+  const [clearingKeys, setClearingKeys] = useState(false);
   const polling = isActiveStatus(capture.status) ? 1000 : false;
   const tlsQuery = useQuery({
     queryKey: ['app', 'tls', capture.id, page, pageSize],
@@ -40,11 +62,96 @@ export default function AppTLS() {
     queryFn: () => getCertificateReport(capture.id, { limit: certPageSize, offset: (certPage - 1) * certPageSize }),
     refetchInterval: polling,
   });
+  const keysQuery = useQuery({
+    queryKey: ['app', 'tls-keys', capture.id],
+    queryFn: () => getTLSKeys(capture.id),
+  });
+  const decryptQuery = useQuery({
+    queryKey: ['app', 'tls-decrypt', capture.id, decryptPage, decryptPageSize],
+    queryFn: () =>
+      getTLSDecryptReport(capture.id, { limit: decryptPageSize, offset: (decryptPage - 1) * decryptPageSize }),
+    refetchInterval: polling,
+    placeholderData: keepPreviousData,
+  });
+
+  const openKeyModal = () => {
+    setKeylogText('');
+    setKeylogName('');
+    setKeyModalOpen(true);
+  };
+
+  const onKeyFile = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    setKeylogName(file.name);
+    setKeylogText(await file.text());
+    event.target.value = '';
+  };
+
+  const importKeys = async () => {
+    if (!keylogText.trim()) {
+      message.error(t('app.tls.decrypt.keys.empty'));
+      return;
+    }
+    setSavingKeys(true);
+    try {
+      const result = await importTLSKeys(capture.id, { content: keylogText, name: keylogName || undefined });
+      message.success(t('app.tls.decrypt.keys.imported', { accepted: result.accepted, skipped: result.skipped }));
+      setKeyModalOpen(false);
+      setKeylogText('');
+      setKeylogName('');
+      setDecryptPage(1);
+      await queryClient.invalidateQueries({ queryKey: ['app'] });
+    } catch (err) {
+      message.error(t('app.tls.decrypt.keys.importFailed', { error: errorMessage(err) }));
+    } finally {
+      setSavingKeys(false);
+    }
+  };
+
+  const clearKeys = async () => {
+    setClearingKeys(true);
+    try {
+      await clearTLSKeys(capture.id);
+      message.success(t('app.tls.decrypt.keys.cleared'));
+      setDecryptPage(1);
+      await queryClient.invalidateQueries({ queryKey: ['app'] });
+    } catch (err) {
+      message.error(t('app.tls.decrypt.keys.clearFailed', { error: errorMessage(err) }));
+    } finally {
+      setClearingKeys(false);
+    }
+  };
 
   const sessionState = (tx: TLSSession) => {
     if (tx.responded) return <Tag color="success">{t('app.status.matched')}</Tag>;
     if (tx.client_seq > 0) return <Tag color="warning">{t('app.status.incomplete')}</Tag>;
     return <Tag color="magenta">{t('app.status.orphan')}</Tag>;
+  };
+
+  const decryptStatus = (status: string) => {
+    switch (status) {
+      case 'decrypted':
+        return { color: 'success', label: t('app.tls.decrypt.status.decrypted') };
+      case 'no_key':
+        return { color: 'default', label: t('app.tls.decrypt.status.noKey') };
+      case 'unsupported_cipher':
+        return { color: 'warning', label: t('app.tls.decrypt.status.unsupportedCipher') };
+      case 'decrypt_failed':
+        return { color: 'error', label: t('app.tls.decrypt.status.decryptFailed') };
+      case 'no_app_data':
+        return { color: 'default', label: t('app.tls.decrypt.status.noAppData') };
+      case 'incomplete':
+        return { color: 'default', label: t('app.tls.decrypt.status.incomplete') };
+      default:
+        return { color: 'default', label: status || '—' };
+    }
+  };
+
+  const decryptProtocol = (protocol: string): string => {
+    if (protocol === 'http/2') return 'HTTP/2';
+    if (protocol === 'http/1.1') return 'HTTP/1.1';
+    return t('app.tls.decrypt.protocol.unknown');
   };
 
   const sessionColumns: TableProps<TLSSession>['columns'] = [
@@ -121,6 +228,41 @@ export default function AppTLS() {
           {t('app.download')}
         </a>
       ),
+    },
+  ];
+
+  const decryptColumns: TableProps<TLSSessionDecrypt>['columns'] = [
+    { title: t('app.col.client'), key: 'client', width: 170, ellipsis: true, render: (_, item) => <span className="mono">{endpoint(item.client_ip, item.client_port)}</span> },
+    { title: t('app.col.server'), key: 'server', width: 170, ellipsis: true, render: (_, item) => <span className="mono">{endpoint(item.server_ip, item.server_port)}</span> },
+    { title: 'SNI', key: 'sni', width: 150, ellipsis: true, render: (_, item) => <span className="mono">{item.sni || '—'}</span> },
+    { title: t('app.tls.col.version'), key: 'version', width: 90, render: (_, item) => <span className="mono">{item.version || '—'}</span> },
+    { title: t('app.tls.col.cipher'), key: 'cipher', width: 100, render: (_, item) => <span className="mono">{item.cipher || '—'}</span> },
+    { title: 'ALPN', key: 'alpn', width: 80, render: (_, item) => <span className="mono">{item.alpn || '—'}</span> },
+    { title: t('app.tls.decrypt.col.protocol'), key: 'protocol', width: 90, render: (_, item) => <span className="mono">{decryptProtocol(item.protocol)}</span> },
+    {
+      title: t('app.tls.decrypt.col.status'),
+      key: 'status',
+      width: 130,
+      render: (_, item) => {
+        const status = decryptStatus(item.status);
+        return <Tag color={status.color} style={{ marginInlineEnd: 0 }} title={item.reason}>{status.label}</Tag>;
+      },
+    },
+    {
+      title: t('app.tls.decrypt.col.bytes'),
+      key: 'bytes',
+      width: 100,
+      align: 'right',
+      render: (_, item) => <span className="mono">{formatBytes(item.client_bytes + item.server_bytes)}</span>,
+    },
+    {
+      title: t('app.tls.decrypt.col.preview'),
+      key: 'preview',
+      ellipsis: true,
+      render: (_, item) => {
+        const preview = decryptPreview(item);
+        return <span className="mono" title={preview}>{preview || '—'}</span>;
+      },
     },
   ];
 
@@ -247,6 +389,94 @@ export default function AppTLS() {
     );
   }
 
+  let decryptBody;
+  if (decryptQuery.isPending && !decryptQuery.data) {
+    decryptBody = (
+      <div style={{ textAlign: 'center', padding: 48 }}>
+        <Spin />
+      </div>
+    );
+  } else if (decryptQuery.isError && !decryptQuery.data) {
+    decryptBody = <Alert type="error" showIcon message={t('app.tls.decrypt.loadError')} description={errorMessage(decryptQuery.error)} />;
+  } else if (!decryptQuery.data || decryptQuery.data.total === 0) {
+    decryptBody = (
+      <>
+        {decryptQuery.isError && decryptQuery.data && (
+          <Alert type="error" showIcon message={t('app.tls.decrypt.loadError')} description={errorMessage(decryptQuery.error)} style={{ marginBottom: 12 }} />
+        )}
+        <Empty description={t('app.tls.decrypt.empty')} />
+      </>
+    );
+  } else {
+    const summary = decryptQuery.data.summary;
+    decryptBody = (
+      <>
+        {decryptQuery.isError && (
+          <Alert type="error" showIcon message={t('app.tls.decrypt.loadError')} description={errorMessage(decryptQuery.error)} style={{ marginBottom: 12 }} />
+        )}
+        <div className="kpi-grid">
+          <div className="kpi-card"><div className="kpi-label">{t('app.tls.decrypt.kpi.decrypted')}</div><div className="kpi-value mono">{formatCount(summary.decrypted)}</div></div>
+          <div className="kpi-card"><div className="kpi-label">{t('app.tls.decrypt.kpi.noKey')}</div><div className="kpi-value mono">{formatCount(summary.no_key)}</div></div>
+          <div className="kpi-card"><div className="kpi-label">{t('app.tls.decrypt.kpi.unsupported')}</div><div className="kpi-value mono">{formatCount(summary.unsupported_cipher)}</div></div>
+          <div className="kpi-card"><div className="kpi-label">{t('app.tls.decrypt.kpi.failed')}</div><div className="kpi-value mono">{formatCount(summary.failed)}</div></div>
+          <div className="kpi-card"><div className="kpi-label">{t('app.tls.decrypt.kpi.bytes')}</div><div className="kpi-value mono">{formatBytes(summary.plaintext_bytes)}</div></div>
+          <div className="kpi-card"><div className="kpi-label">{t('app.tls.decrypt.kpi.http2')}</div><div className="kpi-value mono">{formatCount(summary.http2)}</div></div>
+        </div>
+        <Table<TLSSessionDecrypt>
+          rowKey={(item) => `${item.client_ip}-${item.client_port}-${item.server_ip}-${item.server_port}`}
+          size="small"
+          className="packet-table"
+          columns={decryptColumns}
+          dataSource={decryptQuery.data.items}
+          loading={decryptQuery.isFetching}
+          pagination={{
+            current: decryptPage,
+            pageSize: decryptPageSize,
+            total: decryptQuery.data.total,
+            showSizeChanger: true,
+            pageSizeOptions: ['50', '100', '200'],
+            showTotal: (total) => t('common.total', { total: formatCount(total) }),
+            onChange: (nextPage, nextSize) => {
+              if (nextSize !== decryptPageSize) {
+                setDecryptPage(1);
+                setDecryptPageSize(nextSize);
+              } else {
+                setDecryptPage(nextPage);
+              }
+            },
+          }}
+          scroll={{ x: 1550 }}
+        />
+      </>
+    );
+  }
+
+  const keySummary = keysQuery.data;
+  const decryptExtra = (
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+      <span className="page-subtitle">
+        {keySummary && keySummary.total > 0
+          ? t('app.tls.decrypt.keys.summary', { count: formatCount(keySummary.total) })
+          : t('app.tls.decrypt.keys.none')}
+      </span>
+      <Button size="small" type="primary" onClick={openKeyModal}>
+        {t('app.tls.decrypt.keys.import')}
+      </Button>
+      {keySummary && keySummary.total > 0 && (
+        <Popconfirm
+          title={t('app.tls.decrypt.keys.clearTitle')}
+          okText={t('app.tls.decrypt.keys.clearOk')}
+          cancelText={t('common.cancel')}
+          onConfirm={clearKeys}
+        >
+          <Button size="small" danger loading={clearingKeys}>
+            {t('app.tls.decrypt.keys.clear')}
+          </Button>
+        </Popconfirm>
+      )}
+    </span>
+  );
+
   return (
     <div>
       <Card title={t('app.tls.title')} extra={<span className="page-subtitle">{t('app.tls.subtitle')}</span>}>
@@ -255,6 +485,46 @@ export default function AppTLS() {
       <Card title={t('app.tls.certTitle')} style={{ marginTop: 16 }} extra={<span className="page-subtitle">{t('app.tls.certSubtitle')}</span>}>
         {certBody}
       </Card>
+      <Card title={t('app.tls.decrypt.title')} style={{ marginTop: 16 }} extra={decryptExtra}>
+        {keysQuery.isError && (
+          <Alert
+            type="error"
+            showIcon
+            message={t('app.tls.decrypt.loadKeysError')}
+            description={errorMessage(keysQuery.error)}
+            style={{ marginBottom: 12 }}
+          />
+        )}
+        {decryptBody}
+      </Card>
+      <Modal
+        open={keyModalOpen}
+        title={t('app.tls.decrypt.keys.modalTitle')}
+        onCancel={() => {
+          if (!savingKeys) setKeyModalOpen(false);
+        }}
+        onOk={importKeys}
+        okText={t('app.tls.decrypt.keys.importConfirm')}
+        cancelText={t('common.cancel')}
+        confirmLoading={savingKeys}
+        destroyOnHidden
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <span className="page-subtitle">{t('app.tls.decrypt.keys.hint')}</span>
+          <input
+            aria-label={t('app.tls.decrypt.keys.fileLabel')}
+            type="file"
+            accept=".log,.txt,.keys,.keylog,text/plain"
+            onChange={onKeyFile}
+          />
+          <Input.TextArea
+            value={keylogText}
+            onChange={(event) => setKeylogText(event.target.value)}
+            rows={6}
+            placeholder={t('app.tls.decrypt.keys.pastePlaceholder')}
+          />
+        </div>
+      </Modal>
     </div>
   );
 }

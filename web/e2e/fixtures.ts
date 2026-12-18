@@ -1,3 +1,5 @@
+import { createCipheriv, createHmac } from 'node:crypto';
+
 function mac(...octets: number[]): Buffer {
   return Buffer.from(octets);
 }
@@ -589,6 +591,205 @@ export function buildExtendedPcap(): Buffer {
   globalHeader.writeUInt32LE(1, 20);
 
   const frames = [1, 2, 3, 4, 5].map((dstOctet, index) => icmpEchoFrame(index + 1, index + 1, dstOctet));
+  const records: Buffer[] = [globalHeader];
+  frames.forEach((frame, index) => {
+    const header = Buffer.alloc(16);
+    header.writeUInt32LE(baseSeconds + index + 1, 0);
+    header.writeUInt32LE(0, 4);
+    header.writeUInt32LE(frame.length, 8);
+    header.writeUInt32LE(frame.length, 12);
+    records.push(header, frame);
+  });
+  return Buffer.concat(records);
+}
+
+function deterministicBytes(start: number, count: number): Buffer {
+  return Buffer.from(Array.from({ length: count }, (_, index) => (start + index) & 0xff));
+}
+
+function wrapTlsRecord(type: number, version: number, payload: Buffer): Buffer {
+  const record = Buffer.alloc(5 + payload.length);
+  record[0] = type;
+  record.writeUInt16BE(version, 1);
+  record.writeUInt16BE(payload.length, 3);
+  payload.copy(record, 5);
+  return record;
+}
+
+function appendTlsExtension(extensions: Buffer, type: number, data: Buffer): Buffer {
+  const header = Buffer.alloc(4);
+  header.writeUInt16BE(type, 0);
+  header.writeUInt16BE(data.length, 2);
+  return Buffer.concat([extensions, header, data]);
+}
+
+function tlsSniExtension(host: string): Buffer {
+  const name = Buffer.from(host, 'ascii');
+  const listLength = name.length + 3;
+  const header = Buffer.alloc(5);
+  header.writeUInt16BE(listLength, 0);
+  header[2] = 0;
+  header.writeUInt16BE(name.length, 3);
+  return Buffer.concat([header, name]);
+}
+
+function tlsAlpnExtension(protocol: string): Buffer {
+  const proto = Buffer.from(protocol, 'ascii');
+  const listLength = proto.length + 1;
+  const header = Buffer.alloc(3);
+  header.writeUInt16BE(listLength, 0);
+  header[2] = proto.length;
+  return Buffer.concat([header, proto]);
+}
+
+function tlsClientHelloRecord(random: Buffer, cipher: number, alpn: string): Buffer {
+  let extensions = appendTlsExtension(Buffer.alloc(0), 0, tlsSniExtension('example.com'));
+  extensions = appendTlsExtension(extensions, 16, tlsAlpnExtension(alpn));
+  const body = Buffer.alloc(2 + 32 + 1 + 2 + 2 + 1 + 1 + 2);
+  let off = 0;
+  body.writeUInt16BE(0x0303, off);
+  off += 2;
+  random.copy(body, off);
+  off += 32;
+  body[off++] = 0;
+  body.writeUInt16BE(2, off);
+  off += 2;
+  body.writeUInt16BE(cipher, off);
+  off += 2;
+  body[off++] = 1;
+  body[off++] = 0;
+  body.writeUInt16BE(extensions.length, off);
+  const handshake = Buffer.alloc(4 + body.length + extensions.length);
+  handshake[0] = 0x01;
+  handshake.writeUIntBE(body.length + extensions.length, 1, 3);
+  body.copy(handshake, 4);
+  extensions.copy(handshake, 4 + body.length);
+  return wrapTlsRecord(0x16, 0x0301, handshake);
+}
+
+function tlsServerHelloRecord(random: Buffer, cipher: number, alpn: string): Buffer {
+  const extensions = appendTlsExtension(Buffer.alloc(0), 16, tlsAlpnExtension(alpn));
+  const body = Buffer.alloc(2 + 32 + 1 + 2 + 1 + 2);
+  let off = 0;
+  body.writeUInt16BE(0x0303, off);
+  off += 2;
+  random.copy(body, off);
+  off += 32;
+  body[off++] = 0;
+  body.writeUInt16BE(cipher, off);
+  off += 2;
+  body[off++] = 0;
+  body.writeUInt16BE(extensions.length, off);
+  const handshake = Buffer.alloc(4 + body.length + extensions.length);
+  handshake[0] = 0x02;
+  handshake.writeUIntBE(body.length + extensions.length, 1, 3);
+  body.copy(handshake, 4);
+  extensions.copy(handshake, 4 + body.length);
+  return wrapTlsRecord(0x16, 0x0303, handshake);
+}
+
+function tls12Prf(secret: Buffer, label: string, seed: Buffer, length: number): Buffer {
+  const chunks: Buffer[] = [];
+  let a = createHmac('sha256', secret).update(Buffer.concat([Buffer.from(label, 'ascii'), seed])).digest();
+  let total = 0;
+  while (total < length) {
+    const block = createHmac('sha256', secret)
+      .update(Buffer.concat([a, Buffer.from(label, 'ascii'), seed]))
+      .digest();
+    chunks.push(block);
+    total += block.length;
+    a = createHmac('sha256', secret).update(a).digest();
+  }
+  return Buffer.concat(chunks).subarray(0, length);
+}
+
+function tls12EncryptedRecord(
+  type: number,
+  seq: number,
+  key: Buffer,
+  iv: Buffer,
+  explicit: Buffer,
+  plaintext: Buffer,
+): Buffer {
+  const nonce = Buffer.concat([iv, explicit]);
+  const aad = Buffer.alloc(13);
+  aad.writeBigUInt64BE(BigInt(seq), 0);
+  aad[8] = type;
+  aad.writeUInt16BE(0x0303, 9);
+  aad.writeUInt16BE(plaintext.length, 11);
+  const cipher = createCipheriv('aes-128-gcm', key, nonce);
+  cipher.setAAD(aad);
+  const sealed = Buffer.concat([cipher.update(plaintext), cipher.final(), cipher.getAuthTag()]);
+  return wrapTlsRecord(type, 0x0303, Buffer.concat([explicit, sealed]));
+}
+
+function tlsDecryptFrame(
+  src: [number, number, number, number],
+  dst: [number, number, number, number],
+  srcPort: number,
+  dstPort: number,
+  seq: number,
+  payload: Buffer,
+): Buffer {
+  const tcp = tcpHeader(srcPort, dstPort, seq, 0x18);
+  const ip = ipv4Header(6, ipv4(...src), ipv4(...dst), 20 + tcp.length + payload.length, seq);
+  return ethernet(Buffer.concat([ip, tcp, payload]));
+}
+
+const TLS_DECRYPT_CLIENT_RANDOM = deterministicBytes(0x01, 32);
+const TLS_DECRYPT_SERVER_RANDOM = deterministicBytes(0x21, 32);
+const TLS_DECRYPT_MASTER_SECRET = deterministicBytes(0x41, 48);
+const TLS_DECRYPT_CLIENT_APP = Buffer.from('GET /secret HTTP/1.1\r\nHost: example.com\r\n\r\n', 'ascii');
+const TLS_DECRYPT_SERVER_APP = Buffer.from(
+  'HTTP/1.1 200 OK\r\nContent-Length: 14\r\n\r\nhello from tls',
+  'ascii',
+);
+
+export const TLS_DECRYPT_KEYLOG = `CLIENT_RANDOM ${TLS_DECRYPT_CLIENT_RANDOM.toString('hex')} ${TLS_DECRYPT_MASTER_SECRET.toString('hex')}\n`;
+
+export function buildTLSDecryptPcap(): Buffer {
+  const cipherId = 0x009c;
+  const clientHello = tlsClientHelloRecord(TLS_DECRYPT_CLIENT_RANDOM, cipherId, 'http/1.1');
+  const serverHello = tlsServerHelloRecord(TLS_DECRYPT_SERVER_RANDOM, cipherId, 'http/1.1');
+  const keyBlock = tls12Prf(
+    TLS_DECRYPT_MASTER_SECRET,
+    'key expansion',
+    Buffer.concat([TLS_DECRYPT_SERVER_RANDOM, TLS_DECRYPT_CLIENT_RANDOM]),
+    40,
+  );
+  const clientKey = keyBlock.subarray(0, 16);
+  const serverKey = keyBlock.subarray(16, 32);
+  const clientIv = keyBlock.subarray(32, 36);
+  const serverIv = keyBlock.subarray(36, 40);
+  const ccs = wrapTlsRecord(0x14, 0x0303, Buffer.from([1]));
+  const clientFinished = Buffer.from([0x14, 0x00, 0x00, 0x0c, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+  const serverFinished = Buffer.from([0x14, 0x00, 0x00, 0x0c, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1]);
+  const clientExplicit = Buffer.from([0, 0, 0, 0, 0, 0, 0, 1]);
+  const serverExplicit = Buffer.from([0, 0, 0, 0, 0, 0, 0, 2]);
+  const clientStream = Buffer.concat([
+    clientHello,
+    ccs,
+    tls12EncryptedRecord(0x16, 0, clientKey, clientIv, clientExplicit, clientFinished),
+    tls12EncryptedRecord(0x17, 1, clientKey, clientIv, clientExplicit, TLS_DECRYPT_CLIENT_APP),
+  ]);
+  const serverStream = Buffer.concat([
+    serverHello,
+    ccs,
+    tls12EncryptedRecord(0x16, 0, serverKey, serverIv, serverExplicit, serverFinished),
+    tls12EncryptedRecord(0x17, 1, serverKey, serverIv, serverExplicit, TLS_DECRYPT_SERVER_APP),
+  ]);
+  const frames = [
+    tlsDecryptFrame([10, 0, 0, 1], [10, 0, 0, 2], 40000, 443, 1000, clientStream),
+    tlsDecryptFrame([10, 0, 0, 2], [10, 0, 0, 1], 443, 40000, 2000, serverStream),
+  ];
+  const baseSeconds = Math.floor(Date.UTC(2026, 6, 29, 11, 58, 42) / 1000);
+  const globalHeader = Buffer.alloc(24);
+  globalHeader.writeUInt32LE(0xa1b2c3d4, 0);
+  globalHeader.writeUInt16LE(2, 4);
+  globalHeader.writeUInt16LE(4, 6);
+  globalHeader.writeUInt32LE(0, 12);
+  globalHeader.writeUInt32LE(65535, 16);
+  globalHeader.writeUInt32LE(1, 20);
   const records: Buffer[] = [globalHeader];
   frames.forEach((frame, index) => {
     const header = Buffer.alloc(16);
