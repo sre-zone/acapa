@@ -23,6 +23,7 @@ import Packets from './pages/workspace/Packets';
 import Report from './pages/workspace/Report';
 import Security from './pages/workspace/Security';
 import Topology from './pages/workspace/Topology';
+import TcpdumpGenerator from './pages/workspace/Tools/Tcpdump';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -77,6 +78,7 @@ function AppShell() {
                 <Route path="security" element={<Security />} />
                 <Route path="intel" element={<Intel />} />
                 <Route path="report" element={<Report />} />
+                <Route path="tools/tcpdump" element={<TcpdumpGenerator />} />
               </Route>
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>

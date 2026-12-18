@@ -86,6 +86,9 @@ describe('i18n messages', () => {
     expect(translate('en', 'intel.kind.domain')).toBe('Domain');
     expect(translate('zh', 'app.tls.decrypt.subtitle')).toContain('ChaCha20-Poly1305');
     expect(translate('en', 'app.tls.decrypt.subtitle')).toContain('pcapng DSB');
+    expect(translate('zh', 'nav.section.tools')).toBe('工具');
+    expect(translate('en', 'tools.tcpdump.title')).toBe('TCPDUMP Command Generator');
+    expect(translate('zh', 'tools.tcpdump.copy')).toBe('复制命令');
   });
 
   it('normalizes and loads a stored language with safe fallbacks', () => {

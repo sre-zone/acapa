@@ -45,6 +45,7 @@ const NAV_SECTIONS: Array<{
   { titleKey: 'nav.section.security', items: [{ path: 'security', labelKey: 'nav.security' }, { path: 'intel', labelKey: 'nav.intel' }] },
   { titleKey: 'nav.section.forensics', items: [{ path: 'hosts', labelKey: 'nav.hosts' }] },
   { titleKey: 'nav.section.reports', items: [{ path: 'report', labelKey: 'nav.report' }] },
+  { titleKey: 'nav.section.tools', items: [{ path: 'tools/tcpdump', labelKey: 'nav.tcpdump' }] },
 ];
 
 const EMPTY_TIMELINE_ITEMS: TimelineBucket[] = [];

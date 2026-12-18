@@ -1994,7 +1994,7 @@ test('keep pages within the viewport with internal scrolling', async ({ page }) 
   expect(workspaceLayout!.contentBottom).toBeLessThanOrEqual(workspaceLayout!.viewportHeight);
   expect(workspaceLayout!.mainBottom).toBeLessThanOrEqual(workspaceLayout!.viewportHeight);
 
-  for (const route of ['packets', 'security', 'report']) {
+  for (const route of ['packets', 'security', 'report', 'tools/tcpdump']) {
     await page.goto(`${captureBase}/${route}`);
     await expect(page.locator('.workspace-content')).toBeVisible();
     await expectNoDocumentOverflow();
@@ -2027,9 +2027,77 @@ test('keep pages within the viewport with internal scrolling', async ({ page }) 
   await page.goto(`${captureBase}/overview`);
   await expect(page.getByText('TOP 会话')).toBeVisible();
   await expectNoDocumentOverflow();
-  for (const route of ['packets', 'security', 'report']) {
+  for (const route of ['packets', 'security', 'report', 'tools/tcpdump']) {
     await page.goto(`${captureBase}/${route}`);
     await expect(page.locator('.workspace-content')).toBeVisible();
     await expectNoDocumentOverflow();
   }
+});
+
+test('build tcpdump commands in the frontend generator', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'tcpdump-tools.pcap',
+    mimeType: 'application/vnd.tcpdump.pcap',
+    buffer: buildExtendedPcap(),
+  });
+  const captureRow = page.locator('tr', { hasText: 'tcpdump-tools.pcap' });
+  await expect(captureRow).toBeVisible();
+  await expect(captureRow.locator('td').nth(2)).toHaveText('5', { timeout: 15_000 });
+  await captureRow.getByRole('button', { name: '打开' }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/overview$/);
+
+  const nav = page.locator('.workspace-view-switch');
+  await expect(nav.locator('.nav-section', { hasText: '工具' })).toBeVisible();
+  await nav.getByText('TCPDUMP 命令生成', { exact: true }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/tools\/tcpdump$/);
+
+  const command = page.locator('.tcpdump-command');
+  await expect(command).toHaveText('tcpdump -i any -nn');
+
+  await page.getByLabel('网卡接口').fill('eth0');
+  await page.getByRole('combobox', { name: '详细程度' }).click();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await page.getByLabel('抓包数量 (-c)').fill('100');
+  await page.getByLabel('保存到文件 (-w)').fill('capture web.pcap');
+  await page.getByRole('combobox', { name: '协议' }).click();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await page.getByLabel('主机 / 网段').fill('10.0.0.5');
+  await page.getByRole('combobox', { name: '主机方向' }).click();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await page.getByLabel('端口 / 端口范围').fill('443');
+  await page.getByRole('combobox', { name: '端口方向' }).click();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(command).toHaveText(
+    "tcpdump -i eth0 -nn -vv -c 100 -w 'capture web.pcap' 'tcp and src host 10.0.0.5 and dst port 443'",
+  );
+
+  await page.getByLabel('端口 / 端口范围').fill('70000');
+  await expect(page.locator('.field-error')).toContainText('请输入 1–65535');
+  await expect(command).not.toContainText('port 70000');
+  await page.getByLabel('端口 / 端口范围').fill('8000-8080');
+  await expect(command).toHaveText(
+    "tcpdump -i eth0 -nn -vv -c 100 -w 'capture web.pcap' 'tcp and src host 10.0.0.5 and dst portrange 8000-8080'",
+  );
+
+  await page.getByLabel('附加 BPF 表达式').fill('tcp[tcpflags] & tcp-syn != 0');
+  await expect(command).toContainText(
+    "(tcp and src host 10.0.0.5 and dst portrange 8000-8080) and (tcp[tcpflags] & tcp-syn != 0)",
+  );
+
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.getByRole('button', { name: '复制命令' }).click();
+  await expect(page.locator('.ant-message')).toContainText('已复制到剪贴板');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe((await command.textContent()) ?? '');
+
+  await page.getByRole('button', { name: '重置' }).click();
+  await expect(command).toHaveText('tcpdump -i any -nn');
+  await page.getByLabel('网卡接口').fill('eth0');
+  await expect(command).toHaveText('tcpdump -i eth0 -nn');
 });

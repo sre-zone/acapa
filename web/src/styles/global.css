@@ -274,6 +274,10 @@ a:hover {
   gap: 8px;
 }
 
+.workspace-sidebar > * {
+  flex: none;
+}
+
 .workspace-main {
   min-width: 0;
   min-height: 0;
@@ -326,8 +330,8 @@ a:hover {
 }
 
 .nav-section {
-  margin-top: 10px;
-  margin-bottom: 4px;
+  margin-top: 8px;
+  margin-bottom: 2px;
   padding: 0 8px;
   font-size: 11px;
   font-weight: 600;
@@ -337,7 +341,7 @@ a:hover {
 
 .workspace-nav-link {
   display: block;
-  padding: 7px 10px;
+  padding: 6px 10px;
   border-radius: 6px;
   color: #c9d1d9;
   font-size: 13px;
@@ -971,5 +975,99 @@ a:hover {
 
   .table-toolbar {
     align-items: flex-start;
+  }
+}
+
+/* TCPDUMP command generator */
+.tool-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr));
+  gap: 12px;
+  align-items: start;
+}
+
+.tool-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+  gap: 12px 16px;
+}
+
+.form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.form-field-wide {
+  grid-column: 1 / -1;
+}
+
+.form-field .ant-select {
+  width: 100%;
+}
+
+.field-label {
+  font-size: 13px;
+  font-weight: 500;
+  color: #c9d1d9;
+}
+
+.field-hint {
+  font-size: 12px;
+  color: #8b949e;
+}
+
+.field-error {
+  font-size: 12px;
+  color: #f85149;
+}
+
+.filter-pair {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.filter-pair > .ant-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.filter-pair > .ant-select {
+  flex: 0 0 136px;
+  width: 136px;
+}
+
+.checkbox-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+}
+
+.tcpdump-command {
+  margin: 0;
+  padding: 12px 14px;
+  background: #0d1117;
+  border: 1px solid #2a313a;
+  border-radius: 6px;
+  color: #d2a8ff;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+  font-size: 13px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+@media (max-width: 600px) {
+  .filter-pair {
+    flex-wrap: wrap;
+  }
+
+  .filter-pair > .ant-select {
+    flex: 1 1 100%;
+    width: 100%;
   }
 }

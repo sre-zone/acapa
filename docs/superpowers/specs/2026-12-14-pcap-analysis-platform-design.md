@@ -2178,3 +2178,28 @@ TCP 异常以方向流 `(src_ip, src_port, dst_ip, dst_port)` 为状态单位，
 
 - 第 28 个 Playwright 用例 `keep pages within the viewport with internal scrolling`：在 1440×900 断言首页表格面板延伸至视口底部、工作区内容容器 `overflow-y:auto` 且不超出视口、TOP 列表无横向溢出；遍历首页、帮助、总览、数据包、态势研判、分析报告不产生文档横向溢出；在 390×844 断言文档无横向溢出、首页表格通过内部横向滚动承载列宽、帮助与工作区各页面仍无文档横向溢出。
 - 验证：`npm run build`（`tsc --noEmit && vite build`）通过；Vitest 25 文件/98 测试通过；Playwright 28/28 通过（既有 27 个验收全部保留）。
+
+### 17.38 左侧“工具”分类与 TCPDUMP 命令可视化生成器
+
+本阶段在工作区左侧菜单新增“工具”分类及“TCPDUMP 命令生成”页面，作为纯前端工具通过可视化表单实时生成可复制的 tcpdump 命令。**不改后端/API/数据模型**；中英文文案与导出/复制均在浏览器本地完成；无鉴权。
+
+#### 17.38.1 命令构建库（`web/src/lib/tcpdump.ts`）
+
+- 定义 `TcpdumpOptions`（网卡接口、解析方式 `default/n/nn`、详细程度 `v/vv/vvv`、绝对时间戳、关闭混杂模式、载荷显示 `none/X/A`、快照长度、抓包数量、保存文件、协议、主机/网段与方向、端口/端口范围与方向、条件组合 `and/or`、附加 BPF 表达式）与默认值 `DEFAULT_TCPDUMP_OPTIONS`（`-i any -nn`）。
+- `shellQuote(value)` 对空串、含空格/单引号/Shell 元字符的参数做单引号转义；`parseTcpdumpPort(value)` 校验并解析 `1–65535` 单端口或合法 `start-end` 端口范围，返回 `port N`/`portrange A-B` 与合法性标志。
+- `buildTcpdumpFilter(options)` 生成协议、主机/网段（含 `/` 自动使用 `net`，否则 `host`，支持 `src/dst` 方向）、端口/端口范围（支持 `src/dst` 方向）条件，按所选 `and`/`or` 连接；附加 BPF 表达式存在时用 `(...) and (...)` 显式组合以避免优先级歧义。
+- `buildTcpdumpCommand(options)` 按 `tcpdump -i <iface> [-n|-nn] [-v...] [-tttt] [-p] [-X|-A] [-s N] [-c N] [-w file] '<filter>'` 顺序拼接并整体引用过滤表达式；非法端口不进入命令。
+- Vitest `tcpdump.test.ts` 覆盖默认命令、Shell 引号转义、端口/范围及非法值、host/net 与方向、`and/or` 组合、自定义 BPF 括号组合、完整参数命令与包含 `&`/`!=` 的自定义过滤引用。
+
+#### 17.38.2 页面、导航与样式（`web/src/pages/workspace/Tools/Tcpdump/index.tsx`、`web/src/pages/workspace/index.tsx`、`web/src/App.tsx`、`web/src/i18n/messages.ts`、`web/src/styles/global.css`）
+
+- 路由 `/captures/:id/tools/tcpdump`；左侧菜单新增最后一个分组 `nav.section.tools`（工具 / Tools）与导航项 `nav.tcpdump`（TCPDUMP 命令生成 / TCPDUMP Generator）；补充中英文 `tools.tcpdump.*` 全部文案。
+- 页面顶部“TCPDUMP 命令生成”卡片包含实时 `<pre class="tcpdump-command">`、重置与复制命令按钮（`navigator.clipboard.writeText`，降级 `execCommand('copy')`，成功/失败消息提示）及权限提示；下方“捕获参数”与“过滤条件”两张卡片提供可视化表单、端口非法校验提示与字段说明。
+- 新增 `.tool-cards`、`.tool-form-grid`、`.form-field*`、`.filter-pair`、`.checkbox-row`、`.tcpdump-command` 响应式样式，窄屏自动单列并处理输入框/下拉换行；侧栏子项 `flex:none` 避免新增菜单后内容被压缩，导航略收紧以在 900px 高度内完整展示。
+- 侧栏不依赖后端；页面仅使用本地状态与 `useMemo` 实时计算命令。
+
+#### 17.38.3 验收与验证（`web/e2e/acceptance.spec.ts`、`web/src/i18n/messages.test.ts`）
+
+- 新增第 29 个 Playwright 用例 `build tcpdump commands in the frontend generator`：上传夹具进入工作区，验证“工具”分组与导航跳转；断言默认命令 `tcpdump -i any -nn`；通过表单设置网卡、`-vv`、数量、带空格文件名、协议 TCP、源主机、目的端口生成完整命令及引号；验证非法端口 `70000` 错误提示与命令排除、端口范围 `8000-8080`、附加 BPF 表达式括号组合；验证复制命令写入剪贴板与重置恢复默认。
+- 既有第 28 个布局验收的路由覆盖扩展到 `tools/tcpdump`（桌面与 390px 移动视口均无文档横向溢出）；`messages.test.ts` 增加工具/生成器中英文断言。
+- 验证：`npm run build` 通过；Vitest 26 文件/105 测试通过；Playwright 29/29 通过（既有 28 个验收保留）。
