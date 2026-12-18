@@ -4,6 +4,7 @@ import type {
   CredentialReport,
   DNSReport,
   FileReport,
+  HTTP2Report,
   HTTPReport,
   TLSDecryptReport,
   TLSKeyImportResult,
@@ -29,6 +30,10 @@ export function getDNSReport(captureId: number, options: AppPageOptions = {}): P
 
 export function getHTTPReport(captureId: number, options: AppPageOptions = {}): Promise<HTTPReport> {
   return apiGet<HTTPReport>(`/api/v1/captures/${captureId}/app/http?${pageQuery(options)}`);
+}
+
+export function getHTTP2Report(captureId: number, options: AppPageOptions = {}): Promise<HTTP2Report> {
+  return apiGet<HTTP2Report>(`/api/v1/captures/${captureId}/app/http2?${pageQuery(options)}`);
 }
 
 export function getTLSReport(captureId: number, options: AppPageOptions = {}): Promise<TLSReport> {

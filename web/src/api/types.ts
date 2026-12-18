@@ -448,6 +448,43 @@ export interface TLSDecryptReport {
   summary: TLSDecryptSummary;
 }
 
+export interface HTTP2Transaction {
+  stream_id: number;
+  client_ip: string;
+  client_port: number | null;
+  server_ip: string;
+  server_port: number | null;
+  encrypted: boolean;
+  method: string;
+  scheme: string;
+  authority: string;
+  path: string;
+  status_code: number;
+  content_type: string;
+  user_agent: string;
+  request_body_len: number;
+  response_body_len: number;
+  request_preview: string;
+  response_preview: string;
+  responded: boolean;
+}
+
+export interface HTTP2Summary {
+  total: number;
+  matched: number;
+  incomplete: number;
+  encrypted: number;
+  plaintext: number;
+  status_4xx: number;
+  status_5xx: number;
+}
+
+export interface HTTP2Report {
+  total: number;
+  items: HTTP2Transaction[];
+  summary: HTTP2Summary;
+}
+
 export interface CredentialInfo {
   seq: number;
   timestamp: string | null;

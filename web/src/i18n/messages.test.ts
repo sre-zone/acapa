@@ -58,6 +58,9 @@ describe('i18n messages', () => {
     );
     expect(translate('zh', 'app.tls.decrypt.status.decrypted')).toBe('已解密');
     expect(translate('en', 'app.tls.decrypt.keys.tooLarge')).toBe('Keylog file is too large (max 1 MiB)');
+    expect(translate('zh', 'app.http2.title')).toBe('HTTP/2 事务');
+    expect(translate('en', 'app.http2.title')).toBe('HTTP/2 Transactions');
+    expect(translate('en', 'app.http2.col.responseBody')).toBe('Response Body');
   });
 
   it('normalizes and loads a stored language with safe fallbacks', () => {
