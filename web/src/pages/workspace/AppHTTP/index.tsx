@@ -10,6 +10,7 @@ import type { Capture, HTTPTransaction } from '../../../api/types';
 import { httpTransactionFilter } from '../../../lib/app';
 import { formatBytes, formatCount } from '../../../lib/format';
 import { useI18n } from '../../../i18n';
+import HTTP2Card from './HTTP2Card';
 
 function codeTag(code: number) {
   if (!code) return '—';
@@ -148,8 +149,11 @@ export default function AppHTTP() {
   }
 
   return (
-    <Card title={t('app.http.title')} extra={<span className="page-subtitle">{t('app.http.subtitle')}</span>}>
-      {body}
-    </Card>
+    <>
+      <Card title={t('app.http.title')} extra={<span className="page-subtitle">{t('app.http.subtitle')}</span>}>
+        {body}
+      </Card>
+      <HTTP2Card capture={capture} />
+    </>
   );
 }

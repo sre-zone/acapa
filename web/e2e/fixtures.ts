@@ -805,3 +805,158 @@ export function buildTLSDecryptPcap(): Buffer {
   });
   return Buffer.concat(records);
 }
+
+const H2_PREFACE = Buffer.from('PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n', 'ascii');
+
+function h2Frame(type: number, flags: number, streamId: number, payload: Buffer): Buffer {
+  const header = Buffer.alloc(9);
+  header.writeUIntBE(payload.length, 0, 3);
+  header[3] = type;
+  header[4] = flags;
+  header.writeUInt32BE(streamId & 0x7fffffff, 5);
+  return Buffer.concat([header, payload]);
+}
+
+function h2SettingsFrame(): Buffer {
+  return h2Frame(4, 0, 0, Buffer.alloc(0));
+}
+
+function hpackLiteral(headers: Array<[string, string]>): Buffer {
+  const parts: Buffer[] = [];
+  for (const [name, value] of headers) {
+    const nameBytes = Buffer.from(name, 'ascii');
+    const valueBytes = Buffer.from(value, 'ascii');
+    parts.push(Buffer.from([0x00, nameBytes.length]), nameBytes, Buffer.from([valueBytes.length]), valueBytes);
+  }
+  return Buffer.concat(parts);
+}
+
+function h2HeadersFrame(streamId: number, headers: Array<[string, string]>, endStream: boolean): Buffer {
+  return h2Frame(1, 0x4 | (endStream ? 0x1 : 0), streamId, hpackLiteral(headers));
+}
+
+function h2DataFrame(streamId: number, data: Buffer, endStream: boolean): Buffer {
+  return h2Frame(0, endStream ? 0x1 : 0, streamId, data);
+}
+
+function plainPcap(frames: Buffer[]): Buffer {
+  const baseSeconds = Math.floor(Date.UTC(2026, 6, 29, 11, 58, 42) / 1000);
+  const globalHeader = Buffer.alloc(24);
+  globalHeader.writeUInt32LE(0xa1b2c3d4, 0);
+  globalHeader.writeUInt16LE(2, 4);
+  globalHeader.writeUInt16LE(4, 6);
+  globalHeader.writeUInt32LE(0, 12);
+  globalHeader.writeUInt32LE(65535, 16);
+  globalHeader.writeUInt32LE(1, 20);
+  const records: Buffer[] = [globalHeader];
+  frames.forEach((frame, index) => {
+    const header = Buffer.alloc(16);
+    header.writeUInt32LE(baseSeconds + index + 1, 0);
+    header.writeUInt32LE(0, 4);
+    header.writeUInt32LE(frame.length, 8);
+    header.writeUInt32LE(frame.length, 12);
+    records.push(header, frame);
+  });
+  return Buffer.concat(records);
+}
+
+const HTTP2_CLIENT_RANDOM = deterministicBytes(0x02, 32);
+const HTTP2_SERVER_RANDOM = deterministicBytes(0x22, 32);
+const HTTP2_MASTER_SECRET = deterministicBytes(0x42, 48);
+
+export const HTTP2_KEYLOG = `CLIENT_RANDOM ${HTTP2_CLIENT_RANDOM.toString('hex')} ${HTTP2_MASTER_SECRET.toString('hex')}\n`;
+
+export function buildHTTP2Pcap(): Buffer {
+  const plainClient = Buffer.concat([
+    H2_PREFACE,
+    h2SettingsFrame(),
+    h2HeadersFrame(
+      1,
+      [
+        [':method', 'POST'],
+        [':scheme', 'http'],
+        [':authority', 'h2c.example'],
+        [':path', '/submit'],
+        ['content-type', 'text/plain'],
+        ['user-agent', 'h2c-e2e/1.0'],
+      ],
+      false,
+    ),
+    h2DataFrame(1, Buffer.from('abc', 'ascii'), true),
+  ]);
+  const plainServer = Buffer.concat([
+    h2SettingsFrame(),
+    h2HeadersFrame(
+      1,
+      [
+        [':status', '200'],
+        ['content-type', 'text/plain'],
+      ],
+      false,
+    ),
+    h2DataFrame(1, Buffer.from('plain-ok', 'ascii'), true),
+  ]);
+  const tlsClientH2 = Buffer.concat([
+    H2_PREFACE,
+    h2SettingsFrame(),
+    h2HeadersFrame(
+      1,
+      [
+        [':method', 'GET'],
+        [':scheme', 'https'],
+        [':authority', 'example.com'],
+        [':path', '/secure'],
+        ['user-agent', 'h2-e2e/1.0'],
+      ],
+      true,
+    ),
+  ]);
+  const tlsServerH2 = Buffer.concat([
+    h2SettingsFrame(),
+    h2HeadersFrame(
+      1,
+      [
+        [':status', '200'],
+        ['content-type', 'text/plain'],
+      ],
+      false,
+    ),
+    h2DataFrame(1, Buffer.from('secure-ok', 'ascii'), true),
+  ]);
+
+  const cipherId = 0x009c;
+  const clientHello = tlsClientHelloRecord(HTTP2_CLIENT_RANDOM, cipherId, 'h2');
+  const serverHello = tlsServerHelloRecord(HTTP2_SERVER_RANDOM, cipherId, 'h2');
+  const keyBlock = tls12Prf(
+    HTTP2_MASTER_SECRET,
+    'key expansion',
+    Buffer.concat([HTTP2_SERVER_RANDOM, HTTP2_CLIENT_RANDOM]),
+    40,
+  );
+  const clientKey = keyBlock.subarray(0, 16);
+  const serverKey = keyBlock.subarray(16, 32);
+  const clientIv = keyBlock.subarray(32, 36);
+  const serverIv = keyBlock.subarray(36, 40);
+  const ccs = wrapTlsRecord(0x14, 0x0303, Buffer.from([1]));
+  const clientFinished = Buffer.from([0x14, 0x00, 0x00, 0x0c, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+  const serverFinished = Buffer.from([0x14, 0x00, 0x00, 0x0c, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1]);
+  const tlsClientStream = Buffer.concat([
+    clientHello,
+    ccs,
+    tls12EncryptedRecord(0x16, 0, clientKey, clientIv, tls12ExplicitNonce(0), clientFinished),
+    tls12EncryptedRecord(0x17, 1, clientKey, clientIv, tls12ExplicitNonce(1), tlsClientH2),
+  ]);
+  const tlsServerStream = Buffer.concat([
+    serverHello,
+    ccs,
+    tls12EncryptedRecord(0x16, 0, serverKey, serverIv, tls12ExplicitNonce(0), serverFinished),
+    tls12EncryptedRecord(0x17, 1, serverKey, serverIv, tls12ExplicitNonce(1), tlsServerH2),
+  ]);
+
+  return plainPcap([
+    tlsDecryptFrame([10, 0, 0, 5], [10, 0, 0, 6], 40000, 80, 1000, plainClient),
+    tlsDecryptFrame([10, 0, 0, 6], [10, 0, 0, 5], 80, 40000, 2000, plainServer),
+    tlsDecryptFrame([10, 0, 0, 1], [10, 0, 0, 2], 40001, 443, 3000, tlsClientStream),
+    tlsDecryptFrame([10, 0, 0, 2], [10, 0, 0, 1], 443, 40001, 4000, tlsServerStream),
+  ]);
+}

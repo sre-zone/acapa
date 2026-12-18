@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
-import { buildCredsPcap, buildDemoPcap, buildExtendedPcap, buildFlowsPcap, buildHostsPcap, buildSecurityPcap, buildTLSDecryptPcap, buildTLSPcap, TLS_DECRYPT_KEYLOG } from './fixtures';
+import { buildCredsPcap, buildDemoPcap, buildExtendedPcap, buildFlowsPcap, buildHostsPcap, buildHTTP2Pcap, buildSecurityPcap, buildTLSDecryptPcap, buildTLSPcap, HTTP2_KEYLOG, TLS_DECRYPT_KEYLOG } from './fixtures';
 
 test('upload, browse, link tree and hex, and delete a capture', async ({ page }) => {
   await page.goto('/');
@@ -1111,6 +1111,8 @@ test('show application layer pages in English', async ({ page }) => {
   await expect(httpCard.getByText('35 total')).toBeVisible();
   await expect(httpCard.locator('.packet-table')).toContainText('GET');
   await expect(httpCard.locator('.packet-table')).toContainText('Incomplete');
+  await expect(page.locator('.ant-card-head-title', { hasText: 'HTTP/2 Transactions' })).toBeVisible();
+  await expect(page.getByText('No HTTP/2 transaction data')).toBeVisible();
 
   await page.locator('.workspace-sidebar').getByRole('link', { name: /Back to list/ }).click();
   await expect(page).toHaveURL('/');
@@ -1384,4 +1386,60 @@ test('decrypt TLS traffic with an imported keylog', async ({ page }) => {
   await expect(decryptCard).toContainText('尚未导入 TLS 密钥');
   await expect(decryptCard.locator('.packet-table')).toContainText('无密钥');
   await expect(decryptCard.locator('.packet-table')).not.toContainText('已解密');
+});
+
+test('reconstruct HTTP/2 plaintext and TLS-decrypted transactions', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'h2.pcap',
+    mimeType: 'application/vnd.tcpdump.pcap',
+    buffer: buildHTTP2Pcap(),
+  });
+  const row = page.locator('tr', { hasText: 'h2.pcap' }).first();
+  await expect(row).toBeVisible();
+  await expect(row.locator('td').nth(2)).toHaveText('4', { timeout: 15_000 });
+  await row.getByRole('button', { name: '打开' }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/overview$/);
+
+  const nav = page.locator('.workspace-view-switch');
+  await nav.getByText('HTTP 事务', { exact: true }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/app\/http$/);
+  const h2Card = page.locator('.ant-card').filter({ has: page.locator('.ant-card-head-title', { hasText: 'HTTP/2 事务' }) });
+  await expect(h2Card.locator('.ant-card-head-title')).toBeVisible();
+  await expect(h2Card.locator('.kpi-grid')).toContainText('未完成');
+  await expect(h2Card.locator('.kpi-grid')).toContainText('已解密');
+  await expect(h2Card.locator('.kpi-grid')).toContainText('明文');
+  const h2Rows = h2Card.locator('.packet-table tbody tr.ant-table-row');
+  await expect(h2Rows).toHaveCount(1);
+  await expect(h2Card.locator('.packet-table')).toContainText('h2c');
+  await expect(h2Card.locator('.packet-table')).toContainText('POST');
+  await expect(h2Card.locator('.packet-table')).toContainText('/submit');
+  await expect(h2Card.locator('.packet-table')).toContainText('plain-ok');
+  await expect(h2Card.locator('.packet-table')).toContainText('abc');
+  await expect(h2Card.locator('.packet-table')).not.toContainText('/secure');
+
+  await nav.getByText('TLS / 证书', { exact: true }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/app\/tls$/);
+  const decryptCard = page.locator('.ant-card', { hasText: 'TLS 解密' });
+  await decryptCard.getByRole('button', { name: '导入密钥' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('选择密钥日志文件').setInputFiles({
+    name: 'h2keys.log',
+    mimeType: 'text/plain',
+    buffer: Buffer.from(HTTP2_KEYLOG, 'utf8'),
+  });
+  await dialog.getByRole('button', { name: '导入', exact: true }).click();
+  await expect(page.locator('.ant-message')).toContainText('已导入 1 条有效密钥');
+  await expect(dialog).toHaveCount(0);
+
+  await nav.getByText('HTTP 事务', { exact: true }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/app\/http$/);
+  await expect(h2Rows).toHaveCount(2);
+  await expect(h2Card.locator('.packet-table')).toContainText('TLS');
+  await expect(h2Card.locator('.packet-table')).toContainText('GET');
+  await expect(h2Card.locator('.packet-table')).toContainText('/secure');
+  await expect(h2Card.locator('.packet-table')).toContainText('example.com');
+  await expect(h2Card.locator('.packet-table')).toContainText('secure-ok');
+  await expect(h2Card.locator('.packet-table')).toContainText('h2c');
+  await expect(h2Card.locator('.packet-table')).toContainText('匹配');
 });
