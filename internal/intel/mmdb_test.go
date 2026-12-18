@@ -189,7 +189,7 @@ func TestParseMMDBInvalidInputs(t *testing.T) {
 }
 
 func TestMMDBPointerDecode(t *testing.T) {
-	d := mmdbDecoder{data: []byte{0x20, 0x02, 0x42, 'o', 'k', 0, 0, 0}, base: 0, dataStart: 0, dataEnd: 8}
+	d := mmdbDecoder{data: []byte{0x20, 0x02, 0x42, 'o', 'k', 0, 0, 0}, base: 0, dataStart: 0, dataEnd: 8, budget: mmdbMaxDecodeSteps}
 	v, next, err := d.decode(0, 0)
 	if err != nil || v != "ok" || next != 2 {
 		t.Errorf("pointer size 0 decode = %v next=%d err=%v", v, next, err)
@@ -197,12 +197,12 @@ func TestMMDBPointerDecode(t *testing.T) {
 	big := make([]byte, 2052)
 	big[0], big[1], big[2] = 0x28, 0x00, 0x00
 	big[2048], big[2049], big[2050], big[2051] = 0x43, 'a', 'b', 'c'
-	d = mmdbDecoder{data: big, base: 0, dataStart: 0, dataEnd: len(big)}
+	d = mmdbDecoder{data: big, base: 0, dataStart: 0, dataEnd: len(big), budget: mmdbMaxDecodeSteps}
 	v, next, err = d.decode(0, 0)
 	if err != nil || v != "abc" || next != 3 {
 		t.Errorf("pointer size 1 decode = %v next=%d err=%v", v, next, err)
 	}
-	cycle := mmdbDecoder{data: []byte{0x20, 0x00}, base: 0, dataStart: 0, dataEnd: 2}
+	cycle := mmdbDecoder{data: []byte{0x20, 0x00}, base: 0, dataStart: 0, dataEnd: 2, budget: 1000}
 	if _, _, err := cycle.decode(0, 0); err == nil {
 		t.Errorf("cyclic pointer decode succeeded")
 	}
@@ -226,5 +226,12 @@ func TestMMDBRecordSizes(t *testing.T) {
 	right, err = m32.readRecord(0, 1)
 	if err != nil || right != 0x05060708 {
 		t.Errorf("32-bit right record = %#x, %v", right, err)
+	}
+}
+
+func TestMMDBDecodeBudget(t *testing.T) {
+	d := mmdbDecoder{data: []byte{0xE2, 0x42, 'k', '1', 0x42, 'v', '1', 0x42, 'k', '2', 0x42, 'v', '2'}, base: 0, dataStart: 0, dataEnd: 13, budget: 3}
+	if _, _, err := d.decode(0, 0); err == nil {
+		t.Fatalf("decode with exhausted budget succeeded")
 	}
 }

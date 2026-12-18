@@ -35,6 +35,7 @@ const (
 	mmdbMetadataWindow = 128 << 10
 	mmdbMaxDepth       = 32
 	mmdbMaxItems       = 100000
+	mmdbMaxDecodeSteps = 100000
 )
 
 // MMDBMetadata is the decoded MaxMind DB metadata block.
@@ -70,7 +71,7 @@ func ParseMMDB(data []byte) (*MMDB, error) {
 	}
 	markerStart := windowStart + rel
 	metaStart := markerStart + len(mmdbMetadataMarker)
-	d := mmdbDecoder{data: data, base: metaStart, dataStart: 0, dataEnd: len(data)}
+	d := mmdbDecoder{data: data, base: metaStart, dataStart: 0, dataEnd: len(data), budget: mmdbMaxDecodeSteps}
 	value, _, err := d.decode(metaStart, 0)
 	if err != nil {
 		return nil, fmt.Errorf("decode MMDB metadata: %w", err)
@@ -96,11 +97,11 @@ func ParseMMDB(data []byte) (*MMDB, error) {
 		return nil, fmt.Errorf("invalid MMDB node count %d", meta.NodeCount)
 	}
 	nodeBytes := meta.RecordSize / 4
-	treeBytes := meta.NodeCount * nodeBytes
-	dataStart := treeBytes + 16
-	if treeBytes < 0 || dataStart > markerStart {
+	if markerStart < 16 || meta.NodeCount > (markerStart-16)/nodeBytes {
 		return nil, fmt.Errorf("MMDB search tree exceeds file size")
 	}
+	treeBytes := meta.NodeCount * nodeBytes
+	dataStart := treeBytes + 16
 	return &MMDB{data: data, meta: meta, nodeBytes: nodeBytes, dataStart: dataStart, metadataAt: markerStart}, nil
 }
 
@@ -163,7 +164,7 @@ func (m *MMDB) Lookup(ip string) (GeoInfo, bool) {
 		if offset < 0 || start >= m.metadataAt {
 			return GeoInfo{}, false
 		}
-		d := mmdbDecoder{data: m.data, base: m.dataStart, dataStart: m.dataStart, dataEnd: m.metadataAt}
+		d := mmdbDecoder{data: m.data, base: m.dataStart, dataStart: m.dataStart, dataEnd: m.metadataAt, budget: mmdbMaxDecodeSteps}
 		value, _, err := d.decode(start, 0)
 		if err != nil {
 			return GeoInfo{}, false
@@ -283,12 +284,17 @@ type mmdbDecoder struct {
 	base      int
 	dataStart int
 	dataEnd   int
+	budget    int
 }
 
 func (d *mmdbDecoder) decode(pos, depth int) (any, int, error) {
 	if depth > mmdbMaxDepth {
 		return nil, pos, fmt.Errorf("MMDB nesting too deep")
 	}
+	if d.budget <= 0 {
+		return nil, pos, fmt.Errorf("MMDB decode budget exceeded")
+	}
+	d.budget--
 	if pos < 0 || pos >= d.dataEnd {
 		return nil, pos, fmt.Errorf("MMDB data out of bounds at %d", pos)
 	}
