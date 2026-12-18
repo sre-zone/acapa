@@ -1457,6 +1457,23 @@ test('reconstruct HTTP/2 plaintext and TLS-decrypted transactions', async ({ pag
   await expect(h2Card.locator('.packet-table')).toContainText('secure-ok');
   await expect(h2Card.locator('.packet-table')).toContainText('h2c');
   await expect(h2Card.locator('.packet-table')).toContainText('匹配');
+
+  await nav.getByText('明文凭据', { exact: true }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/app\/credentials$/);
+  const h2CredCard = page.locator('.ant-card', { hasText: '明文凭据' });
+  await expect(h2CredCard.locator('.packet-table')).toContainText('HTTP Basic');
+  await expect(h2CredCard.locator('.packet-table')).toContainText('alice');
+  await expect(h2CredCard.locator('.packet-table')).toContainText('secret');
+  await expect(h2CredCard.locator('.packet-table')).toContainText('HTTP Set-Cookie');
+  await expect(h2CredCard.locator('.packet-table')).toContainText('sid=h2-set');
+
+  await nav.getByText('提取的文件', { exact: true }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/app\/files$/);
+  const h2FileCard = page.locator('.ant-card', { hasText: '提取的文件' });
+  const h2FileRows = h2FileCard.locator('.packet-table tbody tr.ant-table-row');
+  await expect(h2FileRows).toHaveCount(2);
+  await expect(h2FileCard.locator('.packet-table')).toContainText('h2-plain.txt');
+  await expect(h2FileCard.locator('.packet-table')).toContainText('h2-secure.txt');
 });
 
 test('decrypt ChaCha20-Poly1305 traffic with pcapng DSB keys', async ({ page }) => {

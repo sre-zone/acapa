@@ -878,6 +878,8 @@ export function buildHTTP2Pcap(): Buffer {
         [':scheme', 'http'],
         [':authority', 'h2c.example'],
         [':path', '/submit'],
+        ['authorization', 'Basic YWxpY2U6c2VjcmV0'],
+        ['cookie', 'session=h2-cookie'],
         ['content-type', 'text/plain'],
         ['user-agent', 'h2c-e2e/1.0'],
       ],
@@ -892,6 +894,8 @@ export function buildHTTP2Pcap(): Buffer {
       [
         [':status', '200'],
         ['content-type', 'text/plain'],
+        ['set-cookie', 'sid=h2-set'],
+        ['content-disposition', 'attachment; filename="h2-plain.txt"'],
       ],
       false,
     ),
@@ -919,6 +923,7 @@ export function buildHTTP2Pcap(): Buffer {
       [
         [':status', '200'],
         ['content-type', 'text/plain'],
+        ['content-disposition', 'attachment; filename="h2-secure.txt"'],
       ],
       false,
     ),
