@@ -73,6 +73,7 @@ THE SOFTWARE.
 package prototree
 
 import (
+	"encoding/binary"
 	"reflect"
 	"testing"
 
@@ -89,6 +90,28 @@ func smb2Payload() []byte {
 	b[4+12] = 0
 	b[4+13] = 0
 	b[4+24] = 1
+	return b
+}
+
+func nbnsWire(flags uint16) []byte {
+	b := make([]byte, 12+33+4)
+	binary.BigEndian.PutUint16(b[0:2], 0x1234)
+	binary.BigEndian.PutUint16(b[2:4], flags)
+	binary.BigEndian.PutUint16(b[4:6], 1)
+	b[12] = 32
+	raw := make([]byte, 16)
+	for i := range raw {
+		raw[i] = ' '
+	}
+	copy(raw, []byte("TEST"))
+	raw[15] = 0
+	raw[15] = 0
+	for i, c := range raw {
+		b[13+i*2] = 'A' + c>>4
+		b[14+i*2] = 'A' + c&0x0f
+	}
+	b[45], b[46] = 0, 0x20
+	b[47], b[48] = 0, 1
 	return b
 }
 
@@ -109,7 +132,10 @@ func TestApplicationLayersExtraProtocols(t *testing.T) {
 		{"MySQL query", applayersTCP(40000, 3306, []byte{8, 0, 0, 0, 3, 'S', 'E', 'L', 'E', 'C', 'T', 1}), LayerTypeMySQL},
 		{"PostgreSQL startup", applayersTCP(40000, 5432, []byte{0, 0, 0, 8, 0, 3, 0, 0}), LayerTypePostgreSQL},
 		{"Syslog", applayersUDP(40000, 514, []byte("<34>Oct 11 22:14:15 host app: hello")), LayerTypeSyslog},
-		{"NBNS query", applayersUDP(40000, 137, []byte{0x12, 0x34, 0x01, 0x00, 0, 1, 0, 0, 0, 0, 0, 0, 4, 'T', 'E', 'S', 'T', 0, 0, 32, 0, 1}), LayerTypeNBNS},
+		{"NBNS query", applayersUDP(40000, 137, nbnsWire(0x0100)), LayerTypeNBNS},
+		{"FTP response from server port", applayersTCP(21, 40000, []byte("220 ready\r\n")), LayerTypeFTP},
+		{"SMTP response from server port", applayersTCP(25, 40000, []byte("220 mail ESMTP\r\n")), LayerTypeSMTP},
+		{"MQTT from server port", applayersTCP(1883, 40000, []byte{0x20, 2, 0, 0}), LayerTypeMQTT},
 		{"FTP line", applayersTCP(40000, 21, []byte("USER bob\r\n")), LayerTypeFTP},
 		{"SMTP line", applayersTCP(40000, 25, []byte("EHLO mail.example\r\n")), LayerTypeSMTP},
 		{"POP3 line", applayersTCP(40000, 110, []byte("+OK ready\r\n")), LayerTypePOP3},
@@ -144,6 +170,8 @@ func TestApplicationLayersExtraProtocols(t *testing.T) {
 		{"non-MySQL TCP 3306", applayersTCP(40000, 3306, []byte{0xff, 0xff, 0xff, 0, 1})},
 		{"non-syslog UDP 514", applayersUDP(40000, 514, []byte("hello"))},
 		{"binary TCP 21", applayersTCP(40000, 21, []byte{0, 1, 2, 3})},
+		{"zero-count NBNS UDP 137", applayersUDP(40000, 137, make([]byte, 12))},
+		{"PostgreSQL length past payload", applayersTCP(40000, 5432, []byte{'Q', 0, 0, 0, 13, 'x'})},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ls := decode(tc.data, layers.LinkTypeEthernet)
@@ -183,6 +211,7 @@ THE SOFTWARE.
 package decode
 
 import (
+	"encoding/binary"
 	"reflect"
 	"testing"
 
@@ -198,12 +227,33 @@ func smb2TestPayload() []byte {
 	return b
 }
 
+func nbnsTestPayload(flags uint16) []byte {
+	b := make([]byte, 12+33+4)
+	binary.BigEndian.PutUint16(b[2:4], flags)
+	binary.BigEndian.PutUint16(b[4:6], 1)
+	b[12] = 32
+	raw := make([]byte, 16)
+	for i := range raw {
+		raw[i] = ' '
+	}
+	copy(raw, []byte("TEST"))
+	raw[15] = 0
+	for i, c := range raw {
+		b[13+i*2] = 'A' + c>>4
+		b[14+i*2] = 'A' + c&0x0f
+	}
+	b[45], b[46] = 0, 0x20
+	b[47], b[48] = 0, 1
+	return b
+}
+
 func TestExtraApplicationProtocols(t *testing.T) {
 	quic := []byte{0xc0, 0, 0, 0, 1, 8, 1, 2, 3, 4, 5, 6, 7, 8, 0, 0, 4, 1, 2, 3, 4}
 	mqttConnect := []byte{0x10, 14, 0, 4, 'M', 'Q', 'T', 'T', 4, 2, 0, 30, 0, 2, 'c', '1'}
 	mqttPublish := []byte{0x30, 9, 0, 3, 'a', '/', 'b', 0, 1, 'h', 'i'}
 	pgQuery := append([]byte{'Q', 0, 0, 0, 13}, []byte("SELECT 1\x00")...)
-	nbns := []byte{0x12, 0x34, 0x01, 0x00, 0, 1, 0, 0, 0, 0, 0, 0, 4, 'T', 'E', 'S', 'T', 0, 0, 32, 0, 1}
+	pgQueryNoNUL := append([]byte{'Q', 0, 0, 0, 12}, []byte("SELECT 1")...)
+	nbns := nbnsTestPayload(0x0100)
 	cases := []struct {
 		name     string
 		data     []byte
@@ -219,9 +269,11 @@ func TestExtraApplicationProtocols(t *testing.T) {
 		{"MySQL query", appTCP(40000, 3306, []byte{8, 0, 0, 0, 3, 'S', 'E', 'L', 'E', 'C', 'T', 1}), "MySQL", "mysql", []string{"eth", "ipv4", "tcp", "mysql"}, "MySQL COM_QUERY"},
 		{"PostgreSQL startup", appTCP(40000, 5432, []byte{0, 0, 0, 8, 0, 3, 0, 0}), "PostgreSQL", "postgresql", []string{"eth", "ipv4", "tcp", "pgsql"}, "PostgreSQL Startup"},
 		{"PostgreSQL query", appTCP(40000, 5432, pgQuery), "PostgreSQL", "postgresql", []string{"eth", "ipv4", "tcp", "pgsql"}, "PostgreSQL Query: SELECT 1"},
+		{"PostgreSQL query without NUL", appTCP(40000, 5432, pgQueryNoNUL), "PostgreSQL", "postgresql", []string{"eth", "ipv4", "tcp", "pgsql"}, "PostgreSQL Query: SELECT 1"},
 		{"Syslog", appUDP(40000, 514, []byte("<34>Oct 11 22:14:15 host app: hello")), "Syslog", "syslog", []string{"eth", "ipv4", "udp", "syslog"}, "Syslog [2] Oct 11 22:14:15 host app: hello"},
 		{"NBNS query", appUDP(40000, 137, nbns), "NBNS", "nbns", []string{"eth", "ipv4", "udp", "nbns"}, "NBNS Query TEST"},
-		{"NBNS response", appUDP(137, 40000, append([]byte{0x12, 0x34, 0x84, 0x00}, nbns[4:]...)), "NBNS", "nbns", []string{"eth", "ipv4", "udp", "nbns"}, "NBNS Response"},
+		{"NBNS response", appUDP(137, 40000, nbnsTestPayload(0x8500)), "NBNS", "nbns", []string{"eth", "ipv4", "udp", "nbns"}, "NBNS Response"},
+		{"FTP response", appTCP(21, 40000, []byte("220 ready\r\n")), "FTP", "ftp", []string{"eth", "ipv4", "tcp", "ftp"}, "FTP 220 ready"},
 		{"FTP line", appTCP(40000, 21, []byte("USER bob\r\n")), "FTP", "ftp", []string{"eth", "ipv4", "tcp", "ftp"}, "FTP USER bob"},
 		{"SMTP line", appTCP(40000, 25, []byte("EHLO mail.example\r\n")), "SMTP", "smtp", []string{"eth", "ipv4", "tcp", "smtp"}, "SMTP EHLO mail.example"},
 		{"POP3 line", appTCP(40000, 110, []byte("+OK ready\r\n")), "POP3", "pop3", []string{"eth", "ipv4", "tcp", "pop3"}, "POP3 +OK ready"},
@@ -245,6 +297,12 @@ func TestExtraApplicationProtocols(t *testing.T) {
 	}
 	if res := decodeFrame(t, appUDP(40000, 443, []byte{0x16, 3, 3, 0, 5, 1, 2, 3, 4, 5}), layers.LinkTypeEthernet); res.Packet.Service != "tls" || res.Packet.Protocol != "UDP" {
 		t.Errorf("non-QUIC UDP 443 decoded as %q/%q", res.Packet.Protocol, res.Packet.Service)
+	}
+	if res := decodeFrame(t, appTCP(40000, 5432, []byte{'Q', 0, 0, 0, 13, 'x'}), layers.LinkTypeEthernet); res.Packet.Protocol != "TCP" || !reflect.DeepEqual(res.Packet.Layers, []string{"eth", "ipv4", "tcp"}) {
+		t.Errorf("truncated PostgreSQL decoded as %q %v", res.Packet.Protocol, res.Packet.Layers)
+	}
+	if res := decodeFrame(t, appUDP(40000, 137, make([]byte, 12)), layers.LinkTypeEthernet); res.Packet.Protocol != "UDP" || !reflect.DeepEqual(res.Packet.Layers, []string{"eth", "ipv4", "udp"}) {
+		t.Errorf("zero-count NBNS decoded as %q %v", res.Packet.Protocol, res.Packet.Layers)
 	}
 }
 ```
@@ -369,7 +427,7 @@ func init() {
 // extraTCPLayer recognises extra application protocols by well-known port and payload shape.
 func extraTCPLayer(src, dst layers.TCPPort, payload []byte) gopacket.Layer {
 	port := dst
-	if src == 445 || src == 139 || src == 1883 || src == 3306 || src == 5432 {
+	if isExtraProtocolPort(src) {
 		port = src
 	}
 	switch uint16(port) {
@@ -417,6 +475,14 @@ func extraTCPLayer(src, dst layers.TCPPort, payload []byte) gopacket.Layer {
 	return nil
 }
 
+func isExtraProtocolPort(p layers.TCPPort) bool {
+	switch uint16(p) {
+	case 445, 139, 1883, 3306, 5432, 21, 25, 587, 110, 143, 6667, 6379:
+		return true
+	}
+	return false
+}
+
 func extraUDPLayer(src, dst layers.UDPPort, payload []byte) gopacket.Layer {
 	port := dst
 	if src == 443 || src == 8443 || src == 514 || src == 137 {
@@ -432,7 +498,7 @@ func extraUDPLayer(src, dst layers.UDPPort, payload []byte) gopacket.Layer {
 			return Syslog(payload)
 		}
 	case 137:
-		if len(payload) >= 12 {
+		if looksNBNS(payload) {
 			return NBNS(payload)
 		}
 	}
@@ -449,7 +515,7 @@ func looksQUIC(b []byte) bool {
 		}
 		return b[1]|b[2]|b[3]|b[4] != 0
 	}
-	return b[0]&0x40 != 0
+	return b[0]&0x40 != 0 && len(b) >= 9
 }
 
 func looksSMB(b []byte) bool {
@@ -479,6 +545,20 @@ func looksMySQL(b []byte) bool {
 	return n > 0 && n <= len(b)-4
 }
 
+func looksNBNS(b []byte) bool {
+	if len(b) < 12 {
+		return false
+	}
+	qd := int(binary.BigEndian.Uint16(b[4:6]))
+	an := int(binary.BigEndian.Uint16(b[6:8]))
+	ns := int(binary.BigEndian.Uint16(b[8:10]))
+	ar := int(binary.BigEndian.Uint16(b[10:12]))
+	if qd+an+ns+ar == 0 || qd > 8 || an > 32 || ns > 8 || ar > 8 {
+		return false
+	}
+	return true
+}
+
 func looksPostgreSQL(b []byte) bool {
 	if len(b) < 8 {
 		return false
@@ -491,7 +571,7 @@ func looksPostgreSQL(b []byte) bool {
 	}
 	if len(b) >= 5 && b[0] >= 'A' && b[0] <= 'Z' {
 		n = int(binary.BigEndian.Uint32(b[1:5]))
-		return n >= 4 && n <= len(b)-1+4
+		return n >= 4 && n <= len(b)-1
 	}
 	return false
 }
@@ -563,25 +643,6 @@ func printableText(s string) string {
 		}
 	}
 	return b.String()
-}
-
-func quicVarint(b []byte) (uint64, int, bool) {
-	if len(b) == 0 {
-		return 0, 0, false
-	}
-	n := 1 << (b[0] >> 6)
-	if len(b) < n {
-		return 0, 0, false
-	}
-	mask := byte(0x3f)
-	if n > 1 {
-		mask = 0xff
-	}
-	v := uint64(b[0] & mask)
-	for i := 1; i < n; i++ {
-		v = v<<8 | uint64(b[i])
-	}
-	return v, n, true
 }
 
 func decodeQUIC(b *builder) {
@@ -809,9 +870,18 @@ func decodePostgreSQL(b *builder) {
 		nLen := int(binary.BigEndian.Uint32(b.buf[1:5]))
 		b.field(n, 0, 1, "Message Type", "pgsql.type", string(b.buf[0]), string(b.buf[0]))
 		b.field(n, 1, 4, "Length", "pgsql.length", dec(nLen), dec(nLen))
-		if b.buf[0] == 'Q' && len(b.buf) > 5 {
-			q := string(b.buf[5 : len(b.buf)-1])
-			b.field(n, 5, len(b.buf)-5, "Query", "pgsql.query", textSummary(q, 128), textSummary(q, 128))
+		end := 1 + nLen
+		if nLen < 4 || end > len(b.buf) {
+			b.fail(1, "PostgreSQL message length %d exceeds %d bytes", nLen, len(b.buf)-1)
+			return
+		}
+		if b.buf[0] == 'Q' && end > 5 {
+			raw := b.buf[5:end]
+			if len(raw) > 0 && raw[len(raw)-1] == 0 {
+				raw = raw[:len(raw)-1]
+			}
+			q := string(raw)
+			b.field(n, 5, len(raw), "Query", "pgsql.query", textSummary(q, 128), textSummary(q, 128))
 			n.Show = "PostgreSQL Query: " + textSummary(q, 80)
 			return
 		}
@@ -855,10 +925,10 @@ func decodeNBNS(b *builder) {
 	b.field(n, 2, 2, "Flags", "nbns.flags", fmt.Sprintf("0x%04x", flags), fmt.Sprintf("0x%04x", flags))
 	qname := ""
 	if len(b.buf) > 12 && b.buf[12] > 0 {
-		labels, ok := dnsName(b.buf, 12)
-		if ok && labels != "" {
-			qname = labels
-			b.field(n, 12, len(b.buf)-12, "Name", "nbns.name", textSummary(qname, 128), textSummary(qname, 128))
+		name, next, ok := nbnsName(b.buf, 12)
+		if ok && name != "" {
+			qname = name
+			b.field(n, 12, next-12, "Name", "nbns.name", textSummary(qname, 128), textSummary(qname, 128))
 		}
 	}
 	if flags&0x8000 != 0 {
@@ -868,35 +938,54 @@ func decodeNBNS(b *builder) {
 	}
 }
 
-func dnsName(b []byte, at int) (string, bool) {
-	var labels []string
-	for i := 0; i < 32 && at < len(b); i++ {
-		n := int(b[at])
-		at++
-		if n == 0 {
-			return strings.Join(labels, "."), true
-		}
-		if n&0xc0 != 0 || at+n > len(b) {
-			return "", false
-		}
-		labels = append(labels, string(b[at:at+n]))
-		at += n
+func nbnsName(b []byte, at int) (string, int, bool) {
+	if at >= len(b) {
+		return "", at, false
 	}
-	return "", false
+	length := int(b[at])
+	at++
+	if length == 0 {
+		return "", at, true
+	}
+	if length == 32 && at+32 <= len(b) {
+		raw := make([]byte, 16)
+		for i := 0; i < 32; i += 2 {
+			hi, lo := b[at+i], b[at+i+1]
+			if hi < 'A' || hi > 'P' || lo < 'A' || lo > 'P' {
+				return "", at, false
+			}
+			raw[i/2] = (hi-'A')<<4 | (lo - 'A')
+		}
+		at += 32
+		name := strings.TrimRight(string(raw[:15]), " ")
+		if raw[15] != 0 {
+			name += fmt.Sprintf("<%02x>", raw[15])
+		}
+		return name, at, true
+	}
+	if at+length > len(b) {
+		return "", at, false
+	}
+	return string(b[at : at+length]), at + length, true
 }
 
 func decodeLine(b *builder, proto string) {
 	n := b.node
-	line := printableLine(b.buf, 512)
-	if line == "" {
+	raw := printableLine(b.buf, 512)
+	start := 0
+	for start < len(raw) && (raw[start] == ' ' || raw[start] == '\t') {
+		start++
+	}
+	line := raw[start:]
+	if strings.TrimSpace(line) == "" {
 		b.fail(0, "no printable line")
 		return
 	}
 	text := textSummary(line, 512)
-	b.field(n, 0, len(line), "Line", strings.ToLower(proto)+".line", text, text)
+	b.field(n, start, len(line), "Line", strings.ToLower(proto)+".line", text, text)
 	if fields := strings.Fields(text); len(fields) > 0 {
 		cmd := fields[0]
-		b.field(n, 0, len(cmd), "Command", strings.ToLower(proto)+".command", cmd, cmd)
+		b.field(n, start, len(cmd), "Command", strings.ToLower(proto)+".command", cmd, cmd)
 	}
 	n.Show = proto + " " + textSummary(text, 80)
 }
@@ -3264,7 +3353,20 @@ export function buildExtraProtocolsPcap(): Buffer {
   const mysql = Buffer.from([8, 0, 0, 0, 3, 0x53, 0x45, 0x4c, 0x45, 0x43, 0x54, 1]);
   const pgsql = Buffer.from([0, 0, 0, 8, 0, 3, 0, 0]);
   const syslog = Buffer.from('<34>Oct 11 22:14:15 host app: hello', 'ascii');
-  const nbns = Buffer.from([0x12, 0x34, 0x01, 0x00, 0, 1, 0, 0, 0, 0, 0, 0, 4, 0x54, 0x45, 0x53, 0x54, 0, 0, 32, 0, 1]);
+  const nbns = Buffer.alloc(12 + 33 + 4);
+  nbns.writeUInt16BE(0x1234, 0);
+  nbns.writeUInt16BE(0x0100, 2);
+  nbns.writeUInt16BE(1, 4);
+  nbns[12] = 32;
+  const nbnsRaw = Buffer.alloc(16, 0x20);
+  Buffer.from('TEST', 'ascii').copy(nbnsRaw);
+  nbnsRaw[15] = 0;
+  for (let i = 0; i < 16; i += 1) {
+    nbns[13 + i * 2] = 0x41 + (nbnsRaw[i] >> 4);
+    nbns[14 + i * 2] = 0x41 + (nbnsRaw[i] & 0x0f);
+  }
+  nbns.writeUInt16BE(0x0020, 45);
+  nbns.writeUInt16BE(1, 47);
   const ftp = Buffer.from('USER bob\r\n', 'ascii');
   const frames = [
     udpFrame(50000, 443, quic, 1),
