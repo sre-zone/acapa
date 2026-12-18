@@ -7201,3 +7201,12 @@ Expected: PASS（Vitest 25/98；Playwright 25 个验收全部通过，第 23 个
 git add web/src/api/types.ts web/src/api/intel.ts web/src/lib/intel.ts web/src/lib/intel.test.ts web/src/i18n/messages.ts web/src/i18n/messages.test.ts web/src/pages/workspace/Intel/index.tsx web/e2e/acceptance.spec.ts
 git commit -m "feat: add verdict workflow to intel page and e2e"
 ```
+
+### 执行后修订
+
+按 Subagent-driven 方式在 worktree `intel-verdicts` 执行 2 个任务并 fast-forward 合并到本地 `main`。实现提交：`043b12d`（Task 1 裁决迁移/模型/存储/报告覆盖/PATCH API 与测试）、`34d293c`（Task 2 情报页裁决列/弹窗/i18n 与第 23 个 e2e 断言）。任务评审 Task 1 Spec PASS / Quality APPROVE、Task 2 Spec PASS / Quality PASS；整分支终审 No Critical / No Important，Ready to merge Yes（记录 Minor 可选后续：清除裁决响应 `updated_at` 为 null 而 TS 类型为 string；备注 `maxLength` 按字符计而后端按 2000 字节校验；store/api 两处 kind 白名单重复；可补充覆盖已有裁决更新/内部指标分支/超长 value API 用例）。合并后 `main` 代码提交 `34d293c`；本计划文件代码块与实现一致无需改写，spec §17.31 与路线图同步更新。
+
+### 最终验证（合并后 main，`34d293c`）
+
+- 后端：`gofmt -l internal cmd` 无输出，`go vet ./...` 通过，`go test ./...` 全部包通过（顶层 437 个测试 PASS；新增 `TestIntelVerdicts`、`TestIntelVerdictEndpoint`）。
+- 前端：`npx tsc --noEmit` 通过，Vitest 25 文件/98 测试通过，Playwright 25/25 通过（第 23 个用例含设置恶意裁决与清除恢复白名单断言）。
