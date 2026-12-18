@@ -23,6 +23,7 @@ THE SOFTWARE.
 package decode
 
 import (
+	"encoding/binary"
 	"reflect"
 	"testing"
 
@@ -38,12 +39,33 @@ func smb2TestPayload() []byte {
 	return b
 }
 
+func nbnsTestPayload(flags uint16) []byte {
+	b := make([]byte, 12+33+4)
+	binary.BigEndian.PutUint16(b[2:4], flags)
+	binary.BigEndian.PutUint16(b[4:6], 1)
+	b[12] = 32
+	raw := make([]byte, 16)
+	for i := range raw {
+		raw[i] = ' '
+	}
+	copy(raw, []byte("TEST"))
+	raw[15] = 0
+	for i, c := range raw {
+		b[13+i*2] = 'A' + c>>4
+		b[14+i*2] = 'A' + c&0x0f
+	}
+	b[45], b[46] = 0, 0x20
+	b[47], b[48] = 0, 1
+	return b
+}
+
 func TestExtraApplicationProtocols(t *testing.T) {
 	quic := []byte{0xc0, 0, 0, 0, 1, 8, 1, 2, 3, 4, 5, 6, 7, 8, 0, 0, 4, 1, 2, 3, 4}
 	mqttConnect := []byte{0x10, 14, 0, 4, 'M', 'Q', 'T', 'T', 4, 2, 0, 30, 0, 2, 'c', '1'}
 	mqttPublish := []byte{0x30, 9, 0, 3, 'a', '/', 'b', 0, 1, 'h', 'i'}
 	pgQuery := append([]byte{'Q', 0, 0, 0, 13}, []byte("SELECT 1\x00")...)
-	nbns := []byte{0x12, 0x34, 0x01, 0x00, 0, 1, 0, 0, 0, 0, 0, 0, 4, 'T', 'E', 'S', 'T', 0, 0, 32, 0, 1}
+	pgQueryNoNUL := append([]byte{'Q', 0, 0, 0, 12}, []byte("SELECT 1")...)
+	nbns := nbnsTestPayload(0x0100)
 	cases := []struct {
 		name     string
 		data     []byte
@@ -59,9 +81,11 @@ func TestExtraApplicationProtocols(t *testing.T) {
 		{"MySQL query", appTCP(40000, 3306, []byte{8, 0, 0, 0, 3, 'S', 'E', 'L', 'E', 'C', 'T', 1}), "MySQL", "mysql", []string{"eth", "ipv4", "tcp", "mysql"}, "MySQL COM_QUERY"},
 		{"PostgreSQL startup", appTCP(40000, 5432, []byte{0, 0, 0, 8, 0, 3, 0, 0}), "PostgreSQL", "postgresql", []string{"eth", "ipv4", "tcp", "pgsql"}, "PostgreSQL Startup"},
 		{"PostgreSQL query", appTCP(40000, 5432, pgQuery), "PostgreSQL", "postgresql", []string{"eth", "ipv4", "tcp", "pgsql"}, "PostgreSQL Query: SELECT 1"},
+		{"PostgreSQL query without NUL", appTCP(40000, 5432, pgQueryNoNUL), "PostgreSQL", "postgresql", []string{"eth", "ipv4", "tcp", "pgsql"}, "PostgreSQL Query: SELECT 1"},
 		{"Syslog", appUDP(40000, 514, []byte("<34>Oct 11 22:14:15 host app: hello")), "Syslog", "syslog", []string{"eth", "ipv4", "udp", "syslog"}, "Syslog [2] Oct 11 22:14:15 host app: hello"},
 		{"NBNS query", appUDP(40000, 137, nbns), "NBNS", "nbns", []string{"eth", "ipv4", "udp", "nbns"}, "NBNS Query TEST"},
-		{"NBNS response", appUDP(137, 40000, append([]byte{0x12, 0x34, 0x84, 0x00}, nbns[4:]...)), "NBNS", "nbns", []string{"eth", "ipv4", "udp", "nbns"}, "NBNS Response"},
+		{"NBNS response", appUDP(137, 40000, nbnsTestPayload(0x8500)), "NBNS", "nbns", []string{"eth", "ipv4", "udp", "nbns"}, "NBNS Response"},
+		{"FTP response", appTCP(21, 40000, []byte("220 ready\r\n")), "FTP", "ftp", []string{"eth", "ipv4", "tcp", "ftp"}, "FTP 220 ready"},
 		{"FTP line", appTCP(40000, 21, []byte("USER bob\r\n")), "FTP", "ftp", []string{"eth", "ipv4", "tcp", "ftp"}, "FTP USER bob"},
 		{"SMTP line", appTCP(40000, 25, []byte("EHLO mail.example\r\n")), "SMTP", "smtp", []string{"eth", "ipv4", "tcp", "smtp"}, "SMTP EHLO mail.example"},
 		{"POP3 line", appTCP(40000, 110, []byte("+OK ready\r\n")), "POP3", "pop3", []string{"eth", "ipv4", "tcp", "pop3"}, "POP3 +OK ready"},
@@ -85,5 +109,11 @@ func TestExtraApplicationProtocols(t *testing.T) {
 	}
 	if res := decodeFrame(t, appUDP(40000, 443, []byte{0x16, 3, 3, 0, 5, 1, 2, 3, 4, 5}), layers.LinkTypeEthernet); res.Packet.Service != "tls" || res.Packet.Protocol != "UDP" {
 		t.Errorf("non-QUIC UDP 443 decoded as %q/%q", res.Packet.Protocol, res.Packet.Service)
+	}
+	if res := decodeFrame(t, appTCP(40000, 5432, []byte{'Q', 0, 0, 0, 13, 'x'}), layers.LinkTypeEthernet); res.Packet.Protocol != "TCP" || !reflect.DeepEqual(res.Packet.Layers, []string{"eth", "ipv4", "tcp"}) {
+		t.Errorf("truncated PostgreSQL decoded as %q %v", res.Packet.Protocol, res.Packet.Layers)
+	}
+	if res := decodeFrame(t, appUDP(40000, 137, make([]byte, 12)), layers.LinkTypeEthernet); res.Packet.Protocol != "UDP" || !reflect.DeepEqual(res.Packet.Layers, []string{"eth", "ipv4", "udp"}) {
+		t.Errorf("zero-count NBNS decoded as %q %v", res.Packet.Protocol, res.Packet.Layers)
 	}
 }

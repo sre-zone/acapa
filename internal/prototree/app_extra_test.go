@@ -23,6 +23,7 @@ THE SOFTWARE.
 package prototree
 
 import (
+	"encoding/binary"
 	"reflect"
 	"testing"
 
@@ -39,6 +40,28 @@ func smb2Payload() []byte {
 	b[4+12] = 0
 	b[4+13] = 0
 	b[4+24] = 1
+	return b
+}
+
+func nbnsWire(flags uint16) []byte {
+	b := make([]byte, 12+33+4)
+	binary.BigEndian.PutUint16(b[0:2], 0x1234)
+	binary.BigEndian.PutUint16(b[2:4], flags)
+	binary.BigEndian.PutUint16(b[4:6], 1)
+	b[12] = 32
+	raw := make([]byte, 16)
+	for i := range raw {
+		raw[i] = ' '
+	}
+	copy(raw, []byte("TEST"))
+	raw[15] = 0
+	raw[15] = 0
+	for i, c := range raw {
+		b[13+i*2] = 'A' + c>>4
+		b[14+i*2] = 'A' + c&0x0f
+	}
+	b[45], b[46] = 0, 0x20
+	b[47], b[48] = 0, 1
 	return b
 }
 
@@ -59,7 +82,10 @@ func TestApplicationLayersExtraProtocols(t *testing.T) {
 		{"MySQL query", applayersTCP(40000, 3306, []byte{8, 0, 0, 0, 3, 'S', 'E', 'L', 'E', 'C', 'T', 1}), LayerTypeMySQL},
 		{"PostgreSQL startup", applayersTCP(40000, 5432, []byte{0, 0, 0, 8, 0, 3, 0, 0}), LayerTypePostgreSQL},
 		{"Syslog", applayersUDP(40000, 514, []byte("<34>Oct 11 22:14:15 host app: hello")), LayerTypeSyslog},
-		{"NBNS query", applayersUDP(40000, 137, []byte{0x12, 0x34, 0x01, 0x00, 0, 1, 0, 0, 0, 0, 0, 0, 4, 'T', 'E', 'S', 'T', 0, 0, 32, 0, 1}), LayerTypeNBNS},
+		{"NBNS query", applayersUDP(40000, 137, nbnsWire(0x0100)), LayerTypeNBNS},
+		{"FTP response from server port", applayersTCP(21, 40000, []byte("220 ready\r\n")), LayerTypeFTP},
+		{"SMTP response from server port", applayersTCP(25, 40000, []byte("220 mail ESMTP\r\n")), LayerTypeSMTP},
+		{"MQTT from server port", applayersTCP(1883, 40000, []byte{0x20, 2, 0, 0}), LayerTypeMQTT},
 		{"FTP line", applayersTCP(40000, 21, []byte("USER bob\r\n")), LayerTypeFTP},
 		{"SMTP line", applayersTCP(40000, 25, []byte("EHLO mail.example\r\n")), LayerTypeSMTP},
 		{"POP3 line", applayersTCP(40000, 110, []byte("+OK ready\r\n")), LayerTypePOP3},
@@ -94,6 +120,8 @@ func TestApplicationLayersExtraProtocols(t *testing.T) {
 		{"non-MySQL TCP 3306", applayersTCP(40000, 3306, []byte{0xff, 0xff, 0xff, 0, 1})},
 		{"non-syslog UDP 514", applayersUDP(40000, 514, []byte("hello"))},
 		{"binary TCP 21", applayersTCP(40000, 21, []byte{0, 1, 2, 3})},
+		{"zero-count NBNS UDP 137", applayersUDP(40000, 137, make([]byte, 12))},
+		{"PostgreSQL length past payload", applayersTCP(40000, 5432, []byte{'Q', 0, 0, 0, 13, 'x'})},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ls := decode(tc.data, layers.LinkTypeEthernet)
