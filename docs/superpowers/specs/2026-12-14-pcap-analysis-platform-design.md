@@ -837,7 +837,7 @@ v1 的 6 份计划（后端基础、解析引擎两期、应用层协议、入�
 | 5. 安全分析与研判 | 5a（第 15 份计划）：内置安全诊断规则引擎（9 条规则）、IoC/ATT&CK 映射、态势摘要、资产风险榜与前端安全态势页面；5b-1（第 16 份计划）：研判裁决/备注持久化、抑制规则 CRUD 与报告集成、前端研判抽屉与抑制规则页签；5b-2（第 17 份计划）：案件管理、证据导出（Markdown/JSON）与审计追踪、前端案件/审计页签；5b-3（第 18 份计划）：扩展检测规则（ICMP 扫描/弱 TLS 密码套件/大流量外传）与资产/IoC 置信度评分、前端置信度列 | 5a **已完成**（第 15 份计划，2026-12-17 合并，提交 `15b06d1`）；5b-1 **已完成**（第 16 份计划，2026-12-17 合并，提交 `e25b54f`）；5b-2 **已完成**（第 17 份计划，2026-12-17 合并，提交 `9d1adb4`）；5b-3 **已完成**（第 18 份计划，2026-12-17 合并，提交 `945c9dc`） |
 | 6. 报告与平台能力 | 6a（第 19 份计划）：综合报告导出（Markdown/HTML/JSON/CSV/pcap/IoC）与前端分析报告页；6b-1（第 20 份计划）：工作区换文件、顶部吞吐缩略时间轴、帮助页面；6b-2a（第 21 份计划）：i18n 基础设施、语言切换与首页/工作区壳层翻译；6b-2b（第 22 份计划）：数据包工作台与流量分析页面翻译（总览/数据包/协议分层/会话端点/流/图表/拓扑）；6b-2c-1（第 23 份计划）：共享标签/格式化辅助与主机清单/分析报告/帮助页面翻译；6b-2c-2（第 24 份计划）：应用层页面（DNS/HTTP/TLS/凭据/文件）翻译；6b-2c-3（第 25 份计划）：安全态势页翻译、本地化选项切换与全站语言验收；6c-1（第 26 份计划）：TLS 密钥导入与 TLS 1.2/1.3 AES-GCM 解密（密钥管理 API、解密报告与 TLS 页解密面板）；6c-2（第 27 份计划）：HTTP/2 明文还原（HPACK 解码与 HTTP/2 事务）；6c-3（第 28 份计划）：pcapng DSB 密钥块与 ChaCha20-Poly1305 TLS 解密 | 6a **已完成**（第 19 份计划，2026-12-17 合并，提交 `59ead4a`）；6b-1 **已完成**（第 20 份计划，2026-12-17 合并，提交 `e9fdbf9`）；6b-2a **已完成**（第 21 份计划，2026-12-17 合并，提交 `919c9d0`）；6b-2b **已完成**（第 22 份计划，2026-12-17 合并，提交 `5526255`）；6b-2c-1 **已完成**（第 23 份计划，2026-12-17 合并，提交 `bfbf9fc`）；6b-2c-2 **已完成**（第 24 份计划，2026-12-17 合并，提交 `b7ad62c`）；6b-2c-3 **已完成**（第 25 份计划，2026-12-17 合并，提交 `6678036`）；6c-1 **已完成**（第 26 份计划，2026-12-18 合并，提交 `7595d12`）；6c-2 **已完成**（第 27 份计划，2026-12-18 合并，提交 `3d7f89e`）；6c-3 **已完成**（第 28 份计划，2026-12-18 合并，提交 `3f38b67`） |
 | 7. PacketLens 对标补全 | 6d-1（第 29 份计划）：HTTP/1.1 流式还原、响应体解压/预览与解密流量回灌 HTTP 事务；6d-2a（第 30 份计划）：HTTP 敏感信息提取扩展与解密 HTTP/1.1 凭据/文件/安全回灌；6d-2b（第 31 份计划）：Telnet/SMTP/POP3/IMAP/IRC/Redis/SNMP/RADIUS/MQTT/LDAP 凭据与 TFTP/SMB 文件提取；6d-3（第 32 份计划）：GeoIP/ASN、本地 IoC 库/白名单与威胁情报页面；6d-4（第 33 份计划）：40+ 安全诊断规则扩充；6d-5（第 34 份计划）：Snoop 容器、正则显示过滤器与 IoC/资产 CSV 导出 | 6d-1 **已完成**（第 29 份计划，2026-12-18 合并，提交 `70395ad`）；6d-2a **已完成**（第 30 份计划，2026-12-18 合并，提交 `8418c40`）；6d-2b **已完成**（第 31 份计划，2026-12-18 合并，提交 `422b9f7`）；6d-3 **已完成**（第 32 份计划，2026-12-18 合并，提交 `aad76af`）；6d-4 **已完成**（第 33 份计划，2026-12-18 合并，提交 `68eaf35`）；6d-5 **已完成**（第 34 份计划，2026-12-18 合并，提交 `f6f8b67`） |
-| 8. PacketLens 深度对标（2026-12-18） | P0-1 行为分析（第 35 份计划）：信标回连/长连接统计检测；P0-2 HTTP/2 明文取证回灌（第 36 份计划）；P0-3 指标级裁决（第 37 份计划）、证据清单与抑制增强；P1-1 MMDB GeoIP/ASN；P1-2 TLS JA3S/PQC/国密；P2 协议树扩展（不做性能优化） | P0-1 **已完成**（第 35 份计划，2026-12-18 合并，提交 `4e8ad3c`）；P0-2 **已完成**（第 36 份计划，2026-12-18 合并，提交 `014285f`）；P0-3a 指标裁决 **已完成**（第 37 份计划，2026-12-18 合并，提交 `34d293c`）；P0-3b 证据清单 **已完成**（第 38 份计划，2026-12-18 合并，提交 `a83dfa1`）；P1-1 原生 MMDB GeoIP/ASN **已完成**（第 39 份计划，2026-12-18 合并，提交 `5aacaa7`）；P1-2 TLS JA3S/PQC/国密 **已完成**（第 40 份计划，2026-12-18 合并，提交 `462f134`）；P1-3 抑制规则增强、P2 协议树扩展待规划 |
+| 8. PacketLens 深度对标（2026-12-18） | P0-1 行为分析（第 35 份计划）：信标回连/长连接统计检测；P0-2 HTTP/2 明文取证回灌（第 36 份计划）；P0-3 指标级裁决（第 37 份计划）、证据清单与抑制增强；P1-1 MMDB GeoIP/ASN；P1-2 TLS JA3S/PQC/国密；P2 协议树扩展（不做性能优化） | P0-1 **已完成**（第 35 份计划，2026-12-18 合并，提交 `4e8ad3c`）；P0-2 **已完成**（第 36 份计划，2026-12-18 合并，提交 `014285f`）；P0-3a 指标裁决 **已完成**（第 37 份计划，2026-12-18 合并，提交 `34d293c`）；P0-3b 证据清单 **已完成**（第 38 份计划，2026-12-18 合并，提交 `a83dfa1`）；P1-1 原生 MMDB GeoIP/ASN **已完成**（第 39 份计划，2026-12-18 合并，提交 `5aacaa7`）；P1-2 TLS JA3S/PQC/国密 **已完成**（第 40 份计划，2026-12-18 合并，提交 `462f134`）；P1-3 抑制规则增强 **计划已编写**（第 41 份计划，2026-12-18，待执行）；P2 协议树扩展待规划 |
 
 ### 17.1 阶段 1：解析事实与数据模型扩展
 
@@ -2104,4 +2104,33 @@ TCP 异常以方向流 `(src_ip, src_port, dst_ip, dst_port)` 为状态单位，
 #### 17.34.4 本阶段限制
 
 - 仅识别 IANA/RFC 8998 列出的 PQC/国密编码，不覆盖未注册私有套件、客户端 key_share 组列表或国密 TLS 1.2 私有 `0xE0xx` 套件；JA3S 使用旧 JA3 规范（MD5、legacy_version）；不验证服务端签名/`supported_versions` 协商一致性；不解密时仅能基于握手字段识别，不解析证书中的 SM2/ML-DSA 公钥；无告警规则变更；无鉴权。编码表在 `tls_algo.go` 的名字表、code 判断与名字判断中存在重复条目，新增编码需同步三处；升级测试未插入 pre-013 TLS 消息验证默认列值，JA3S 的 GREASE 跳过未单独断言。
+
+### 17.35 PacketLens 深度对标（P1-3）：高级抑制规则（第 41 份计划）
+
+本阶段把每捕获告警抑制从“规则 + 实体精确值”扩展为可选择匹配方式（实体、CIDR、域名后缀、端口/端口段、协议）与可选过期时间的规则；匹配在 `security.Report` 内基于当前 UTC 时间评估，前端安全页新增匹配方式/过期时间输入与展示列，并扩展既有 Playwright 抑制工作流验收。**不新增依赖；新增迁移 014**；既有 `CreateSuppression`、entity 抑制、triage/case/audit 行为与 26 个验收保留（扩展既有用例）；无鉴权。
+
+#### 17.35.1 模型、规范化与匹配（`internal/model`、`internal/security`）
+
+- `model.Suppression` 增加 `MatchType string json:"match_type"`（默认 `entity`）与 `ExpiresAt *NanoTime json:"expires_at"`；常量 `SuppressionMatchEntity/CIDR/DomainSuffix/Port/Protocol`。
+- `security.NormalizeSuppression(matchType, value)`：`entity` 去空白、≤512 字节允许空值（整条规则）；`cidr` 接受 CIDR 或单个 IP 并规范化为 masked 前缀（IPv4/IPv6）；`domain_suffix` 小写、去 `*.`/前导点/尾点、允许点分标签且 ≤253 字节；`port` 支持 `1–65535` 单端口或 `a-b`（a≤b），规范化为无空格形式；`protocol` 小写匹配 `[a-z][a-z0-9_-]{0,15}`；非法类型/值返回错误。
+- 匹配顺序与语义：先比较 `RuleID`；若 `ExpiresAt` 非空且 `now >= ExpiresAt`（UTC）则不抑制；`entity` 空值全匹配否则忽略大小写匹配任一告警实体值；`cidr` 对可解析 IP 实体做 `Prefix.Contains`；`domain_suffix` 对实体去尾点小写后相等或以 `.suffix` 结尾；`port` 从 `alert.Filter` 提取 `(tcp.|udp.)?port==N` 或 `kind=port` 实体后判断端口/区间；`protocol` 将 `alert.Filter` 按 `&&`/`||`/括号/`!` 分词后比较 token 等于协议或以 `协议.` 开头；未知 `match_type` 不匹配。
+- `security.Report` 使用 `time.Now().UTC()` 传入 `suppressedBy`，既有规则与摘要计数逻辑不变。
+- 测试：`TestNormalizeSuppression`（合法/非法表）、`TestAdvancedSuppressionMatching`（五类匹配命中/未命中、域名后缀边界、过期、未知类型、规则不匹配）。
+
+#### 17.35.2 存储、迁移与 API（`internal/store`、`internal/api`）
+
+- 迁移 `014_suppression_advanced.sql`：为 `capture_suppressions` 增加 `match_type TEXT NOT NULL DEFAULT 'entity'`、`expires_at_ns INTEGER NOT NULL DEFAULT 0`，DROP 旧唯一索引并重建 `(capture_id, rule_id, match_type, value)` 唯一索引；`schema_migrations` 为 14。
+- `Store.CreateSuppressionRule(ctx,captureID,ruleID,matchType,value,note,expiresAt)` 校验规则与规范化、note ≤1000 字节，按新唯一键 upsert `note/expires_at_ns`，回读完整字段并写审计（entity 保持 `value=<v>`，其他类型 `match_type=<t> value=<v>`）；既有 `CreateSuppression` 委托保持兼容；`loadSecuritySuppressions` 读取新列、旧空 `match_type` 归一为 `entity`、`expires_at_ns>0` 转 `*NanoTime`。
+- POST `/api/v1/captures/{id}/security/suppressions` 请求新增 `match_type`、`expires_at`（RFC3339/null），调用 `NormalizeSuppression` 并将错误映射为 400 `bad_request`；保存后返回含 `match_type`/`expires_at` 的 `Suppression`。
+- 测试：`TestAdvancedSuppressionStore`（CIDR 抑制/过期过去不抑制/更新未来生效/非法类型与 CIDR/域名后缀字段回读）、`TestAdvancedSuppressionEndpoint`（POST 规范化与 201、报告抑制计数、列表字段、非法 match_type/CIDR/端口/域名后缀/expires_at 400）。
+
+#### 17.35.3 前端表单/列展示与 e2e 扩展（`web/src`、`web/e2e`）
+
+- `types.ts` `Suppression` 增加 `match_type`/`expires_at`；`api/security.ts` `createSuppression` 选项增加字段；`lib/security.ts` 新增 `SuppressionMatchType`、`suppressionMatchOptions(lang)`、`suppressionMatchLabel(value,lang)`；`messages.ts` 增中英匹配类型/占位符/过期时间/列文案键；`security.test.ts`/`messages.test.ts` 更新断言。
+- Security 页新增状态 `suppressionMatchType`（默认 `entity`）与 `suppressionExpires`；表单在规则 Select 后新增匹配方式 Select（aria-label 匹配方式）、值输入占位符随匹配方式切换、过期时间 Input（RFC3339 可选）；upsert 判重含 match_type，提交 `match_type` 与 `expires_at`（空为 null）并重置；表格新增“匹配方式”与“过期时间”列（无过期显示 `永不过期`），横向滚动 1100。
+- 既有 `triage alerts and manage suppression rules` 中文/英文用例将规则下拉选择器改为 `.ant-select.first()`（适配第二个匹配方式 Select），中文用例追加高级抑制：选择 `端口扫描嫌疑` + `CIDR` + `10.0.0.0/8` + 过期 `2099-01-01T00:00:00Z` + 备注，断言行显示 `CIDR`/`10.0.0.0/8`/`2099-01-01`，告警队列 9→8、已抑制 1；Playwright 26 个用例保留。
+
+#### 17.35.4 本阶段限制
+
+- 端口/协议匹配基于告警 `Filter` 文本解析（`port==N` 表达式与过滤器 token 前缀）而非包级五元组；不解析过滤器中的端口区间表达式；`domain_suffix` 仅匹配告警实体值，不匹配标题/URL 主机以外的派生字段；过期时间无定时清理/自动删除，仅匹配时判定；无时区本地输入（要求 RFC3339，UTC 推荐）；无迁移回填 `match_type`（旧行默认 entity）；无审计查看新字段展示；无鉴权。
 
