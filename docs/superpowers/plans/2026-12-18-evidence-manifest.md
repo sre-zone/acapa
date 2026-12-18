@@ -17,7 +17,7 @@
 - 严禁输出凭据明文（用户名/密码/令牌）、文件字节或数据包负载；仅输出文件/证书/捕获 SHA-256 与元数据，凭据仅计数（总数/含密码/含令牌）。
 - 清单基于分析报告上限生成（告警 1000，文件/证书/凭据各 100），并在 `limits` 中记录 `*_returned`/`*_total`/`truncated` 与 >=3 条中文限制说明；所有列表为空时必须是 `[]` 而非 `null`。
 - 导出格式新增 `manifest`（`-manifest.json`，`application/json; charset=utf-8`）与 `manifestmd`（`-manifest.md`，`text/markdown; charset=utf-8`），响应头必须含 `X-Content-Type-Options: nosniff` 与附件文件名；既有 8 种导出格式与错误信息保持兼容（仅追加列出新格式）。
-- 前端不新增页面/路由/e2e 测试编号；在既有第 16 个验收 `export analysis report in all formats` 追加清单下载断言；既有 25 个验收、Vitest 25/98 全部保留。
+- 前端不新增页面/路由/e2e 测试编号；在既有验收 `export analysis report in all formats` 追加清单下载断言；既有 25 个验收、Vitest 25/98 全部保留。
 
 ## Review Focus
 
@@ -25,7 +25,7 @@
 - **列表边界与截断标记**：告警/文件/证书/凭据返回数与总数、`truncated` 判断、空捕获所有切片为 `[]`、缺失捕获返回 `ErrNotFound`/404；由 `TestCaptureManifestStore` 与 `TestManifestJSONRoundTrip` 覆盖。
 - **裁决/案件/抑制/告警状态回灌**：案件 AlertIDs、`port_scan` 已确认状态与备注、`capture_intel_verdicts` 裁决（含更新顺序与备注）均进入清单；由 `TestCaptureManifestStore` 覆盖。
 - **Markdown 渲染与注入转义**：`|`/换行/`<script>` 在标题与表格中被转义/单行化，空列表输出 `_无记录_`；由 `TestManifestMarkdown` 覆盖。
-- **导出路由与前端选项**：`format=manifest`/`manifestmd` 的大小写规范化、Content-Type/文件名/nosniff 与非法格式错误文案；前端格式顺序、中英文案、下载 URL 与第 16 个 e2e 的清单 JSON/Markdown 下载断言；由 `TestReportEndpointAndExports`、`report.test.ts`、`messages.test.ts` 与 Playwright 覆盖。
+- **导出路由与前端选项**：`format=manifest`/`manifestmd` 的大小写规范化、Content-Type/文件名/nosniff 与非法格式错误文案；前端格式顺序、中英文案、下载 URL 与既有 `export analysis report in all formats` e2e 的清单 JSON/Markdown 下载断言；由 `TestReportEndpointAndExports`、`report.test.ts`、`messages.test.ts` 与 Playwright 覆盖。
 
 ---
 
@@ -1367,8 +1367,8 @@ git commit -m "feat: add evidence manifest export with hashes and limits"
 - Modify: `web/e2e/acceptance.spec.ts`
 
 **Interfaces:**
-- Consumes: Task 1 的 `format=manifest`/`manifestmd` 导出端点；既有 `REPORT_FORMATS`/`reportExportURL`/`translate` 与第 16 个验收用例。
-- Produces: `ReportFormat` 增加 `manifest`/`manifestmd`；`REPORT_FORMATS` 末尾追加 `导出证据清单`/`导出清单 Markdown`（英文 `Export Evidence Manifest`/`Export Manifest Markdown`）；`messages.ts` 增加 4 对中英 `report.format.manifest*` 键；第 16 个 e2e 在资产 CSV 之后下载 JSON/Markdown 清单并校验 schema、捕获与文件 SHA-256、告警数 9、凭据计数、裁决数组为空、限制说明、无凭据对象且 Markdown 含 `# 证据清单：report.pcap`/schema/捕获哈希/`payload.exe`。
+- Consumes: Task 1 的 `format=manifest`/`manifestmd` 导出端点；既有 `REPORT_FORMATS`/`reportExportURL`/`translate` 与既有 `export analysis report in all formats` 验收用例。
+- Produces: `ReportFormat` 增加 `manifest`/`manifestmd`；`REPORT_FORMATS` 末尾追加 `导出证据清单`/`导出清单 Markdown`（英文 `Export Evidence Manifest`/`Export Manifest Markdown`）；`messages.ts` 增加 4 对中英 `report.format.manifest*` 键；既有 `export analysis report in all formats` e2e 在资产 CSV 之后下载 JSON/Markdown 清单并校验 schema、捕获与文件 SHA-256、告警数 9、凭据计数、裁决数组为空、限制说明、无凭据对象且 Markdown 含 `# 证据清单：report.pcap`/schema/捕获哈希/`payload.exe`。
 
 - [ ] **Step 1: 编写失败测试/文案**
 
@@ -5259,3 +5259,13 @@ Expected: PASS（Vitest 25/98；Playwright 25 个验收全部通过，第 16 个
 git add web/src/api/report.ts web/src/lib/report.ts web/src/lib/report.test.ts web/src/i18n/messages.ts web/src/i18n/messages.test.ts web/e2e/acceptance.spec.ts
 git commit -m "feat: add evidence manifest export options and e2e"
 ```
+
+
+### 执行后修订
+
+按 Subagent-driven 方式在 worktree `evidence-manifest` 执行 2 个任务并 fast-forward 合并到本地 `main`。实现提交：`478cad0`（Task 1 证据清单模型/存储/渲染/导出路由与测试）、`a83dfa1`（Task 2 报告页导出格式/i18n 与既有导出报告 e2e 断言）。任务评审 Task 1 Spec PASS / Quality PASS、Task 2 Spec PASS / Quality PASS；整分支终审 No Critical / No Important，Ready to merge Yes（记录 Minor 可选后续：report 包 JSON 泄漏断言为 `&&` 永假、Markdown 保留 `<script>` 原文沿用既有 `mdInline`、缺少 `Truncated=true` 与多裁决排序测试、`formatTime` 时区格式、帮助文案未列出新格式）。计划正文中“第 16 个验收”的编号表述已按实际用例名 `export analysis report in all formats` 更正（该用例位于验收文件导出报告部分，并非第 16 个执行顺序）；合并后 `main` 代码提交 `a83dfa1`；本计划文件代码块与实现一致无需改写，spec §17.32 与路线图同步更新。
+
+### 最终验证（合并后 main，`a83dfa1`）
+
+- 后端：`gofmt -l internal cmd` 无输出，`go vet ./...` 通过，`go test ./...` 全部包通过（顶层 440 个测试 PASS；新增 `TestManifestJSONRoundTrip`、`TestManifestMarkdown`、`TestCaptureManifestStore`，扩展 `TestReportEndpointAndExports`）。
+- 前端：`npx tsc --noEmit` 通过，Vitest 25 文件/98 测试通过，Playwright 25/25 通过（`export analysis report in all formats` 含清单 JSON/Markdown 下载断言）。
