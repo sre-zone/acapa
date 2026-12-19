@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { ChangeEvent } from 'react';
+import type { ChangeEvent, PointerEvent as ReactPointerEvent } from 'react';
 import { Alert, App, Button, Progress, Select, Spin, Tag } from 'antd';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, NavLink, Outlet, useLocation, useNavigate, useParams } from 'react-router';
@@ -62,7 +62,9 @@ export default function Workspace() {
   const wasActive = useRef(false);
   const mountedRef = useRef(true);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const sparklineGraphRef = useRef<HTMLSpanElement | null>(null);
   const [switching, setSwitching] = useState(false);
+  const [sparklineHover, setSparklineHover] = useState<number | null>(null);
   const active = isActiveCapture(query.data);
   const capturesQuery = useQuery({ queryKey: ['captures'], queryFn: listCaptures });
   const timelineQuery = useQuery({
@@ -154,6 +156,16 @@ export default function Workspace() {
     }
   };
 
+  const handleThroughputPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const graph = sparklineGraphRef.current;
+    if (!graph || sparklineItems.length === 0) return;
+    const rect = graph.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const ratio = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
+    const index = sparklineItems.length === 1 ? 0 : Math.round(ratio * (sparklineItems.length - 1));
+    setSparklineHover(index);
+  };
+
   return (
     <div className="page workspace-page">
       <header className="workspace-header">
@@ -227,7 +239,11 @@ export default function Workspace() {
           />
         )}
       </header>
-      <div className="workspace-throughput">
+      <div
+        className="workspace-throughput"
+        onPointerMove={handleThroughputPointerMove}
+        onPointerLeave={() => setSparklineHover(null)}
+      >
         <div className="workspace-throughput-head">
           <span className="workspace-throughput-title">{t('workspace.sparklineTitle')}</span>
           <div className="workspace-meta">
@@ -254,8 +270,15 @@ export default function Workspace() {
             </span>
           </div>
         </div>
-        <span className="workspace-throughput-graph" title={t('workspace.sparklineTitle')}>
-          <ThroughputSparkline items={sparklineItems} width={1200} height={44} fluid />
+        <span ref={sparklineGraphRef} className="workspace-throughput-graph" title={t('workspace.sparklineTitle')}>
+          <ThroughputSparkline
+            items={sparklineItems}
+            width={1200}
+            height={44}
+            fluid
+            bucketNs={timelineQuery.data?.bucket_ns ?? 0}
+            hoverIndex={sparklineHover}
+          />
         </span>
       </div>
       <div className="workspace-shell">

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { TimelineBucket } from '../api/types';
-import { sparklineGeometry, sparklinePeak } from './sparkline';
+import { sparklineGeometry, sparklinePeak, sparklinePointAt } from './sparkline';
 
 function bucket(ts: string, bytes: number): TimelineBucket {
   return { ts, packets: 1, bytes };
@@ -28,6 +28,18 @@ describe('sparkline geometry', () => {
     const clamped = sparklineGeometry([bucket('a', -5), bucket('b', Number.NaN)], 100, 30, 2);
     expect(clamped.peakBytes).toBe(0);
     expect(clamped.points).toBe('2.00,28.00 98.00,28.00');
+  });
+});
+
+describe('sparklinePointAt', () => {
+  it('maps bucket indexes to sparkline coordinates', () => {
+    const items = [bucket('a', 0), bucket('b', 10), bucket('c', 5)];
+    expect(sparklinePointAt(items, -1, 100, 30, 0)).toBeNull();
+    expect(sparklinePointAt(items, 3, 100, 30, 0)).toBeNull();
+    expect(sparklinePointAt(items, 1, 100, 30, 0)).toEqual({ x: 50, y: 0 });
+    expect(sparklinePointAt(items, 2, 100, 30, 0)).toEqual({ x: 100, y: 15 });
+    expect(sparklinePointAt([bucket('only', 7)], 0, 100, 30, 2)).toEqual({ x: 50, y: 2 });
+    expect(sparklinePointAt([bucket('zero', 0)], 0, 100, 30, 2)).toEqual({ x: 50, y: 28 });
   });
 });
 

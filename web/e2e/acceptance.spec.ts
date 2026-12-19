@@ -965,6 +965,21 @@ test('switch workspace files, show throughput sparkline and open help', async ({
   expect(throughputGeometry.throughputWidth).toBeCloseTo(throughputGeometry.headerWidth, 0);
   expect(throughputGeometry.graphWidth).toBeGreaterThan(throughputGeometry.headerWidth - 40);
 
+  const throughputBox = await page.locator('.workspace-throughput').boundingBox();
+  expect(throughputBox).not.toBeNull();
+  await page.mouse.move(
+    throughputBox!.x + throughputBox!.width / 2,
+    throughputBox!.y + throughputBox!.height / 2,
+  );
+  const sparklineTooltip = page.locator('.throughput-sparkline-tooltip');
+  await expect(sparklineTooltip).toBeVisible();
+  await expect(sparklineTooltip).toContainText('时间：');
+  await expect(sparklineTooltip).toContainText('吞吐：');
+  await expect(sparklineTooltip).toContainText(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/);
+  await expect(sparklineTooltip).toContainText(/\d+(\.\d+)?\s(bps|Kbps|Mbps|Gbps)/);
+  await page.mouse.move(0, 0);
+  await expect(sparklineTooltip).toHaveCount(0);
+
   await page.locator('.workspace-header-title').click();
   await expect(page).toHaveURL('/');
   await demoRow.getByRole('button', { name: '打开' }).click();

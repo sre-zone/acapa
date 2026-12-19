@@ -2293,3 +2293,13 @@ TCP 异常以方向流 `(src_ip, src_port, dst_ip, dst_port)` 为状态单位，
 - `web/src/pages/workspace/index.tsx` 与 `web/src/styles/global.css`：删除侧栏 `.workspace-sidebar-links`/`.workspace-back-link` 及 `workspace.back` 的使用，侧栏直接从导航分组开始（首个分组标题 `margin-top:0`）；返回首页统一通过可点击的页面标题完成。分析页右侧帮助链接文案改为 `workspace.help`（中文“使用帮助”，英文 “Help”），仍位于语言切换之前。
 - `web/src/pages/CapturesPage/index.tsx`：首页头部标题改为与分析页一致的 `workspace.title`（中文 `ACAPA 离线抓包分析工作台`、英文 `ACAPA Offline Packet Analysis Workbench`），复用 `.workspace-header-title-link` 包裹 `Link to="/"` 与合并后的 `.workspace-header-title, .captures-header-title` 样式（相同字号/字重/溢出处理与 hover 行为）；移除首页头部副标题，右侧仍为“使用帮助”与语言切换。
 - 测试：`messages.test.ts` 增加 `workspace.help` 中文断言；e2e 校验首页与分析页标题均为 `h1` 链接且 `href="/"`、计算字号一致；工作区标题点击返回首页替代原侧栏“返回列表”操作（用例 1、12、13、16 及工作区切换用例）；断言侧栏不再包含返回列表/帮助，标题文案与中英文切换一致。验证：`npm run build` 通过；Vitest 26 文件/111 测试通过；Playwright 29 个验收用例通过。
+
+### 17.46 吞吐缩略时间轴悬停坐标值
+
+本阶段为工作区吞吐缩略时间轴 block 增加鼠标悬停交互：鼠标移入 block 时按当前时间桶显示横轴（时间）与纵轴（吞吐）值，并绘制竖向指示线、数据点与浮动提示框。**仅前端交互与展示调整，不改后端/API**；无鉴权。
+
+- `web/src/lib/sparkline.ts`：导出 `SparklinePoint` 与 `sparklinePointAt(items, index, width, height, padding)`，按与 `sparklineGeometry` 相同的坐标公式将桶下标映射到 SVG 坐标（越界返回 `null`）；`sparkline.test.ts` 增加坐标映射与越界/单桶/零值测试（Vitest 26 文件/112 测试）。
+- `web/src/components/ThroughputSparkline.tsx`：新增受控 `hoverIndex` 与 `bucketNs` 属性；根据悬停桶计算 `sparklinePointAt`，渲染 `.throughput-sparkline-guide`、`.throughput-sparkline-dot` 与 `role="tooltip"` 的 `.throughput-sparkline-tooltip`，显示 `时间：<本地时间>` 与 `吞吐：<formatThroughput 结果>`（`bucketNs` 缺失时回退 `formatBytes`）；提示框按位置使用 `align-start`/`align-center`/`align-end` 避免越出图表宽度。
+- `web/src/pages/workspace/index.tsx`：为 `.workspace-throughput` 绑定 `onPointerMove`/`onPointerLeave`，根据 `.workspace-throughput-graph` 的横向位置计算最近时间桶下标并传入 `ThroughputSparkline`，传入 `timelineQuery.data?.bucket_ns`；离开 block 清除悬停。新增 i18n `workspace.sparklineTooltipTime`（`时间：`/`Time: `）与 `workspace.sparklineTooltipValue`（`吞吐：`/`Throughput: `）。
+- `web/src/styles/global.css`：新增 `.throughput-sparkline-wrap`（相对定位、全宽）、指示线、高亮点与紧凑双行 tooltip 样式（11px，`pointer-events:none`，深色背景与边框）。
+- 验收：e2e 工作区用例将鼠标移入 `.workspace-throughput` 中心，断言 `.throughput-sparkline-tooltip` 可见且包含 `时间：`、`吞吐：`、本地日期时间与吞吐数值，移出后 tooltip 移除；`npm run build` 通过；Vitest 26 文件/112 测试通过；Playwright 工作区/语言/布局用例 3/3 通过。
