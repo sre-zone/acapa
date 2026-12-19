@@ -2211,5 +2211,5 @@ TCP 异常以方向流 `(src_ip, src_port, dst_ip, dst_port)` 为状态单位，
 
 - `web/src/App.tsx` 将全部页面（首页、帮助页、工作区壳层及各工作区视图/工具页）改为 `React.lazy(() => import(...))` 动态导入，并在 `<Routes>` 外层增加 `<Suspense>`，以居中 `Spin` 作为加载占位。
 - 构建产物按路由与共享依赖自动分包：最大 chunk 为 ECharts 约 1.12MB（gzip 约 371kB），主入口约 677kB，各页面/组件 chunk 均远低于 2500kB；`internal/webui` 的 `//go:embed all:dist` 与 SPA handler 直接服务全部分包资源，无需后端改动。
-- pnpm 9.15.1 在 Node 26 下调用其内部 `url.parse()` 触发 DEP0169；`web/package.json` 增加 `packageManager: pnpm@10.34.10`，由 corepack 自动使用已修复该问题的 pnpm 10（不再调用弃用的 `url.parse`），`Makefile` 保持普通 `pnpm install --frozen-lockfile`，不通过 `NODE_OPTIONS` 屏蔽警告；`pnpm-lock.yaml` 无需变更。首次使用新版本时 corepack 会下载一次 pnpm 二进制并缓存。
+- pnpm 9.15.1 在 Node 26 下调用其内部 `url.parse()` 触发 DEP0169；`web/package.json` 增加 `packageManager: pnpm@12.30.1`，由 corepack 自动使用已修复该问题的 pnpm 12（不再调用弃用的 `url.parse`），`Makefile` 保持普通 `pnpm install --frozen-lockfile`，不通过 `NODE_OPTIONS` 屏蔽警告；`pnpm-lock.yaml` 由 pnpm 12 追加 `packageManagerDependencies`（锁定 pnpm 12.30.1 及可选二进制包）且保持 `lockfileVersion: '9.0'`。首次使用新版本时 corepack 会下载一次 pnpm 二进制并缓存。
 - 验证：`make build`（`pnpm install --frozen-lockfile` → `tsc --noEmit && vite build` → `go build`）无 chunk 大小警告与 DEP0169 警告；`go test ./internal/webui/...` 通过；Vitest 26 文件/105 测试通过；Playwright 29/29 通过。
