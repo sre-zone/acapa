@@ -31,7 +31,7 @@ export default function Layers() {
       key: 'layer',
       render: (_, row) => (
         <span style={{ paddingLeft: row.depth * 18 }}>
-          <span style={{ color: '#8b949e', marginRight: 6 }}>{row.depth === 0 ? '■' : '└'}</span>
+          <span style={{ color: 'var(--text-secondary)', marginRight: 6 }}>{row.depth === 0 ? '■' : '└'}</span>
           <Link
             to={layerPacketsPath(capture.id, row.layer)}
             className="layer-link mono"

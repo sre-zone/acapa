@@ -16,10 +16,12 @@ import type { Capture } from '../../../api/types';
 import { EChart } from '../../../components/EChart';
 import { buildProtocolOption } from '../../../lib/charts';
 import { formatBytes, formatCount } from '../../../lib/format';
-import { protocolColor } from '../../../lib/protocol';
+import { paletteColor, protocolColor } from '../../../lib/protocol';
 import { formatTCPFlags } from '../../../lib/tcp';
 import { timelineLabels } from '../../../lib/traffic';
 import { useI18n } from '../../../i18n';
+import { useTheme } from '../../../theme';
+import { THEME_COLORS } from '../../../theme/prefs';
 
 type Metric = 'bytes' | 'packets';
 
@@ -67,6 +69,8 @@ function ChartFrame({
 export default function Charts() {
   const capture = useOutletContext<Capture>();
   const { t } = useI18n();
+  const { theme } = useTheme();
+  const colors = THEME_COLORS[theme];
   const interval = isActiveStatus(capture.status) ? 1000 : false;
   const [metric, setMetric] = useState<Metric>('bytes');
   const [logScale, setLogScale] = useState(false);
@@ -98,8 +102,8 @@ export default function Charts() {
   });
 
   const protocolOption = useMemo<EChartsOption>(
-    () => buildProtocolOption(protocolQuery.data, metric, logScale),
-    [protocolQuery.data, metric, logScale],
+    () => buildProtocolOption(protocolQuery.data, metric, logScale, theme),
+    [protocolQuery.data, metric, logScale, theme],
   );
 
   const lengthsOption = useMemo<EChartsOption>(() => {
@@ -110,21 +114,25 @@ export default function Charts() {
       xAxis: {
         type: 'category',
         data: items.map((item) => item.range),
-        axisLabel: { color: '#8b949e' },
-        axisLine: { lineStyle: { color: '#2a313a' } },
+        axisLabel: { color: colors.textSecondary },
+        axisLine: { lineStyle: { color: colors.border } },
       },
-      yAxis: { type: 'value', axisLabel: { color: '#8b949e' }, splitLine: { lineStyle: { color: '#21262d' } } },
+      yAxis: {
+        type: 'value',
+        axisLabel: { color: colors.textSecondary },
+        splitLine: { lineStyle: { color: colors.borderSubtle } },
+      },
       series: [
         {
           name: t('charts.series.packets'),
           type: 'bar',
           data: items.map((item) => item.packets),
-          itemStyle: { color: '#3b82f6' },
+          itemStyle: { color: colors.accent },
           barMaxWidth: 36,
         },
       ],
     };
-  }, [lengthsQuery.data, t]);
+  }, [lengthsQuery.data, t, theme, colors]);
 
   const eventsOption = useMemo<EChartsOption>(() => {
     const data = eventsQuery.data;
@@ -132,25 +140,29 @@ export default function Charts() {
     if (!data.items.some((bucket) => EVENT_FIELDS.some((key) => bucket[key] !== 0))) return {};
     const labels = timelineLabels(data.start_ts, data.bucket_ns, data.items.length);
     const series: Array<{ key: keyof (typeof data.items)[number]; name: string; color: string }> = [
-      { key: 'syn', name: 'SYN', color: '#60a5fa' },
-      { key: 'fin', name: 'FIN', color: '#34d399' },
-      { key: 'rst', name: 'RST', color: '#f87171' },
-      { key: 'retrans', name: t('charts.event.retrans'), color: '#fbbf24' },
-      { key: 'dup_ack', name: t('charts.event.dupAck'), color: '#a78bfa' },
-      { key: 'zero_window', name: t('charts.event.zeroWindow'), color: '#fb923c' },
-      { key: 'gap', name: t('charts.event.gap'), color: '#f472b6' },
+      { key: 'syn', name: 'SYN', color: paletteColor(0, theme) },
+      { key: 'fin', name: 'FIN', color: paletteColor(1, theme) },
+      { key: 'rst', name: 'RST', color: paletteColor(5, theme) },
+      { key: 'retrans', name: t('charts.event.retrans'), color: paletteColor(2, theme) },
+      { key: 'dup_ack', name: t('charts.event.dupAck'), color: paletteColor(4, theme) },
+      { key: 'zero_window', name: t('charts.event.zeroWindow'), color: paletteColor(7, theme) },
+      { key: 'gap', name: t('charts.event.gap'), color: paletteColor(3, theme) },
     ];
     return {
       grid: { left: 48, right: 16, top: 34, bottom: 36 },
       tooltip: { trigger: 'axis' },
-      legend: { top: 0, textStyle: { color: '#8b949e' }, type: 'scroll' },
+      legend: { top: 0, textStyle: { color: colors.textSecondary }, type: 'scroll' },
       xAxis: {
         type: 'category',
         data: labels,
-        axisLabel: { color: '#8b949e', hideOverlap: true },
-        axisLine: { lineStyle: { color: '#2a313a' } },
+        axisLabel: { color: colors.textSecondary, hideOverlap: true },
+        axisLine: { lineStyle: { color: colors.border } },
       },
-      yAxis: { type: 'value', axisLabel: { color: '#8b949e' }, splitLine: { lineStyle: { color: '#21262d' } } },
+      yAxis: {
+        type: 'value',
+        axisLabel: { color: colors.textSecondary },
+        splitLine: { lineStyle: { color: colors.borderSubtle } },
+      },
       series: series.map((item) => ({
         name: item.name,
         type: 'line' as const,
@@ -160,45 +172,53 @@ export default function Charts() {
         itemStyle: { color: item.color },
       })),
     };
-  }, [eventsQuery.data, t]);
+  }, [eventsQuery.data, t, theme]);
 
   const flagsOption = useMemo<EChartsOption>(() => {
     const items = (flagsQuery.data?.items ?? []).slice(0, 12);
     return {
       grid: { left: 130, right: 24, top: 12, bottom: 28 },
       tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
-      xAxis: { type: 'value', axisLabel: { color: '#8b949e' }, splitLine: { lineStyle: { color: '#21262d' } } },
+      xAxis: {
+        type: 'value',
+        axisLabel: { color: colors.textSecondary },
+        splitLine: { lineStyle: { color: colors.borderSubtle } },
+      },
       yAxis: {
         type: 'category',
         inverse: true,
         data: items.map((item) => formatTCPFlags(item.flags)),
-        axisLabel: { color: '#c9d1d9' },
-        axisLine: { lineStyle: { color: '#2a313a' } },
+        axisLabel: { color: colors.text },
+        axisLine: { lineStyle: { color: colors.border } },
       },
       series: [
         {
           name: t('charts.series.packets'),
           type: 'bar',
           data: items.map((item) => item.packets),
-          itemStyle: { color: '#a78bfa' },
+          itemStyle: { color: paletteColor(4, theme) },
           barMaxWidth: 20,
         },
       ],
     };
-  }, [flagsQuery.data, t]);
+  }, [flagsQuery.data, t, theme, colors]);
 
   const servicesOption = useMemo<EChartsOption>(() => {
     const items = servicesQuery.data?.items ?? [];
     return {
       grid: { left: 138, right: 24, top: 12, bottom: 28 },
       tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
-      xAxis: { type: 'value', axisLabel: { color: '#8b949e' }, splitLine: { lineStyle: { color: '#21262d' } } },
+      xAxis: {
+        type: 'value',
+        axisLabel: { color: colors.textSecondary },
+        splitLine: { lineStyle: { color: colors.borderSubtle } },
+      },
       yAxis: {
         type: 'category',
         inverse: true,
         data: items.map((item) => `${item.transport}/${item.port}${item.service ? ` ${item.service}` : ''}`),
-        axisLabel: { color: '#c9d1d9' },
-        axisLine: { lineStyle: { color: '#2a313a' } },
+        axisLabel: { color: colors.text },
+        axisLine: { lineStyle: { color: colors.border } },
       },
       series: [
         {
@@ -206,13 +226,13 @@ export default function Charts() {
           type: 'bar',
           data: items.map((item) => ({
             value: item.bytes,
-            itemStyle: { color: protocolColor(item.transport) },
+            itemStyle: { color: protocolColor(item.transport, theme) },
           })),
           barMaxWidth: 20,
         },
       ],
     };
-  }, [servicesQuery.data, t]);
+  }, [servicesQuery.data, t, theme, colors]);
 
   const protocolData = protocolQuery.data;
   const protocolEmpty = !protocolData || protocolData.series.length === 0;

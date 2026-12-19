@@ -11,15 +11,17 @@ import { formatCount } from '../../../lib/format';
 import { endpointFilter } from '../../../lib/traffic';
 import {
   buildTopologyOption,
-  TOPOLOGY_KIND_COLORS,
   TOPOLOGY_KIND_LABEL_KEYS,
   TOPOLOGY_KINDS,
+  topologyKindColor,
 } from '../../../lib/topology';
 import { useI18n } from '../../../i18n';
+import { useTheme } from '../../../theme';
 
 export default function Topology() {
   const capture = useOutletContext<Capture>();
   const { t, lang } = useI18n();
+  const { theme } = useTheme();
   const navigate = useNavigate();
   const [nodeLimit, setNodeLimit] = useState(50);
   const query = useQuery({
@@ -28,8 +30,8 @@ export default function Topology() {
     refetchInterval: isActiveStatus(capture.status) ? 1000 : false,
   });
   const option = useMemo(
-    () => buildTopologyOption(query.data ?? { nodes: [], edges: [], total_hosts: 0 }, lang),
-    [query.data, lang],
+    () => buildTopologyOption(query.data ?? { nodes: [], edges: [], total_hosts: 0 }, lang, theme),
+    [query.data, lang, theme],
   );
   const onEvents = useMemo<ChartEventHandlers>(
     () => ({
@@ -82,7 +84,7 @@ export default function Topology() {
         <div className="topology-legend">
           {TOPOLOGY_KINDS.map((kind) => (
             <span key={kind} className="topology-legend-item">
-              <span className="legend-dot" style={{ background: TOPOLOGY_KIND_COLORS[kind] }} />
+              <span className="legend-dot" style={{ background: topologyKindColor(kind, theme) }} />
               {t(TOPOLOGY_KIND_LABEL_KEYS[kind])}
             </span>
           ))}

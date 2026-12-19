@@ -864,7 +864,7 @@ export default function Security() {
             <div
               key={item.stage}
               className="kill-chain-stage"
-              style={{ flex: '1 1 120px', background: '#0f1216', border: '1px solid #2a313a', borderRadius: 6, padding: '8px 12px' }}
+              style={{ flex: '1 1 120px', background: 'var(--bg-layout)', border: '1px solid var(--border)', borderRadius: 6, padding: '8px 12px' }}
             >
               <div className="page-subtitle">{item.label}</div>
               <div className="mono" style={{ fontSize: 18 }}>{formatCount(item.count)}</div>

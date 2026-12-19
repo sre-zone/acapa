@@ -132,4 +132,22 @@ describe('buildProtocolOption', () => {
       chart.dispose();
     }
   });
+
+  it('takes axis, legend and series colors from the theme', () => {
+    type Axis = { axisLabel: { color: string }; splitLine: { lineStyle: { color: string } } };
+    type Legend = { textStyle: { color: string } };
+    const dark = buildProtocolOption(timeline, 'bytes', false);
+    expect((dark.xAxis as Axis).axisLabel.color).toBe('#8b949e');
+    expect((dark.yAxis as Axis).splitLine.lineStyle.color).toBe('#21262d');
+
+    const light = buildProtocolOption(timeline, 'bytes', false, 'light');
+    expect((light.xAxis as Axis).axisLabel.color).toBe('#656d76');
+    expect((light.legend as Legend).textStyle.color).toBe('#656d76');
+    const series = light.series as Array<{ itemStyle: { color: string } }>;
+    expect(series.map((item) => item.itemStyle.color)).toEqual([
+      protocolColor('DNS', 'light'),
+      protocolColor('TLS', 'light'),
+    ]);
+    expect(series[0].itemStyle.color).not.toBe(protocolColor('DNS'));
+  });
 });

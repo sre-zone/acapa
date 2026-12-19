@@ -5,6 +5,7 @@ import { listCaptures } from '../../api/captures';
 import { errorMessage } from '../../api/client';
 import { isActiveStatus } from '../../api/hooks';
 import { LanguageSwitch } from '../../components/LanguageSwitch';
+import { ThemeToggle } from '../../components/ThemeToggle';
 import { useI18n } from '../../i18n';
 import { CapturesTable } from './CapturesTable';
 import { UploadArea } from './UploadArea';
@@ -33,6 +34,7 @@ export default function CapturesPage() {
               {t('captures.help')}
             </Link>
             <LanguageSwitch />
+            <ThemeToggle />
           </div>
         </div>
       </header>

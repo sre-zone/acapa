@@ -20,6 +20,7 @@ import { protocolColor } from '../../../lib/protocol';
 import { formatLocalDateTime } from '../../../lib/time';
 import { conversationFilter, endpointFilter, formatTableTotal, portFilter } from '../../../lib/traffic';
 import { useI18n } from '../../../i18n';
+import { useTheme } from '../../../theme';
 import type { MessageKey } from '../../../i18n';
 
 const CONVERSATION_TABS: Array<{ key: string; labelKey: MessageKey; kind: ConversationKind }> = [
@@ -48,6 +49,7 @@ function endpointLabel(item: TrafficConversation, side: 'a' | 'b'): string {
 
 function ConversationTable({ capture, kind }: { capture: Capture; kind: ConversationKind }) {
   const { t, lang } = useI18n();
+  const { theme } = useTheme();
   const navigate = useNavigate();
   const [sort, setSort] = useState<TrafficSort>('bytes');
   const [order, setOrder] = useState<TrafficOrder>('desc');
@@ -84,7 +86,7 @@ function ConversationTable({ capture, kind }: { capture: Capture; kind: Conversa
       width: 90,
       render: (_, item) =>
         item.transport ? (
-          <Tag color={protocolColor(item.transport)} style={{ marginInlineEnd: 0 }}>
+          <Tag color={protocolColor(item.transport, theme)} style={{ marginInlineEnd: 0 }}>
             {item.transport}
           </Tag>
         ) : (
@@ -331,6 +333,7 @@ function EndpointTable({ capture, family }: { capture: Capture; family: Endpoint
 
 function ServiceTable({ capture }: { capture: Capture }) {
   const { t } = useI18n();
+  const { theme } = useTheme();
   const navigate = useNavigate();
   const query = useQuery({
     queryKey: ['traffic', 'services', capture.id],
@@ -343,7 +346,7 @@ function ServiceTable({ capture }: { capture: Capture }) {
       key: 'transport',
       width: 100,
       render: (_, item) => (
-        <Tag color={protocolColor(item.transport)} style={{ marginInlineEnd: 0 }}>
+        <Tag color={protocolColor(item.transport, theme)} style={{ marginInlineEnd: 0 }}>
           {item.transport}
         </Tag>
       ),

@@ -1076,6 +1076,81 @@ test('switch interface language between Chinese and English', async ({ page }) =
   await expect(page.getByRole('link', { name: '使用帮助' })).toBeVisible();
 });
 
+test('toggle light and dark theme from the header', async ({ page }) => {
+  await page.goto('/');
+  const html = page.locator('html');
+  await expect(html).toHaveAttribute('data-theme', 'dark');
+  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(15, 18, 22)');
+
+  // The toggle sits right after the language switch.
+  const homeToggle = page.locator('.captures-header-side .language-switch + .theme-toggle');
+  await expect(homeToggle).toBeVisible();
+  await homeToggle.click();
+  await expect(html).toHaveAttribute('data-theme', 'light');
+  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(246, 248, 250)');
+  await expect(page.locator('.captures-header')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  await expect(homeToggle).toHaveAttribute('aria-label', '切换到暗色模式');
+
+  // The choice survives a reload and is applied before the app renders.
+  await page.addInitScript(() => {
+    document.addEventListener('DOMContentLoaded', () => {
+      (window as unknown as { themeAtLoad?: string }).themeAtLoad = document.documentElement.dataset.theme;
+    });
+  });
+  await page.reload();
+  await expect(html).toHaveAttribute('data-theme', 'light');
+  expect(await page.evaluate(() => (window as unknown as { themeAtLoad?: string }).themeAtLoad)).toBe('light');
+
+  await page.locator('.language-switch').getByText('EN', { exact: true }).click();
+  await expect(homeToggle).toHaveAttribute('aria-label', 'Switch to dark mode');
+
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'theme.pcap',
+    mimeType: 'application/vnd.tcpdump.pcap',
+    buffer: buildDemoPcap(105),
+  });
+  const row = page.locator('tr', { hasText: 'theme.pcap' }).first();
+  await expect(row).toContainText('Ready');
+  await row.getByRole('button', { name: 'Open' }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/overview$/);
+  await expect(page.locator('.workspace-header')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  const toggle = page.locator('.workspace-header-side .language-switch + .theme-toggle');
+  await expect(toggle).toBeVisible();
+
+  // Selections and highlights follow the theme on the packet workbench.
+  const nav = page.locator('.workspace-view-switch');
+  await nav.getByText('Packets', { exact: true }).click();
+  const rows = page.locator('.packet-table tbody tr.ant-table-row');
+  await rows.first().click();
+  await page.locator('.tree-panel .tree-row', { hasText: 'Destination:' }).first().click();
+  const selectedRow = page.locator('.tree-row.selected');
+  await expect(selectedRow).toContainText('Destination:');
+  await expect(selectedRow).toHaveCSS('background-color', 'rgb(221, 244, 255)');
+  const highlighted = page.locator('.hex-byte.highlighted').first();
+  await expect(highlighted).toHaveCSS('background-color', 'rgb(37, 99, 235)');
+  await expect(highlighted).toHaveCSS('color', 'rgb(255, 255, 255)');
+  await expect(rows.first().locator('td').first()).toHaveCSS('background-color', 'rgb(221, 244, 255)');
+
+  await nav.getByText('Charts', { exact: true }).click();
+  await expect(page.locator('canvas')).toHaveCount(5, { timeout: 10_000 });
+  await nav.getByText('Topology', { exact: true }).click();
+  await expect(page.locator('canvas')).toHaveCount(1, { timeout: 10_000 });
+  await expect(page.locator('.topology-legend')).toContainText('Internal');
+
+  // Switching back restyles the open page without a reload.
+  await toggle.click();
+  await expect(html).toHaveAttribute('data-theme', 'dark');
+  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(15, 18, 22)');
+  await expect(page.locator('.workspace-header')).toHaveCSS('background-color', 'rgb(22, 27, 34)');
+
+  await page.getByRole('link', { name: 'Help' }).click();
+  await expect(page).toHaveURL(/\/help$/);
+  await expect(page.locator('.page-header .language-switch + .theme-toggle')).toBeVisible();
+
+  await page.reload();
+  await expect(html).toHaveAttribute('data-theme', 'dark');
+});
+
 test('show analysis pages in English', async ({ page }) => {
   await page.goto('/');
   await page.locator('.language-switch').getByText('EN', { exact: true }).click();

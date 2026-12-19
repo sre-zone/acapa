@@ -48,7 +48,7 @@ export default function Overview() {
   return (
     <div>
       {capture.status === 'queued' && capture.packet_count === 0 ? (
-        <div style={{ padding: 32, textAlign: 'center', color: '#8b949e' }}>
+        <div style={{ padding: 32, textAlign: 'center', color: 'var(--text-secondary)' }}>
           <Spin /> <span style={{ marginLeft: 8 }}>{t('overview.waiting')}</span>
         </div>
       ) : (

@@ -1,10 +1,13 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useMemo } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { App as AntdApp, ConfigProvider, Spin, theme } from 'antd';
+import { App as AntdApp, ConfigProvider, Spin, theme as antdTheme } from 'antd';
+import type { ThemeConfig } from 'antd';
 import enUS from 'antd/locale/en_US';
 import zhCN from 'antd/locale/zh_CN';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { I18nProvider, useI18n } from './i18n';
+import { ThemeProvider, useTheme } from './theme';
+import { THEME_COLORS } from './theme/prefs';
 
 const CapturesPage = lazy(() => import('./pages/CapturesPage'));
 const Workspace = lazy(() => import('./pages/workspace'));
@@ -38,23 +41,29 @@ const queryClient = new QueryClient({
 
 function AppShell() {
   const { lang } = useI18n();
+  const { theme } = useTheme();
+  const colors = THEME_COLORS[theme];
+  const antdConfig = useMemo<ThemeConfig>(
+    () => ({
+      algorithm: theme === 'dark' ? antdTheme.darkAlgorithm : antdTheme.defaultAlgorithm,
+      token: {
+        colorBgLayout: colors.layout,
+        colorBgContainer: colors.container,
+        colorBgElevated: colors.elevated,
+        colorBorderSecondary: colors.border,
+        colorText: colors.text,
+        colorTextSecondary: colors.textSecondary,
+        colorPrimary: colors.accent,
+        borderRadius: 6,
+      },
+    }),
+    [theme, colors],
+  );
   return (
     <ConfigProvider
       locale={lang === 'en' ? enUS : zhCN}
       button={{ autoInsertSpace: false }}
-      theme={{
-        algorithm: theme.darkAlgorithm,
-        token: {
-          colorBgLayout: '#0f1216',
-          colorBgContainer: '#161b22',
-          colorBgElevated: '#1c222b',
-          colorBorderSecondary: '#2a313a',
-          colorText: '#c9d1d9',
-          colorTextSecondary: '#8b949e',
-          colorPrimary: '#3b82f6',
-          borderRadius: 6,
-        },
-      }}
+      theme={antdConfig}
     >
       <AntdApp>
         <QueryClientProvider client={queryClient}>
@@ -101,8 +110,10 @@ function AppShell() {
 
 export function App() {
   return (
-    <I18nProvider>
-      <AppShell />
-    </I18nProvider>
+    <ThemeProvider>
+      <I18nProvider>
+        <AppShell />
+      </I18nProvider>
+    </ThemeProvider>
   );
 }

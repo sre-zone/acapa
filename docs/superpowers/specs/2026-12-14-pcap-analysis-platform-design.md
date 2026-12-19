@@ -2366,3 +2366,16 @@ TCP 异常以方向流 `(src_ip, src_port, dst_ip, dst_port)` 为状态单位，
 - `internal/decode/decode.go`：TLS 事实解析完成后再生成 `Result.Layers` 与 `Packet.Layers`，使版本名可用。
 - `internal/store/store.go`：`acapa_has_layer` 保留 `tls` 别名，`layer == tls` 匹配任意 `tlsv*` 层；`layer == tlsv1.3`、`layer == data` 为精确匹配。
 - 测试：`facts_test.go` 新增 `TestTLSLayerNames` 覆盖 TLS 1.3/1.2 ClientHello、TLS 1.2 Application Data 与非 TLS 载荷归入 `data`；更新 `decode_test.go`/`app_test.go` 的 TLS 与 data 层名断言；`packet_query_test.go` 覆盖 `tls` 别名、版本层与 `data` 层 SQL 函数；`go test ./...` 全部通过。
+
+### 17.53 亮色模式与明暗切换
+
+本阶段新增亮色模式，并在语言切换按钮之后增加明暗切换按钮。默认仍为暗色（现有外观不变），点击按钮切换，选择保存在当前浏览器 localStorage；首页头部、工作区头部与使用帮助页三处均有该按钮。**仅前端展示，不改后端/API/数据库**；无鉴权。
+
+- 主题状态（`web/src/theme`）：`ThemeProvider` / `useTheme()` 提供 `theme`（`dark` | `light`）、`setTheme`、`toggleTheme`；偏好键 `acapa.theme`（与 `acapa.lang` 一样仅存 localStorage），读取到未知值或存储不可用时回退暗色；切换时在 `<html>` 上写入 `data-theme`。
+- 防闪烁：`web/index.html` 的内联脚本在首屏渲染前读取 `acapa.theme`，为亮色偏好预先设置 `data-theme="light"`。
+- 样式变量（`web/src/styles/global.css`）：原先写死的暗色配色收敛为 `:root` 上的 21 个 CSS 变量（背景、边框、文字、链接、强调色、代码色、滚动条等），`:root[data-theme='light']` 覆盖为亮色值并切换 `color-scheme`；样式表与组件内联样式中不再出现写死的颜色。
+- antd 主题（`web/src/App.tsx`）：`ConfigProvider.theme.algorithm` 随主题在 `theme.darkAlgorithm` 与 `theme.defaultAlgorithm` 之间切换，token 取自 `THEME_COLORS[theme]`（`web/src/theme/prefs.ts`，供 canvas 图表与 antd 使用，暗色值与改造前一致，需与 `global.css` 的变量保持同步）。
+- 协议色板（`web/src/lib/protocol.ts`）：`protocolColor(name, theme)` 与 `paletteColor(index, theme)` 增加主题参数（默认 `dark`）；亮色使用同一色相的更深色阶，保证白底上的彩色文字与图表可读；未知协议按哈希取色，两种主题下保持相同的色相序号。
+- 图表（`lib/charts.ts`、`lib/topology.ts`、`Overview/TrafficTimeline.tsx`、`Overview/ProtocolDonut.tsx`、`Charts/index.tsx`、`Topology/index.tsx`）：坐标轴文字、网格线、图例、拓扑标签与连线、TCP 事件及系列颜色随主题取值，相关 `useMemo` 依赖加入 `theme`；`buildProtocolOption` 与 `buildTopologyOption` 新增末位 `theme` 参数，`TOPOLOGY_KIND_COLORS` 改为 `topologyKindColor(kind, theme)`。
+- 明暗切换按钮（`web/src/components/ThemeToggle.tsx`）：内联 SVG 图标按钮，暗色下显示太阳、亮色下显示月亮，带 `aria-label`/`title`（`theme.toLight` / `theme.toDark` 中英文案），紧跟三处 `LanguageSwitch` 渲染。
+- 验收：Vitest 27 文件/115 测试通过；Playwright 30 用例通过，新增“toggle light and dark theme from the header”（按钮紧随语言切换、切换后 `data-theme` 与背景色变化、刷新后保持且首屏渲染前已生效、英文文案、数据包页选中行与十六进制高亮随主题变化、图表与拓扑在亮色下正常渲染、帮助页按钮位置）；暗色回归：对改造前后的构建逐页截图像素对比，除头部新增按钮区域外逐像素一致。

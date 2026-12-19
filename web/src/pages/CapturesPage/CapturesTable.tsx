@@ -7,6 +7,7 @@ import { errorMessage } from '../../api/client';
 import { isActiveStatus } from '../../api/hooks';
 import type { Capture } from '../../api/types';
 import { useI18n } from '../../i18n';
+import { useTheme } from '../../theme';
 import { formatBytes, formatCount, formatDuration } from '../../lib/format';
 import { formatLocalDateTime } from '../../lib/time';
 import { protocolColor } from '../../lib/protocol';
@@ -44,14 +45,15 @@ function StatusCell({ capture }: { capture: Capture }) {
 }
 
 function ProtocolCell({ capture }: { capture: Capture }) {
+  const { theme } = useTheme();
   const protocols = capture.protocols ?? [];
   const shown = protocols.slice(0, 3);
   const rest = protocols.length - shown.length;
-  if (protocols.length === 0) return <span style={{ color: '#8b949e' }}>—</span>;
+  if (protocols.length === 0) return <span style={{ color: 'var(--text-secondary)' }}>—</span>;
   return (
     <span style={{ display: 'inline-flex', flexWrap: 'wrap', gap: 4 }}>
       {shown.map((p) => (
-        <Tag key={p.name} color={protocolColor(p.name)} style={{ marginInlineEnd: 0 }}>
+        <Tag key={p.name} color={protocolColor(p.name, theme)} style={{ marginInlineEnd: 0 }}>
           {p.name}
         </Tag>
       ))}

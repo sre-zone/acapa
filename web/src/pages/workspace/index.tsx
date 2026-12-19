@@ -9,6 +9,7 @@ import { isActiveCapture, isActiveStatus, useCapture } from '../../api/hooks';
 import { getTimeline } from '../../api/stats';
 import type { TimelineBucket } from '../../api/types';
 import { LanguageSwitch } from '../../components/LanguageSwitch';
+import { ThemeToggle } from '../../components/ThemeToggle';
 import { useI18n } from '../../i18n';
 import type { MessageKey } from '../../i18n';
 import { formatBytes, formatCount, formatDuration, formatThroughput } from '../../lib/format';
@@ -220,6 +221,7 @@ export default function Workspace() {
               {t('workspace.help')}
             </Link>
             <LanguageSwitch />
+            <ThemeToggle />
           </div>
         </div>
         {capture.status === 'queued' && (
@@ -272,7 +274,7 @@ export default function Workspace() {
         <div className="workspace-main">
           <div className="workspace-content">
             {active && (
-              <div style={{ marginBottom: 12, color: '#8b949e', fontSize: 13 }}>
+              <div style={{ marginBottom: 12, color: 'var(--text-secondary)', fontSize: 13 }}>
                 {t('workspace.activeNotice')}
               </div>
             )}

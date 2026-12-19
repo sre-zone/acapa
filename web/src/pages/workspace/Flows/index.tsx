@@ -12,6 +12,7 @@ import { formatBytes, formatCount, formatDuration } from '../../../lib/format';
 import { protocolColor } from '../../../lib/protocol';
 import { formatLocalDateTime } from '../../../lib/time';
 import { useI18n } from '../../../i18n';
+import { useTheme } from '../../../theme';
 
 const STATE_COLORS: Record<string, string> = {
   ESTABLISHED: 'success',
@@ -43,8 +44,8 @@ function StreamPane({ label, encoded, bytes }: { label?: string; encoded: string
         style={{
           whiteSpace: 'pre-wrap',
           wordBreak: 'break-all',
-          background: '#0f1216',
-          border: '1px solid #2a313a',
+          background: 'var(--bg-layout)',
+          border: '1px solid var(--border)',
           borderRadius: 6,
           padding: 12,
           minHeight: 48,
@@ -60,6 +61,7 @@ function StreamPane({ label, encoded, bytes }: { label?: string; encoded: string
 export default function Flows() {
   const capture = useOutletContext<Capture>();
   const { t } = useI18n();
+  const { theme } = useTheme();
   const navigate = useNavigate();
   const [transport, setTransport] = useState<FlowTransport>('all');
   const [sort, setSort] = useState<FlowSort>('bytes');
@@ -109,7 +111,7 @@ export default function Flows() {
       key: 'transport',
       width: 90,
       render: (_, item) => (
-        <Tag color={protocolColor(item.transport)} style={{ marginInlineEnd: 0 }}>
+        <Tag color={protocolColor(item.transport, theme)} style={{ marginInlineEnd: 0 }}>
           {item.transport}
         </Tag>
       ),

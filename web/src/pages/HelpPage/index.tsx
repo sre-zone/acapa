@@ -2,6 +2,7 @@ import { Card, Table } from 'antd';
 import type { TableProps } from 'antd';
 import { Link } from 'react-router';
 import { LanguageSwitch } from '../../components/LanguageSwitch';
+import { ThemeToggle } from '../../components/ThemeToggle';
 import { helpApiEndpoints, helpFilterExamples, helpShortcuts } from '../../lib/help';
 import type { HelpAPIEndpoint, HelpFilterExample, HelpShortcut } from '../../lib/help';
 import { reportFormats } from '../../lib/report';
@@ -59,6 +60,7 @@ export default function HelpPage() {
         <h1>{t('help.title')}</h1>
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 12 }}>
           <LanguageSwitch />
+          <ThemeToggle />
           <Link to="/">{t('help.back')}</Link>
         </span>
       </div>

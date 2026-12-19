@@ -2,6 +2,9 @@ import type { EChartsOption } from 'echarts';
 import type { Topology, TopologyNode } from '../api/types';
 import { translate } from '../i18n/messages';
 import type { Lang, MessageKey } from '../i18n/messages';
+import { paletteColor } from './protocol';
+import { THEME_COLORS } from '../theme/prefs';
+import type { ThemeName } from '../theme/prefs';
 
 export const TOPOLOGY_KINDS: TopologyNode['kind'][] = ['internal', 'external', 'multicast', 'loopback'];
 
@@ -16,19 +19,28 @@ export function topologyKindLabel(kind: TopologyNode['kind'], lang: Lang = 'zh')
   return translate(lang, TOPOLOGY_KIND_LABEL_KEYS[kind]);
 }
 
-export const TOPOLOGY_KIND_COLORS: Record<TopologyNode['kind'], string> = {
-  internal: '#60a5fa',
-  external: '#f87171',
-  multicast: '#fbbf24',
-  loopback: '#34d399',
+const TOPOLOGY_KIND_PALETTE_INDEX: Record<TopologyNode['kind'], number> = {
+  internal: 0,
+  external: 5,
+  multicast: 2,
+  loopback: 1,
 };
+
+export function topologyKindColor(kind: TopologyNode['kind'], theme: ThemeName = 'dark'): string {
+  return paletteColor(TOPOLOGY_KIND_PALETTE_INDEX[kind], theme);
+}
 
 export function topologyNodeSize(bytes: number, maxBytes: number): number {
   const ratio = maxBytes > 0 ? Math.max(0, bytes) / maxBytes : 0;
   return 18 + Math.round(26 * Math.sqrt(ratio));
 }
 
-export function buildTopologyOption(topology: Topology, lang: Lang = 'zh'): EChartsOption {
+export function buildTopologyOption(
+  topology: Topology,
+  lang: Lang = 'zh',
+  theme: ThemeName = 'dark',
+): EChartsOption {
+  const colors = THEME_COLORS[theme];
   const maxBytes = Math.max(1, ...topology.nodes.map((node) => node.bytes));
   const maxEdgeBytes = Math.max(1, ...topology.edges.map((edge) => edge.bytes));
   const data = topology.nodes.map((node) => ({
@@ -37,7 +49,7 @@ export function buildTopologyOption(topology: Topology, lang: Lang = 'zh'): ECha
     value: node.bytes,
     symbolSize: topologyNodeSize(node.bytes, maxBytes),
     category: TOPOLOGY_KINDS.indexOf(node.kind),
-    itemStyle: { color: TOPOLOGY_KIND_COLORS[node.kind] },
+    itemStyle: { color: topologyKindColor(node.kind, theme) },
   }));
   const links = topology.edges.map((edge) => ({
     source: edge.a,
@@ -57,8 +69,8 @@ export function buildTopologyOption(topology: Topology, lang: Lang = 'zh'): ECha
         data,
         links,
         force: { repulsion: 220, edgeLength: [60, 180], gravity: 0.08 },
-        label: { show: true, position: 'right', color: '#c9d1d9', fontSize: 11 },
-        lineStyle: { color: '#3b4a5c', opacity: 0.7, curveness: 0.1 },
+        label: { show: true, position: 'right', color: colors.text, fontSize: 11 },
+        lineStyle: { color: colors.connector, opacity: 0.7, curveness: 0.1 },
         emphasis: { focus: 'adjacency' },
       },
     ],

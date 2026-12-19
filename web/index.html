@@ -4,6 +4,12 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>acapa</title>
+    <script>
+      // Apply the saved theme before the first paint; the theme provider owns the attribute once the app has loaded.
+      try {
+        if (localStorage.getItem('acapa.theme') === 'light') document.documentElement.dataset.theme = 'light';
+      } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

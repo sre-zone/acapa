@@ -5,11 +5,15 @@ import type { TimelineBucket } from '../../../api/types';
 import { EChart } from '../../../components/EChart';
 import { formatAxisTime, rfc3339ToNs } from '../../../lib/time';
 import { useI18n } from '../../../i18n';
+import { useTheme } from '../../../theme';
+import { THEME_COLORS } from '../../../theme/prefs';
 
 type Mode = 'packets' | 'bytes';
 
 export function TrafficTimeline({ items, loading }: { items: TimelineBucket[]; loading: boolean }) {
   const { t } = useI18n();
+  const { theme } = useTheme();
+  const colors = THEME_COLORS[theme];
   const [mode, setMode] = useState<Mode>('packets');
 
   const option = useMemo<EChartsOption>(() => {
@@ -28,25 +32,25 @@ export function TrafficTimeline({ items, loading }: { items: TimelineBucket[]; l
       xAxis: {
         type: 'category',
         data: labels,
-        axisLabel: { color: '#8b949e', hideOverlap: true },
-        axisLine: { lineStyle: { color: '#2a313a' } },
+        axisLabel: { color: colors.textSecondary, hideOverlap: true },
+        axisLine: { lineStyle: { color: colors.border } },
       },
       yAxis: {
         type: 'value',
-        axisLabel: { color: '#8b949e' },
-        splitLine: { lineStyle: { color: '#21262d' } },
+        axisLabel: { color: colors.textSecondary },
+        splitLine: { lineStyle: { color: colors.borderSubtle } },
       },
       series: [
         {
           name: mode === 'packets' ? t('overview.timeline.seriesPackets') : t('overview.timeline.seriesBytes'),
           type: 'bar',
           data: values,
-          itemStyle: { color: '#3b82f6' },
+          itemStyle: { color: colors.accent },
           barMaxWidth: 18,
         },
       ],
     };
-  }, [items, mode, t]);
+  }, [items, mode, t, theme, colors]);
 
   let body;
   if (loading && items.length === 0) {

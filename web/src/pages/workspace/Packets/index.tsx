@@ -21,6 +21,7 @@ import {
 import { protocolColor } from '../../../lib/protocol';
 import { formatAbsoluteNs, formatRelativeNs, rfc3339ToNs } from '../../../lib/time';
 import { useI18n } from '../../../i18n';
+import { useTheme } from '../../../theme';
 import { FilterBar } from './FilterBar';
 import { PacketDetail } from './PacketDetail';
 import { TimeRangeBrush } from './TimeRangeBrush';
@@ -39,6 +40,7 @@ function triggerDownload(url: string) {
 export default function Packets() {
   const capture = useOutletContext<Capture>();
   const { t } = useI18n();
+  const { theme } = useTheme();
   const [searchParams, setSearchParams] = useSearchParams();
   const query = useMemo(() => parsePacketQuery(searchParams.toString()), [searchParams]);
   const apiParams = useMemo(() => toApiParams(query).toString(), [query]);
@@ -170,7 +172,7 @@ export default function Packets() {
       sorter: true,
       sortOrder: sortOrderFor('protocol'),
       render: (value: string) => (
-        <span style={{ color: protocolColor(value), fontWeight: 500 }}>{value || '—'}</span>
+        <span style={{ color: protocolColor(value, theme), fontWeight: 500 }}>{value || '—'}</span>
       ),
     },
     {
@@ -231,7 +233,7 @@ export default function Packets() {
       )}
       <div className="table-toolbar">
         <div className="table-toolbar-left">
-          <span style={{ color: '#8b949e', fontSize: 13 }}>{t('packets.timeDisplay')}</span>
+          <span style={{ color: 'var(--text-secondary)', fontSize: 13 }}>{t('packets.timeDisplay')}</span>
           <Segmented
             size="small"
             value={timeMode}

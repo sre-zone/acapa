@@ -3,9 +3,11 @@ import type { ConversationStat } from '../../../api/types';
 import { formatBytes, formatCount, ratioPercent } from '../../../lib/format';
 import { protocolColor } from '../../../lib/protocol';
 import { useI18n } from '../../../i18n';
+import { useTheme } from '../../../theme';
 
 export function TopConversations({ items, loading }: { items: ConversationStat[]; loading: boolean }) {
   const { t } = useI18n();
+  const { theme } = useTheme();
   const maxBytes = items.reduce((max, item) => Math.max(max, item.bytes), 0);
 
   let body;
@@ -37,7 +39,7 @@ export function TopConversations({ items, loading }: { items: ConversationStat[]
               {item.b}
             </span>
             <span>
-              <Tag color={protocolColor(item.transport)} style={{ marginInlineEnd: 0 }}>
+              <Tag color={protocolColor(item.transport, theme)} style={{ marginInlineEnd: 0 }}>
                 {item.transport || '—'}
               </Tag>
             </span>

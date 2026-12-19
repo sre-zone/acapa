@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import type { Topology } from '../api/types';
 import {
   buildTopologyOption,
-  TOPOLOGY_KIND_COLORS,
   TOPOLOGY_KIND_LABEL_KEYS,
   TOPOLOGY_KINDS,
+  topologyKindColor,
   topologyKindLabel,
   topologyNodeSize,
 } from './topology';
@@ -29,7 +29,7 @@ describe('topology option builder', () => {
       expect(TOPOLOGY_KIND_LABEL_KEYS[kind]).toBeTruthy();
       expect(topologyKindLabel(kind)).toBeTruthy();
       expect(topologyKindLabel(kind, 'en')).toBeTruthy();
-      expect(TOPOLOGY_KIND_COLORS[kind]).toMatch(/^#[0-9a-f]{6}$/);
+      expect(topologyKindColor(kind)).toMatch(/^#[0-9a-f]{6}$/);
     }
     expect(topologyKindLabel('internal')).toBe('内网');
     expect(topologyKindLabel('internal', 'en')).toBe('Internal');
@@ -54,13 +54,26 @@ describe('topology option builder', () => {
     expect(data[0].category).toBe(0);
     expect(data[1].category).toBe(1);
     expect(data[2].category).toBe(2);
-    expect(data[0].itemStyle.color).toBe(TOPOLOGY_KIND_COLORS.internal);
+    expect(data[0].itemStyle.color).toBe(topologyKindColor('internal'));
     expect(data[0].value).toBeGreaterThan(data[1].value);
     const links = series.links as Array<{ source: string; target: string; value: number }>;
     expect(links).toEqual([
       { source: '10.0.0.1', target: '8.8.8.8', value: 200, lineStyle: expect.objectContaining({ width: expect.any(Number) }) },
       { source: '10.0.0.1', target: '224.0.0.251', value: 90, lineStyle: expect.objectContaining({ width: expect.any(Number) }) },
     ]);
+  });
+
+  it('takes label, edge and node colors from the theme', () => {
+    const dark = (buildTopologyOption(sample).series as Array<Record<string, unknown>>)[0];
+    const light = (buildTopologyOption(sample, 'en', 'light').series as Array<Record<string, unknown>>)[0];
+    expect(dark.label).toMatchObject({ color: '#c9d1d9' });
+    expect(dark.lineStyle).toMatchObject({ color: '#3b4a5c' });
+    expect(light.label).toMatchObject({ color: '#1f2328' });
+    expect(light.lineStyle).toMatchObject({ color: '#9aa7b4' });
+    const darkNodes = dark.data as Array<{ itemStyle: { color: string } }>;
+    const lightNodes = light.data as Array<{ itemStyle: { color: string } }>;
+    expect(lightNodes[0].itemStyle.color).toBe(topologyKindColor('internal', 'light'));
+    expect(lightNodes[0].itemStyle.color).not.toBe(darkNodes[0].itemStyle.color);
   });
 
   it('handles an empty topology', () => {
