@@ -1,14 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Button } from 'antd';
 import type { TreeNode } from '../../../api/types';
-import {
-  allExpandableKeys,
-  ancestorKeys,
-  collapseAllKeys,
-  defaultExpandedKeys,
-  nodeLabel,
-} from '../../../lib/tree';
+import { ancestorKeys, defaultExpandedKeys, nodeLabel } from '../../../lib/tree';
 import { useI18n } from '../../../i18n';
 
 export function ProtocolTree({
@@ -111,14 +104,6 @@ export function ProtocolTree({
     <>
       <div className="panel-header">
         <span>{t('packets.tree.title')}</span>
-        <span style={{ display: 'inline-flex', gap: 6 }}>
-          <Button size="small" onClick={() => setExpanded(allExpandableKeys(root))}>
-            {t('packets.tree.expandAll')}
-          </Button>
-          <Button size="small" onClick={() => setExpanded(collapseAllKeys(root))}>
-            {t('packets.tree.collapseAll')}
-          </Button>
-        </span>
       </div>
       <div className="tree-body">{rows}</div>
     </>

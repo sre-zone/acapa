@@ -133,6 +133,7 @@ test('upload, browse, link tree and hex, and delete a capture', async ({ page })
   const treePanel = page.locator('.tree-panel');
   const hexPanel = page.locator('.hex-panel');
   await expect(treePanel.locator('.tree-row').first()).toBeVisible();
+  await expect(treePanel.locator('.panel-header button')).toHaveCount(0);
   await expect(hexPanel.locator('.hex-byte').first()).toBeVisible();
   const packetsFit = await page.evaluate(() => {
     const content = document.querySelector('.workspace-content') as HTMLElement | null;
@@ -174,9 +175,16 @@ test('upload, browse, link tree and hex, and delete a capture', async ({ page })
   await nav.getByText('协议分层', { exact: true }).click();
   await expect(page).toHaveURL(/\/captures\/\d+\/layers$/);
   await expect(page.locator('.ant-card-head-title', { hasText: '协议分层' })).toBeVisible();
-  const layerRows = page.locator('.packet-table tbody tr.ant-table-row');
+  const layerRows = page.locator('.layer-table tbody tr.ant-table-row');
   await expect(layerRows.first()).toBeVisible();
-  await expect(page.locator('.packet-table')).toContainText('http');
+  await expect(page.locator('.layer-table')).toContainText('http');
+  await page.locator('.layer-table').getByRole('link', { name: 'http', exact: true }).first().click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/packets\?filter=layer%3D%3Dhttp$/);
+  await expect(
+    page.getByPlaceholder('显示过滤器，例如 tcp.port==443 && ip.addr==192.168.1.0/24'),
+  ).toHaveValue('layer==http');
+  await expect(page.getByText('共 35 个包')).toBeVisible();
+  await expect(page.locator('.packet-table tbody tr.ant-table-row')).toHaveCount(35);
 
   await nav.getByText('会话 / 端点', { exact: true }).click();
   await expect(page).toHaveURL(/\/captures\/\d+\/conversations$/);

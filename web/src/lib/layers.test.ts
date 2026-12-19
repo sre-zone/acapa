@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildLayerTree, flattenLayerTree } from './layers';
+import { buildLayerTree, flattenLayerTree, layerFilterExpression, layerPacketsPath } from './layers';
 
 describe('buildLayerTree', () => {
   it('builds parent paths and sorts each level by packets then name', () => {
@@ -42,5 +42,13 @@ describe('buildLayerTree', () => {
       ['tcp', 2],
       ['arp', 1],
     ]);
+  });
+});
+
+describe('layer filter links', () => {
+  it('builds layer filter expressions and packet page paths', () => {
+    expect(layerFilterExpression('http')).toBe('layer==http');
+    expect(layerPacketsPath(7, 'tcp')).toBe('/captures/7/packets?filter=layer%3D%3Dtcp');
+    expect(layerFilterExpression(' ipv6_hopopts ')).toBe('layer==ipv6_hopopts');
   });
 });

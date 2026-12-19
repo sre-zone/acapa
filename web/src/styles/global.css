@@ -70,6 +70,15 @@ a:hover {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
 }
 
+.layer-link {
+  color: #c9d1d9;
+}
+
+.layer-link:hover {
+  color: #60a5fa;
+  text-decoration: none;
+}
+
 .page {
   width: 100%;
   min-width: 0;

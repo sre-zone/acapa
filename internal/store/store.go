@@ -26,6 +26,7 @@ import (
 	"context"
 	"database/sql"
 	"database/sql/driver"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/netip"
@@ -42,6 +43,7 @@ import (
 func init() {
 	sqlite.MustRegisterDeterministicScalarFunction("acapa_ip_in_cidr", 2, ipInCIDR)
 	sqlite.MustRegisterDeterministicScalarFunction("acapa_regexp", 2, regexMatches)
+	sqlite.MustRegisterDeterministicScalarFunction("acapa_has_layer", 2, hasLayer)
 }
 
 var (
@@ -86,6 +88,27 @@ func regexMatches(_ *sqlite.FunctionContext, args []driver.Value) (driver.Value,
 	}
 	if re.MatchString(text) {
 		return int64(1), nil
+	}
+	return int64(0), nil
+}
+
+func hasLayer(_ *sqlite.FunctionContext, args []driver.Value) (driver.Value, error) {
+	layersText, ok := args[0].(string)
+	if !ok {
+		return int64(0), nil
+	}
+	layer, ok := args[1].(string)
+	if !ok {
+		return int64(0), nil
+	}
+	var layers []string
+	if err := json.Unmarshal([]byte(layersText), &layers); err != nil {
+		return int64(0), nil
+	}
+	for _, item := range layers {
+		if strings.EqualFold(item, layer) {
+			return int64(1), nil
+		}
 	}
 	return int64(0), nil
 }

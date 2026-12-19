@@ -44,7 +44,18 @@ func seedQueryPackets(t *testing.T, s *Store) (*model.Capture, time.Time) {
 		at := ts.Add(offset)
 		p.Timestamp = model.NewNanoTime(at)
 		p.TSNs = model.Int64(at.UnixNano())
-		p.Layers = []string{"eth", "ipv4"}
+		if p.Layers == nil {
+			switch p.Protocol {
+			case "HTTP":
+				p.Layers = []string{"eth", "ipv4", "tcp", "http"}
+			case "DNS":
+				p.Layers = []string{"eth", "ipv4", "udp", "dns"}
+			case "TLS":
+				p.Layers = []string{"eth", "ipv4", "tcp", "tls"}
+			default:
+				p.Layers = []string{"eth", "ipv4"}
+			}
+		}
 		return PacketRow{Packet: p, Tree: []byte(`{"name":"Frame","offset":0,"length":0}`), Raw: raw}
 	}
 	rows := []PacketRow{
@@ -150,6 +161,11 @@ func TestListPacketsFilterExpressions(t *testing.T) {
 		{"dns.qry.name matches \"^example\\.com$\" || info matches \"client hello\"", []int64{4}},
 		{"not (info matches \"^GET\")", []int64{2, 3, 4}},
 		{"eth.addr == AA:BB:CC:DD:EE:FF", []int64{2}},
+		{"layer == tcp", []int64{1, 2, 4}},
+		{"layer == HTTP", []int64{1, 2}},
+		{"layer == dns", []int64{3}},
+		{"layer != dns", []int64{1, 2, 4}},
+		{"layer == eth", []int64{1, 2, 3, 4}},
 		{"(tcp && tcp.port==80) || dns", []int64{1, 2, 3}},
 		{"ip.addr==10.0.0.0/24 && !tcp.port==80", []int64{4}},
 	}
@@ -288,6 +304,19 @@ func TestStreamPackets(t *testing.T) {
 	}
 	if err := s.StreamPackets(ctx, 999, model.PacketFilter{}, func(model.Packet, []byte) error { return nil }); !errors.Is(err, ErrNotFound) {
 		t.Errorf("stream missing capture error = %v, want ErrNotFound", err)
+	}
+}
+
+func TestLayerSQLFunction(t *testing.T) {
+	s := newTestStore(t)
+	var matched, mismatch, invalid, nullLayers int64
+	err := s.db.QueryRow(`SELECT acapa_has_layer('["eth","ipv4","tcp"]', 'TCP'), acapa_has_layer('["eth"]', 'tcp'), acapa_has_layer('not-json', 'tcp'), acapa_has_layer(NULL, 'tcp')`).
+		Scan(&matched, &mismatch, &invalid, &nullLayers)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if matched != 1 || mismatch != 0 || invalid != 0 || nullLayers != 0 {
+		t.Errorf("acapa_has_layer results = matched %d mismatch %d invalid %d null %d; want 1 0 0 0", matched, mismatch, invalid, nullLayers)
 	}
 }
 

@@ -2332,3 +2332,20 @@ TCP 异常以方向流 `(src_ip, src_port, dst_ip, dst_port)` 为状态单位，
 - `web/src/i18n/messages.ts` 新增 `status.ready`（中文“就绪”、英文“Ready”）。
 - `web/src/pages/CapturesPage/CapturesTable.tsx` 的 `StatusCell` 增加 `case 'completed'` 返回 `<Tag color="success">{t('status.ready')}</Tag>`；既有 `processing` 进度条与 `failed` 错误标签保持不变。
 - 验收：e2e 中文上传用例断言完成行显示“就绪”，英文语言切换用例断言显示“Ready”；`npm run build` 通过；Vitest 26 文件/108 测试通过；相关 Playwright 用例 2/2 通过。
+
+### 17.50 协议分层跳转过滤与移除展开/收起按钮
+
+本阶段为协议分层页面增加层级下钻：点击某个协议层（层链接或整行）跳转到数据包页面，并携带 `filter=layer==<层>` 过滤表达式展示该层相关数据包；同时移除协议树面板的“全部展开/全部折叠”按钮，仅保留节点折叠箭头交互。**仅新增显示过滤字段与前端导航，不改数据库结构/外部 API 契约**；无鉴权。
+
+#### 17.50.1 显示过滤器与 SQLite 函数（`internal/filter`、`internal/store`）
+
+- `internal/store/store.go` 注册确定性标量函数 `acapa_has_layer(layers_json, layer)`：解析 packets.layers 的 JSON 数组，忽略大小写匹配层缩写；非字符串/非法 JSON/NULL 返回 0。
+- `internal/filter/filter.go` 新增 `layer` 字段比较：`layer == <name>` 生成 `acapa_has_layer(layers, ?)`，`layer != <name>` 生成 `NOT acapa_has_layer(layers, ?)`；值 trim+小写，拒绝空值、超过 64 字节及除 `==`/`!=` 外的操作符。
+- 测试：`filter_test.go` 增加 `layer == tcp`、`layer != IPV6` 与非法规格断言；`packet_query_test.go` 为测试种子写入真实层列表（HTTP: eth/ipv4/tcp/http、DNS: eth/ipv4/udp/dns、TLS: eth/ipv4/tcp/tls），断言 `layer == tcp/http/dns/eth`、`layer != dns` 过滤结果，并新增 `TestLayerSQLFunction`。
+
+#### 17.50.2 前端跳转与协议树按钮清理（`web/src`）
+
+- `web/src/lib/layers.ts` 新增 `layerFilterExpression(layer)`（`layer==<layer>`）与 `layerPacketsPath(captureId, layer)`（`/captures/<id>/packets?filter=layer%3D%3D<layer>`），配 `layers.test.ts`。
+- `Layers/index.tsx`：协议层名称渲染为 `<Link class="layer-link">`（点击阻止冒泡由 Link 自身导航），整行通过 `onRow` 点击同样调用 `navigate(layerPacketsPath(capture.id, row.layer))`，表格加 `layer-table` 类；数据包页 FILTER 输入框自动显示 `layer==<层>` 并返回对应过滤结果。`.layer-link` 样式保持文本色并在 hover 变蓝。
+- `Packets/ProtocolTree.tsx` 移除面板头部的“全部展开/全部折叠”按钮、`Button` 与相关工具导入；面板仅保留标题与节点自身折叠箭头；移除未使用的 `packets.tree.expandAll`/`collapseAll` 中英文文案。
+- 验收：e2e 用例 1 断言协议树头部无按钮；在协议分层页点击 `http` 层链接后断言 URL 为 `/captures/<id>/packets?filter=layer%3D%3Dhttp`、FILTER 输入框值为 `layer==http`、显示“共 35 个包”且列表 35 行；`npm run build` 通过；Vitest 26 文件/109 测试通过；`go test ./...` 全部通过；相关 Playwright 用例通过。

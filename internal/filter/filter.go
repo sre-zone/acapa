@@ -366,6 +366,8 @@ func compileComparison(field, op string, value string, quoted bool) (condition, 
 		return compileStringComparison("dst_mac", op, macComparisonValue(op, value), false, true, quoted)
 	case "eth.addr":
 		return compileMultiString([]string{"src_mac", "dst_mac"}, op, strings.ToLower(value), true)
+	case "layer":
+		return compileLayerComparison(op, value)
 	case "tcp.port", "udp.port", "port":
 		return compilePortComparison([]string{"src_port", "dst_port"}, op, value, quoted)
 	case "tcp.srcport", "udp.srcport", "src_port":
@@ -386,6 +388,24 @@ func compileComparison(field, op string, value string, quoted bool) (condition, 
 		return compileStringComparison(field.column, op, value, field.nocase, field.contains, quoted)
 	}
 	return condition{}, fmt.Errorf("invalid filter: unknown field %q", field)
+}
+
+func compileLayerComparison(op, value string) (condition, error) {
+	layer := strings.ToLower(strings.TrimSpace(value))
+	if layer == "" {
+		return condition{}, fmt.Errorf("invalid filter: layer must not be empty")
+	}
+	if len(layer) > 64 {
+		return condition{}, fmt.Errorf("invalid filter: layer is longer than 64 bytes")
+	}
+	switch op {
+	case "==":
+		return condition{sql: "acapa_has_layer(layers, ?)", args: []any{layer}}, nil
+	case "!=":
+		return condition{sql: "NOT acapa_has_layer(layers, ?)", args: []any{layer}}, nil
+	default:
+		return condition{}, fmt.Errorf("invalid filter: operator %q is not supported for layer", op)
+	}
 }
 
 func compileIPComparison(cols []string, op, value string) (condition, error) {

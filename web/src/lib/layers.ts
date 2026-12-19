@@ -50,3 +50,12 @@ export function flattenLayerTree(nodes: LayerNode[], depth = 0): FlatLayerNode[]
   }
   return out;
 }
+
+export function layerFilterExpression(layer: string): string {
+  return `layer==${layer.trim()}`;
+}
+
+export function layerPacketsPath(captureId: number, layer: string): string {
+  const params = new URLSearchParams({ filter: layerFilterExpression(layer) });
+  return `/captures/${captureId}/packets?${params.toString()}`;
+}

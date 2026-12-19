@@ -2,18 +2,19 @@ import { useMemo } from 'react';
 import { Alert, Card, Empty, Spin, Table } from 'antd';
 import type { TableProps } from 'antd';
 import { useQuery } from '@tanstack/react-query';
-import { useOutletContext } from 'react-router';
+import { Link, useNavigate, useOutletContext } from 'react-router';
 import { errorMessage } from '../../../api/client';
 import { isActiveStatus } from '../../../api/hooks';
 import { getLayerStats } from '../../../api/stats';
 import type { Capture } from '../../../api/types';
 import { formatBytes, formatCount, formatPercent } from '../../../lib/format';
-import { buildLayerTree, flattenLayerTree, type FlatLayerNode } from '../../../lib/layers';
+import { buildLayerTree, flattenLayerTree, layerPacketsPath, type FlatLayerNode } from '../../../lib/layers';
 import { useI18n } from '../../../i18n';
 
 export default function Layers() {
   const capture = useOutletContext<Capture>();
   const { t } = useI18n();
+  const navigate = useNavigate();
   const layersQuery = useQuery({
     queryKey: ['stats', 'layers', capture.id],
     queryFn: () => getLayerStats(capture.id),
@@ -31,7 +32,13 @@ export default function Layers() {
       render: (_, row) => (
         <span style={{ paddingLeft: row.depth * 18 }}>
           <span style={{ color: '#8b949e', marginRight: 6 }}>{row.depth === 0 ? '■' : '└'}</span>
-          <span className="mono">{row.layer}</span>
+          <Link
+            to={layerPacketsPath(capture.id, row.layer)}
+            className="layer-link mono"
+            onClick={(event) => event.stopPropagation()}
+          >
+            {row.layer}
+          </Link>
         </span>
       ),
     },
@@ -88,11 +95,15 @@ export default function Layers() {
       <Table<FlatLayerNode>
         rowKey="key"
         size="small"
-        className="packet-table"
+        className="packet-table layer-table"
         columns={columns}
         dataSource={rows}
         pagination={false}
         scroll={{ x: 900 }}
+        onRow={(row) => ({
+          onClick: () => navigate(layerPacketsPath(capture.id, row.layer)),
+          style: { cursor: 'pointer' },
+        })}
       />
     );
   }
