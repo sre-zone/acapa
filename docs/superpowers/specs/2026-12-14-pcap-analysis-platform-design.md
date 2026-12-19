@@ -111,7 +111,7 @@ acapa serve [--addr ADDR] [--data-dir DIR] [--max-upload-size SIZE] [--config FI
 | `upload.max_size` | `--max-upload-size` | `ACAPA_UPLOAD_MAX_SIZE` | `2GiB` | 单个上传文件上限；支持 `500MiB`、`2GiB` 这类写法，纯数字按字节计 |
 
 - **优先级**：flag > 环境变量 > 配置文件 > 默认值。
-- **配置文件**：`--config` 指定；未指定时依次查找 `./acapa.yaml`、`$HOME/.acapa.yaml`，找不到不报错。
+- **配置文件**：`--config` 指定；未指定时依次查找 `./acapa.yaml`、`$HOME/.acapa.yaml`，找不到不报错。仓库根目录提供 `config.yaml` 作为默认示例配置（取值与内置默认值一致，含各配置项的 flag 与环境变量注释），可通过 `acapa serve --config config.yaml` 使用，也可复制为 `acapa.yaml` 后自动加载。
 - **默认只监听回环地址**：首期没有鉴权，需要外部访问时显式设置 `--addr 0.0.0.0:8080`。
 - **数据目录布局**：`{data.dir}/acapa.db`、`{data.dir}/uploads/`、`{data.dir}/tmp/`，启动时不存在则创建。
 
