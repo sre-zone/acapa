@@ -1,7 +1,9 @@
 .PHONY: build test vet run web web-install dev clean
 
 build: web
+	mkdir -p bin
 	go build -o bin/acapa .
+	cp config.yaml bin/config.yaml
 
 test: web-install
 	go test ./...
