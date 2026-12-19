@@ -1,4 +1,4 @@
-# acapa 默认示例配置文件（配置项取值与程序内置默认值一致）
+# acapa 默认示例配置文件（除 server.addr 外，其余取值与程序内置默认值一致）
 #
 # 使用方式：
 #   acapa serve --config config.yaml
@@ -7,9 +7,9 @@
 
 server:
   # HTTP 监听地址
-  # flag: --addr    环境变量: ACAPA_SERVER_ADDR    默认值: 127.0.0.1:8080
-  # 默认只监听回环地址；当前没有鉴权，如需外部访问请显式改为 0.0.0.0:8080
-  addr: "127.0.0.1:8080"
+  # flag: --addr    环境变量: ACAPA_SERVER_ADDR    程序内置默认值: 127.0.0.1:8080
+  # 示例值监听所有网卡；当前没有鉴权，请仅在可信网络使用或配合防火墙限制访问
+  addr: "0.0.0.0:8080"
 
 data:
   # 运行数据目录：acapa.db、uploads/、tmp/ 都保存在此目录下
