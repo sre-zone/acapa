@@ -2067,8 +2067,8 @@ test('build tcpdump commands in the frontend generator', async ({ page }) => {
   await expect(guide).toContainText('参数详细说明');
   await expect(guide).toContainText("-i any -nn 'udp port 53'");
   await expect(guide).toContainText('-w <file>');
-  await expect(guide.locator('.tcpdump-example')).toHaveCount(4);
-  await expect(guide.locator('.tcpdump-param-row:not(.header)')).toHaveCount(14);
+  await expect(guide.locator('.tcpdump-example')).toHaveCount(5);
+  await expect(guide.locator('.tcpdump-param-row:not(.header)')).toHaveCount(24);
 
   await page.getByLabel('网卡接口').fill('eth0');
   await page.getByRole('combobox', { name: '详细程度' }).click();
@@ -2115,4 +2115,39 @@ test('build tcpdump commands in the frontend generator', async ({ page }) => {
   await expect(command).toHaveText('tcpdump -i any -nn');
   await page.getByLabel('网卡接口').fill('eth0');
   await expect(command).toHaveText('tcpdump -i eth0 -nn');
+
+  await page.getByRole('button', { name: '重置' }).click();
+  await expect(command).toHaveText('tcpdump -i any -nn');
+  await page.getByRole('combobox', { name: '时间戳格式' }).click();
+  for (let i = 0; i < 4; i += 1) await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await page.getByLabel('显示链路层头 (-e)').check();
+  await page.getByLabel('精简输出 (-q)').check();
+  await page.getByLabel('绝对 TCP 序列号 (-S)').check();
+  await page.getByLabel('不校验校验和 (-K)').check();
+  await page.getByLabel('逐包写入 (-U)').check();
+  await page.getByLabel('纳秒时间戳 (--time-stamp-precision=nano)').check();
+  await page.getByLabel('抓包数量 (-c)').fill('10');
+  await page.getByLabel('保存到文件 (-w)').fill('capture.pcap');
+  await page.locator('.advanced-options summary').click();
+  await page.getByLabel('捕获缓冲区 (-B KiB)').fill('4096');
+  await page.getByLabel('降权用户 (-Z)').fill('nobody');
+  await page.getByRole('combobox', { name: '文件轮转' }).click();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await page.getByLabel('轮转阈值').fill('100');
+  await page.getByLabel('保留文件数 (-W)').fill('5');
+  await expect(command).toHaveText(
+    'tcpdump -i any -nn -tttt --time-stamp-precision=nano -e -q -S -K -c 10 -B 4096 -Z nobody -U -w capture.pcap -C 100 -W 5',
+  );
+
+  await page.getByLabel('读取文件 (-r)').fill('capture file.pcap');
+  await expect(command).toHaveText(
+    "tcpdump -r 'capture file.pcap' -nn -tttt --time-stamp-precision=nano -e -q -S -K -c 10 -U -w capture.pcap -C 100 -W 5",
+  );
+  await expect(page.getByLabel('网卡接口')).toBeDisabled();
+  await expect(page.getByLabel('关闭混杂模式 (-p)')).toBeDisabled();
+
+  await page.getByRole('button', { name: '重置' }).click();
+  await expect(command).toHaveText('tcpdump -i any -nn');
 });

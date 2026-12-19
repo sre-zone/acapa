@@ -1,21 +1,35 @@
 export type TcpdumpResolution = 'default' | 'n' | 'nn';
 export type TcpdumpVerbose = '' | 'v' | 'vv' | 'vvv';
+export type TcpdumpTimestampFormat = '' | 't' | 'tt' | 'ttt' | 'tttt' | 'ttttt';
 export type TcpdumpPayload = 'none' | 'X' | 'A';
 export type TcpdumpDirection = '' | 'src' | 'dst';
 export type TcpdumpOperator = 'and' | 'or';
+export type TcpdumpRotationMode = '' | 'C' | 'G';
 
 export const TCPDUMP_PROTOCOLS = ['tcp', 'udp', 'icmp', 'icmp6', 'arp', 'ip', 'ip6', 'sctp'] as const;
 
 export interface TcpdumpOptions {
   interfaceName: string;
+  readFile: string;
   resolution: TcpdumpResolution;
   verbose: TcpdumpVerbose;
-  timestamp: boolean;
+  timestampFormat: TcpdumpTimestampFormat;
+  nanoTimestamp: boolean;
+  showLinkHeader: boolean;
+  quickOutput: boolean;
+  absoluteSeq: boolean;
+  noChecksum: boolean;
+  packetBuffered: boolean;
   noPromiscuous: boolean;
   payload: TcpdumpPayload;
   snaplen: string;
   count: string;
+  bufferSize: string;
+  dropUser: string;
   writeFile: string;
+  rotationMode: TcpdumpRotationMode;
+  rotationValue: string;
+  rotationFiles: string;
   protocol: string;
   host: string;
   hostDirection: TcpdumpDirection;
@@ -27,14 +41,26 @@ export interface TcpdumpOptions {
 
 export const DEFAULT_TCPDUMP_OPTIONS: TcpdumpOptions = {
   interfaceName: 'any',
+  readFile: '',
   resolution: 'nn',
   verbose: '',
-  timestamp: false,
+  timestampFormat: '',
+  nanoTimestamp: false,
+  showLinkHeader: false,
+  quickOutput: false,
+  absoluteSeq: false,
+  noChecksum: false,
+  packetBuffered: false,
   noPromiscuous: false,
   payload: 'none',
   snaplen: '',
   count: '',
+  bufferSize: '',
+  dropUser: '',
   writeFile: '',
+  rotationMode: '',
+  rotationValue: '',
+  rotationFiles: '',
   protocol: '',
   host: '',
   hostDirection: '',
@@ -103,19 +129,42 @@ export function buildTcpdumpFilter(options: TcpdumpOptions): string {
 
 export function buildTcpdumpCommand(options: TcpdumpOptions): string {
   const args = ['tcpdump'];
-  const iface = options.interfaceName.trim();
-  if (iface) args.push('-i', shellQuote(iface));
+  const readFile = options.readFile.trim();
+  if (readFile) {
+    args.push('-r', shellQuote(readFile));
+  } else {
+    const iface = options.interfaceName.trim();
+    if (iface) args.push('-i', shellQuote(iface));
+  }
   if (options.resolution === 'n' || options.resolution === 'nn') args.push(`-${options.resolution}`);
   if (options.verbose) args.push(`-${options.verbose}`);
-  if (options.timestamp) args.push('-tttt');
-  if (options.noPromiscuous) args.push('-p');
+  if (options.timestampFormat) args.push(`-${options.timestampFormat}`);
+  if (options.nanoTimestamp) args.push('--time-stamp-precision=nano');
+  if (options.showLinkHeader) args.push('-e');
+  if (options.quickOutput) args.push('-q');
+  if (options.absoluteSeq) args.push('-S');
+  if (options.noChecksum) args.push('-K');
+  if (!readFile && options.noPromiscuous) args.push('-p');
   if (options.payload !== 'none') args.push(`-${options.payload}`);
   const snaplen = options.snaplen.trim();
   if (snaplen) args.push('-s', shellQuote(snaplen));
   const count = options.count.trim();
   if (count) args.push('-c', shellQuote(count));
+  if (!readFile) {
+    const bufferSize = options.bufferSize.trim();
+    if (bufferSize) args.push('-B', shellQuote(bufferSize));
+    const dropUser = options.dropUser.trim();
+    if (dropUser) args.push('-Z', shellQuote(dropUser));
+  }
+  if (options.packetBuffered) args.push('-U');
   const writeFile = options.writeFile.trim();
   if (writeFile) args.push('-w', shellQuote(writeFile));
+  if (writeFile && options.rotationMode) {
+    const rotationValue = options.rotationValue.trim();
+    if (rotationValue) args.push(`-${options.rotationMode}`, shellQuote(rotationValue));
+    const rotationFiles = options.rotationFiles.trim();
+    if (rotationValue && rotationFiles) args.push('-W', shellQuote(rotationFiles));
+  }
   const filter = buildTcpdumpFilter(options);
   if (filter) args.push(shellQuote(filter));
   return args.join(' ');

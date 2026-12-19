@@ -1196,3 +1196,27 @@ a:hover {
     font-weight: 500;
   }
 }
+
+.advanced-options {
+  margin-top: 2px;
+  padding-top: 10px;
+  border-top: 1px solid #21262d;
+}
+
+.advanced-options summary {
+  cursor: pointer;
+  user-select: none;
+  font-size: 13px;
+  font-weight: 500;
+  color: #c9d1d9;
+}
+
+.advanced-options[open] summary {
+  margin-bottom: 12px;
+}
+
+.rotation-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(130px, 100%), 1fr));
+  gap: 8px 12px;
+}

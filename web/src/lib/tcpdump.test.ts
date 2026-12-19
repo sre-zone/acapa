@@ -83,7 +83,7 @@ describe('tcpdump command builder', () => {
         interfaceName: 'eth0',
         resolution: 'n',
         verbose: 'vv',
-        timestamp: true,
+        timestampFormat: 'tttt',
         noPromiscuous: true,
         payload: 'X',
         snaplen: '128',
@@ -105,5 +105,89 @@ describe('tcpdump command builder', () => {
     expect(buildTcpdumpCommand(options({ interfaceName: '', resolution: 'default', customFilter: 'tcp[tcpflags] & tcp-syn != 0' }))).toBe(
       "tcpdump 'tcp[tcpflags] & tcp-syn != 0'",
     );
+  });
+
+  it('supports timestamp formats and nanosecond precision', () => {
+    const formats = [
+      ['t', '-t'],
+      ['tt', '-tt'],
+      ['ttt', '-ttt'],
+      ['tttt', '-tttt'],
+      ['ttttt', '-ttttt'],
+    ] as const;
+    for (const [format, flag] of formats) {
+      expect(buildTcpdumpCommand(options({ interfaceName: '', resolution: 'default', timestampFormat: format }))).toBe(
+        `tcpdump ${flag}`,
+      );
+    }
+    expect(
+      buildTcpdumpCommand(
+        options({ interfaceName: '', resolution: 'default', timestampFormat: 'tttt', nanoTimestamp: true }),
+      ),
+    ).toBe('tcpdump -tttt --time-stamp-precision=nano');
+  });
+
+  it('supports additional display and capture options', () => {
+    expect(
+      buildTcpdumpCommand(
+        options({
+          interfaceName: 'eth0',
+          showLinkHeader: true,
+          quickOutput: true,
+          absoluteSeq: true,
+          noChecksum: true,
+          packetBuffered: true,
+          bufferSize: '4096',
+          dropUser: 'nobody',
+          snaplen: '128',
+          count: '100',
+          writeFile: 'capture.pcap',
+        }),
+      ),
+    ).toBe('tcpdump -i eth0 -nn -e -q -S -K -s 128 -c 100 -B 4096 -Z nobody -U -w capture.pcap');
+  });
+
+  it('supports reading a capture file and ignores live-only options', () => {
+    expect(
+      buildTcpdumpCommand(
+        options({
+          interfaceName: 'eth0',
+          readFile: 'capture file.pcap',
+          resolution: 'nn',
+          noPromiscuous: true,
+          bufferSize: '4096',
+          dropUser: 'nobody',
+          protocol: 'tcp',
+          port: '443',
+        }),
+      ),
+    ).toBe("tcpdump -r 'capture file.pcap' -nn 'tcp and port 443'");
+  });
+
+  it('supports file rotation only when writing a capture file', () => {
+    expect(
+      buildTcpdumpCommand(
+        options({
+          interfaceName: 'eth0',
+          writeFile: 'capture.pcap',
+          rotationMode: 'C',
+          rotationValue: '100',
+          rotationFiles: '5',
+        }),
+      ),
+    ).toBe('tcpdump -i eth0 -nn -w capture.pcap -C 100 -W 5');
+    expect(
+      buildTcpdumpCommand(
+        options({
+          interfaceName: 'eth0',
+          writeFile: 'capture.pcap',
+          rotationMode: 'G',
+          rotationValue: '60',
+        }),
+      ),
+    ).toBe('tcpdump -i eth0 -nn -w capture.pcap -G 60');
+    expect(
+      buildTcpdumpCommand(options({ rotationMode: 'C', rotationValue: '100', rotationFiles: '5' })),
+    ).toBe('tcpdump -i any -nn');
   });
 });

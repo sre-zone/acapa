@@ -2213,3 +2213,26 @@ TCP 异常以方向流 `(src_ip, src_port, dst_ip, dst_port)` 为状态单位，
 - 构建产物按路由与共享依赖自动分包：最大 chunk 为 ECharts 约 1.12MB（gzip 约 371kB），主入口约 677kB，各页面/组件 chunk 均远低于 2500kB；`internal/webui` 的 `//go:embed all:dist` 与 SPA handler 直接服务全部分包资源，无需后端改动。
 - pnpm 9.15.1 在 Node 26 下调用其内部 `url.parse()` 触发 DEP0169；`web/package.json` 增加 `packageManager: pnpm@12.30.1`，由 corepack 自动使用已修复该问题的 pnpm 12（不再调用弃用的 `url.parse`），`Makefile` 保持普通 `pnpm install --frozen-lockfile`，不通过 `NODE_OPTIONS` 屏蔽警告；`pnpm-lock.yaml` 由 pnpm 12 追加 `packageManagerDependencies`（锁定 pnpm 12.30.1 及可选二进制包）且保持 `lockfileVersion: '9.0'`。首次使用新版本时 corepack 会下载一次 pnpm 二进制并缓存。
 - 验证：`make build`（`pnpm install --frozen-lockfile` → `tsc --noEmit && vite build` → `go build`）无 chunk 大小警告与 DEP0169 警告；`go test ./internal/webui/...` 通过；Vitest 26 文件/105 测试通过；Playwright 29/29 通过。
+
+### 17.40 TCPDUMP 生成器捕获参数扩展
+
+本阶段在 TCPDUMP 命令生成器“捕获参数”中补充常用显示、抓包与文件轮转参数，并将时间戳升级为格式选择；仍为纯前端实现，不改后端/API。无鉴权。
+
+#### 17.40.1 构建库与命令顺序（`web/src/lib/tcpdump.ts`）
+
+- `TcpdumpOptions` 新增：`readFile`、`timestampFormat`（`''/t/tt/ttt/tttt/ttttt`，替代原布尔 `timestamp`）、`nanoTimestamp`、`showLinkHeader`、`quickOutput`、`absoluteSeq`、`noChecksum`、`packetBuffered`、`bufferSize`、`dropUser`、`rotationMode`（`''/C/G`）、`rotationValue`、`rotationFiles`；默认值保持 `tcpdump -i any -nn`。
+- `buildTcpdumpCommand` 顺序：`-r` 或 `-i` → `-n/-nn` → `-v...` → `-t...` → `--time-stamp-precision=nano` → `-e`/`-q`/`-S`/`-K` → `-p`（实时抓包）→ `-X/-A` → `-s` → `-c` → `-B`/`-Z`（实时抓包）→ `-U` → `-w` → `-C/-G`/`-W`（仅当设置 `-w` 时）→ 过滤表达式；所有路径/用户/过滤参数均经 `shellQuote`。
+- 填写 `readFile` 时使用 `-r <file>` 并忽略 `-i`、`-p`、`-B`、`-Z`；轮转参数仅在存在 `writeFile` 且填写阈值时输出（`-W` 需同时有轮转方式与阈值）。
+- `tcpdump.test.ts` 新增 4 个测试：时间戳格式与纳秒精度、附加显示/抓包选项、读取文件忽略实时参数、文件轮转条件与 `-C/-G/-W` 输出；既有测试同步改用 `timestampFormat`（Vitest 26 文件/109 测试）。
+
+#### 17.40.2 页面、校验与教程更新（`web/src/pages/workspace/Tools/Tcpdump/index.tsx`、`web/src/styles/global.css`、`web/src/i18n/messages.ts`）
+
+- 主表单：网卡接口与保存文件改为双列；“时间戳格式”下拉替换原 `-tttt` 复选框；新增复选框 `-e`、`-q`、`-S`、`-K`、`-U`、`-p`、纳秒时间戳。
+- 新增折叠的“高级选项（-r、-B、-Z、文件轮转）”`<details>`：读取文件（含忽略实时参数提示）、捕获缓冲区（`-B KiB`）、降权用户（`-Z`）、文件轮转（方式 `none/C/G`、阈值、保留文件数 `-W`）；选择读取文件时禁用网卡接口、`-p`、`-B`、`-Z`；轮转缺少 `-w`、阈值为空/0、保留文件数非法时显示校验错误；切换为“不轮转”清空轮转值。
+- 教程“参数详细说明”扩展到 24 行并新增 `-r`、`-e`、`-q`、`-S`、`-K`、`-U`、`-B`、`-Z`、`--time-stamp-precision=nano`、`-C/-G/-W` 说明，时间戳行更新为五种格式；常用示例新增第 5 条“从 pcap 文件读取并过滤”；教程文案补充 `-r` 离线过滤说明；中英文文案同步。
+- 样式新增 `.advanced-options`、`.rotation-grid`，两张主卡片仍保持等高（桌面实测 472px）。
+
+#### 17.40.3 验收与验证（`web/e2e/acceptance.spec.ts`）
+
+- 第 29 个 Playwright 用例扩展：教程示例改为 5 条、参数表改为 24 行；追加生成全新选项组合（`-tttt`、`--time-stamp-precision=nano`、`-e -q -S -K -U`、`-c 10 -B 4096 -Z nobody -w capture.pcap -C 100 -W 5`），再填写读取文件 `capture file.pcap` 断言命令使用 `-r` 且不包含 `-i/-B/-Z`、网卡与 `-p` 被禁用，最后重置恢复默认。
+- 验证：`npm run build` 通过；Vitest 26 文件/109 测试通过；Playwright 29/29 通过（布局验收仍覆盖工具页桌面与移动视口无横向溢出）。

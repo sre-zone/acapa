@@ -14,6 +14,8 @@ import type {
   TcpdumpOptions,
   TcpdumpPayload,
   TcpdumpResolution,
+  TcpdumpRotationMode,
+  TcpdumpTimestampFormat,
   TcpdumpVerbose,
 } from '../../../../lib/tcpdump';
 
@@ -36,18 +38,45 @@ const GUIDE_EXAMPLES: Array<{ labelKey: MessageKey; command: string }> = [
     command: "tcpdump -i any -nn 'tcp[tcpflags] & tcp-syn != 0'",
   },
   { labelKey: 'tools.tcpdump.guide.example.save', command: 'tcpdump -i any -nn -s 0 -w capture.pcap' },
+  { labelKey: 'tools.tcpdump.guide.example.read', command: "tcpdump -r capture.pcap -nn 'tcp port 443'" },
 ];
 
 const GUIDE_PARAMS: Array<{ flag: string; nameKey: MessageKey; descKey: MessageKey }> = [
   { flag: '-i <interface>', nameKey: 'tools.tcpdump.interface', descKey: 'tools.tcpdump.guide.param.interface' },
+  { flag: '-r <file>', nameKey: 'tools.tcpdump.readFile', descKey: 'tools.tcpdump.guide.param.readFile' },
   { flag: '-n / -nn', nameKey: 'tools.tcpdump.resolution', descKey: 'tools.tcpdump.guide.param.resolution' },
   { flag: '-v / -vv / -vvv', nameKey: 'tools.tcpdump.verbose', descKey: 'tools.tcpdump.guide.param.verbose' },
-  { flag: '-tttt', nameKey: 'tools.tcpdump.timestamp', descKey: 'tools.tcpdump.guide.param.timestamp' },
+  {
+    flag: '-t / -tt / -ttt / -tttt / -ttttt',
+    nameKey: 'tools.tcpdump.timestamp',
+    descKey: 'tools.tcpdump.guide.param.timestamp',
+  },
+  {
+    flag: '--time-stamp-precision=nano',
+    nameKey: 'tools.tcpdump.nanoTimestamp',
+    descKey: 'tools.tcpdump.guide.param.nanoTimestamp',
+  },
+  {
+    flag: '-e',
+    nameKey: 'tools.tcpdump.showLinkHeader',
+    descKey: 'tools.tcpdump.guide.param.showLinkHeader',
+  },
+  { flag: '-q', nameKey: 'tools.tcpdump.quickOutput', descKey: 'tools.tcpdump.guide.param.quickOutput' },
+  { flag: '-S', nameKey: 'tools.tcpdump.absoluteSeq', descKey: 'tools.tcpdump.guide.param.absoluteSeq' },
+  { flag: '-K', nameKey: 'tools.tcpdump.noChecksum', descKey: 'tools.tcpdump.guide.param.noChecksum' },
+  {
+    flag: '-U',
+    nameKey: 'tools.tcpdump.packetBuffered',
+    descKey: 'tools.tcpdump.guide.param.packetBuffered',
+  },
   { flag: '-p', nameKey: 'tools.tcpdump.noPromiscuous', descKey: 'tools.tcpdump.guide.param.noPromiscuous' },
   { flag: '-X / -A', nameKey: 'tools.tcpdump.payload', descKey: 'tools.tcpdump.guide.param.payload' },
   { flag: '-s <snaplen>', nameKey: 'tools.tcpdump.snaplen', descKey: 'tools.tcpdump.guide.param.snaplen' },
   { flag: '-c <count>', nameKey: 'tools.tcpdump.count', descKey: 'tools.tcpdump.guide.param.count' },
+  { flag: '-B <KiB>', nameKey: 'tools.tcpdump.bufferSize', descKey: 'tools.tcpdump.guide.param.bufferSize' },
+  { flag: '-Z <user>', nameKey: 'tools.tcpdump.dropUser', descKey: 'tools.tcpdump.guide.param.dropUser' },
   { flag: '-w <file>', nameKey: 'tools.tcpdump.writeFile', descKey: 'tools.tcpdump.guide.param.writeFile' },
+  { flag: '-C <MB> / -G <sec> / -W <count>', nameKey: 'tools.tcpdump.rotation', descKey: 'tools.tcpdump.guide.param.rotation' },
   { flag: 'tcp / udp / icmp / ip / ip6 / arp', nameKey: 'tools.tcpdump.protocol', descKey: 'tools.tcpdump.guide.param.protocol' },
   { flag: 'host / net + src / dst', nameKey: 'tools.tcpdump.host', descKey: 'tools.tcpdump.guide.param.host' },
   { flag: 'port / portrange + src / dst', nameKey: 'tools.tcpdump.port', descKey: 'tools.tcpdump.guide.param.port' },
@@ -61,9 +90,28 @@ export default function TcpdumpGenerator() {
   const [options, setOptions] = useState<TcpdumpOptions>(DEFAULT_TCPDUMP_OPTIONS);
   const command = useMemo(() => buildTcpdumpCommand(options), [options]);
   const portInvalid = !parseTcpdumpPort(options.port).valid;
+  const readingFile = options.readFile.trim() !== '';
+  const rotationError: MessageKey | null = useMemo(() => {
+    if (!options.rotationMode) return null;
+    if (!options.writeFile.trim()) return 'tools.tcpdump.rotationNeedWrite';
+    if (!(Number(options.rotationValue) > 0)) return 'tools.tcpdump.rotationNeedValue';
+    if (options.rotationFiles.trim() && !(Number(options.rotationFiles) > 0)) {
+      return 'tools.tcpdump.rotationFilesInvalid';
+    }
+    return null;
+  }, [options.rotationMode, options.rotationValue, options.rotationFiles, options.writeFile]);
 
   const update = <K extends keyof TcpdumpOptions>(key: K, value: TcpdumpOptions[K]) => {
     setOptions((prev) => ({ ...prev, [key]: value }));
+  };
+
+  const updateRotationMode = (value: TcpdumpRotationMode) => {
+    setOptions((prev) => ({
+      ...prev,
+      rotationMode: value,
+      rotationValue: value ? prev.rotationValue : '',
+      rotationFiles: value ? prev.rotationFiles : '',
+    }));
   };
 
   const copyCommand = async () => {
@@ -95,6 +143,14 @@ export default function TcpdumpGenerator() {
     { value: 'vv', label: '-vv' },
     { value: 'vvv', label: '-vvv' },
   ];
+  const timestampOptions: Array<{ value: TcpdumpTimestampFormat; label: string }> = [
+    { value: '', label: t('tools.tcpdump.timestamp.default') },
+    { value: 't', label: t('tools.tcpdump.timestamp.t') },
+    { value: 'tt', label: t('tools.tcpdump.timestamp.tt') },
+    { value: 'ttt', label: t('tools.tcpdump.timestamp.ttt') },
+    { value: 'tttt', label: t('tools.tcpdump.timestamp.tttt') },
+    { value: 'ttttt', label: t('tools.tcpdump.timestamp.ttttt') },
+  ];
   const payloadOptions: Array<{ value: TcpdumpPayload; label: string }> = [
     { value: 'none', label: t('tools.tcpdump.payload.none') },
     { value: 'X', label: t('tools.tcpdump.payload.X') },
@@ -108,6 +164,11 @@ export default function TcpdumpGenerator() {
   const operatorOptions: Array<{ value: TcpdumpOperator; label: string }> = [
     { value: 'and', label: t('tools.tcpdump.operator.and') },
     { value: 'or', label: t('tools.tcpdump.operator.or') },
+  ];
+  const rotationOptions: Array<{ value: TcpdumpRotationMode; label: string }> = [
+    { value: '', label: t('tools.tcpdump.rotation.none') },
+    { value: 'C', label: t('tools.tcpdump.rotation.C') },
+    { value: 'G', label: t('tools.tcpdump.rotation.G') },
   ];
 
   return (
@@ -147,6 +208,7 @@ export default function TcpdumpGenerator() {
               </label>
               <Input
                 id="tcpdump-interface"
+                disabled={readingFile}
                 value={options.interfaceName}
                 placeholder={t('tools.tcpdump.interfacePlaceholder')}
                 onChange={(event) => update('interfaceName', event.target.value)}
@@ -189,6 +251,18 @@ export default function TcpdumpGenerator() {
               />
             </div>
             <div className="form-field">
+              <label className="field-label" htmlFor="tcpdump-timestamp">
+                {t('tools.tcpdump.timestamp')}
+              </label>
+              <Select
+                id="tcpdump-timestamp"
+                aria-label={t('tools.tcpdump.timestamp')}
+                value={options.timestampFormat}
+                options={timestampOptions}
+                onChange={(value) => update('timestampFormat', value)}
+              />
+            </div>
+            <div className="form-field">
               <label className="field-label" htmlFor="tcpdump-snaplen">
                 {t('tools.tcpdump.snaplen')}
               </label>
@@ -212,7 +286,7 @@ export default function TcpdumpGenerator() {
                 onChange={(event) => update('count', event.target.value.replace(/\D/g, ''))}
               />
             </div>
-            <div className="form-field form-field-wide">
+            <div className="form-field">
               <label className="field-label" htmlFor="tcpdump-write">
                 {t('tools.tcpdump.writeFile')}
               </label>
@@ -225,18 +299,135 @@ export default function TcpdumpGenerator() {
             </div>
             <div className="checkbox-row form-field-wide">
               <Checkbox
-                checked={options.timestamp}
-                onChange={(event) => update('timestamp', event.target.checked)}
+                checked={options.showLinkHeader}
+                onChange={(event) => update('showLinkHeader', event.target.checked)}
               >
-                {t('tools.tcpdump.timestamp')}
+                {t('tools.tcpdump.showLinkHeader')}
               </Checkbox>
               <Checkbox
+                checked={options.quickOutput}
+                onChange={(event) => update('quickOutput', event.target.checked)}
+              >
+                {t('tools.tcpdump.quickOutput')}
+              </Checkbox>
+              <Checkbox
+                checked={options.absoluteSeq}
+                onChange={(event) => update('absoluteSeq', event.target.checked)}
+              >
+                {t('tools.tcpdump.absoluteSeq')}
+              </Checkbox>
+              <Checkbox
+                checked={options.noChecksum}
+                onChange={(event) => update('noChecksum', event.target.checked)}
+              >
+                {t('tools.tcpdump.noChecksum')}
+              </Checkbox>
+              <Checkbox
+                checked={options.packetBuffered}
+                onChange={(event) => update('packetBuffered', event.target.checked)}
+              >
+                {t('tools.tcpdump.packetBuffered')}
+              </Checkbox>
+              <Checkbox
+                disabled={readingFile}
                 checked={options.noPromiscuous}
                 onChange={(event) => update('noPromiscuous', event.target.checked)}
               >
                 {t('tools.tcpdump.noPromiscuous')}
               </Checkbox>
+              <Checkbox
+                checked={options.nanoTimestamp}
+                onChange={(event) => update('nanoTimestamp', event.target.checked)}
+              >
+                {t('tools.tcpdump.nanoTimestamp')}
+              </Checkbox>
             </div>
+            <details className="advanced-options form-field-wide">
+              <summary>{t('tools.tcpdump.advanced')}</summary>
+              <div className="tool-form-grid">
+                <div className="form-field form-field-wide">
+                  <label className="field-label" htmlFor="tcpdump-read">
+                    {t('tools.tcpdump.readFile')}
+                  </label>
+                  <Input
+                    id="tcpdump-read"
+                    value={options.readFile}
+                    placeholder={t('tools.tcpdump.writePlaceholder')}
+                    onChange={(event) => update('readFile', event.target.value)}
+                  />
+                  <div className="field-hint">{t('tools.tcpdump.readHint')}</div>
+                </div>
+                <div className="form-field">
+                  <label className="field-label" htmlFor="tcpdump-buffer">
+                    {t('tools.tcpdump.bufferSize')}
+                  </label>
+                  <Input
+                    id="tcpdump-buffer"
+                    disabled={readingFile}
+                    inputMode="numeric"
+                    value={options.bufferSize}
+                    placeholder={t('tools.tcpdump.bufferPlaceholder')}
+                    onChange={(event) => update('bufferSize', event.target.value.replace(/\D/g, ''))}
+                  />
+                </div>
+                <div className="form-field">
+                  <label className="field-label" htmlFor="tcpdump-drop-user">
+                    {t('tools.tcpdump.dropUser')}
+                  </label>
+                  <Input
+                    id="tcpdump-drop-user"
+                    disabled={readingFile}
+                    value={options.dropUser}
+                    placeholder={t('tools.tcpdump.dropUserPlaceholder')}
+                    onChange={(event) => update('dropUser', event.target.value)}
+                  />
+                </div>
+                <div className="form-field form-field-wide">
+                  <div className="rotation-grid">
+                    <div className="form-field">
+                      <label className="field-label" htmlFor="tcpdump-rotation">
+                        {t('tools.tcpdump.rotation')}
+                      </label>
+                      <Select
+                        id="tcpdump-rotation"
+                        aria-label={t('tools.tcpdump.rotation')}
+                        value={options.rotationMode}
+                        options={rotationOptions}
+                        onChange={updateRotationMode}
+                      />
+                    </div>
+                    <div className="form-field">
+                      <label className="field-label" htmlFor="tcpdump-rotation-value">
+                        {t('tools.tcpdump.rotationValue')}
+                      </label>
+                      <Input
+                        id="tcpdump-rotation-value"
+                        disabled={!options.rotationMode}
+                        inputMode="numeric"
+                        value={options.rotationValue}
+                        placeholder={t('tools.tcpdump.rotationValuePlaceholder')}
+                        onChange={(event) => update('rotationValue', event.target.value.replace(/\D/g, ''))}
+                      />
+                    </div>
+                    <div className="form-field">
+                      <label className="field-label" htmlFor="tcpdump-rotation-files">
+                        {t('tools.tcpdump.rotationFiles')}
+                      </label>
+                      <Input
+                        id="tcpdump-rotation-files"
+                        disabled={!options.rotationMode}
+                        inputMode="numeric"
+                        value={options.rotationFiles}
+                        placeholder={t('tools.tcpdump.rotationFilesPlaceholder')}
+                        onChange={(event) => update('rotationFiles', event.target.value.replace(/\D/g, ''))}
+                      />
+                    </div>
+                  </div>
+                  <div className="field-hint">{t('tools.tcpdump.rotationHint')}</div>
+                  {rotationError && <div className="field-error">{t(rotationError)}</div>}
+                </div>
+              </div>
+            </details>
           </div>
         </Card>
 
