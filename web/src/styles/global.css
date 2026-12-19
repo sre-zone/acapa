@@ -381,22 +381,14 @@ a:hover {
   max-width: 100%;
 }
 
-.workspace-sidebar-links {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  padding-bottom: 8px;
-  border-bottom: 1px solid #21262d;
-}
-
-.workspace-back-link {
-  font-size: 13px;
-}
-
 .workspace-view-switch {
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+
+.workspace-view-switch > div:first-child .nav-section {
+  margin-top: 0;
 }
 
 .nav-section {

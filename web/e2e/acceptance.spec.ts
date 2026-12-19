@@ -244,7 +244,7 @@ test('upload, browse, link tree and hex, and delete a capture', async ({ page })
   await expect.poll(() => new URL(page.url()).searchParams.get('to')).toBeNull();
   await expect(page.getByText('共 105 个包')).toBeVisible();
 
-  await page.getByRole('link', { name: '← 返回列表' }).click();
+  await page.locator('.workspace-header-title').click();
   await expect(page).toHaveURL(/\/$/);
   const listRow = page.locator('tr', { hasText: 'demo.pcap' });
   await listRow.getByRole('button', { name: '删除' }).click();
@@ -912,6 +912,9 @@ test('export analysis report in all formats', async ({ page }) => {
 
 test('switch workspace files, show throughput sparkline and open help', async ({ page }) => {
   await page.goto('/');
+  await expect(page.getByRole('heading', { level: 1, name: 'ACAPA 离线抓包分析工作台' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'ACAPA 离线抓包分析工作台' })).toHaveAttribute('href', '/');
+  const homeTitleFontSize = await page.locator('.captures-header-title').evaluate((el) => getComputedStyle(el).fontSize);
   await page.locator('input[type="file"]').setInputFiles({
     name: 'demo.pcap',
     mimeType: 'application/vnd.tcpdump.pcap',
@@ -934,10 +937,15 @@ test('switch workspace files, show throughput sparkline and open help', async ({
   await expect(page).toHaveURL(/\/captures\/\d+\/overview$/);
   const demoPacketsUrl = page.url().replace('/overview', '/packets');
   await expect(page.getByRole('heading', { level: 1, name: 'ACAPA 离线抓包分析工作台' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'ACAPA 离线抓包分析工作台' })).toHaveAttribute('href', '/');
+  const workspaceTitleFontSize = await page.locator('.workspace-header-title').evaluate(
+    (el) => getComputedStyle(el).fontSize,
+  );
+  expect(workspaceTitleFontSize).toBe(homeTitleFontSize);
   await expect(page.locator('.workspace-header-leading')).toContainText('demo.pcap');
   await expect(page.locator('.workspace-sidebar')).not.toContainText('demo.pcap');
   await expect(page.locator('.workspace-header-leading').getByRole('button', { name: '上传新文件' })).toBeVisible();
-  await expect(page.locator('.workspace-header-side').getByRole('link', { name: '帮助' })).toBeVisible();
+  await expect(page.locator('.workspace-header-side').getByRole('link', { name: '使用帮助' })).toBeVisible();
   await expect(page.locator('.workspace-sidebar')).not.toContainText('帮助');
   await expect(page.locator('.workspace-throughput .workspace-meta')).toContainText('PCAP');
   await expect(page.locator('.workspace-throughput .workspace-meta')).toContainText('数据包：');
@@ -983,7 +991,7 @@ test('switch workspace files, show throughput sparkline and open help', async ({
   await expect(page.locator('.workspace-header-leading')).toContainText('switched.pcap');
   expect(page.url()).not.toBe(reportPacketsUrl);
 
-  await page.locator('.workspace-header-side').getByRole('link', { name: '帮助' }).click();
+  await page.locator('.workspace-header-side').getByRole('link', { name: '使用帮助' }).click();
   await expect(page).toHaveURL(/\/help$/);
   await expect(page.getByRole('heading', { name: '使用帮助' })).toBeVisible();
   await expect(page.locator('.ant-card-head-title', { hasText: '显示过滤器' })).toBeVisible();
@@ -998,11 +1006,11 @@ test('switch workspace files, show throughput sparkline and open help', async ({
 
 test('switch interface language between Chinese and English', async ({ page }) => {
   await page.goto('/');
-  await expect(page.getByText('pcap 分析平台')).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'ACAPA 离线抓包分析工作台' })).toBeVisible();
   await expect(page.locator('.language-switch')).toBeVisible();
 
   await page.locator('.language-switch').getByText('EN', { exact: true }).click();
-  await expect(page.getByText('pcap analysis platform')).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'ACAPA Offline Packet Analysis Workbench' })).toBeVisible();
   await expect(page.locator('.captures-header')).toBeVisible();
   await expect(page.getByText('Click or drag pcap / pcapng / snoop files here to upload')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Help' })).toBeVisible();
@@ -1020,7 +1028,7 @@ test('switch interface language between Chinese and English', async ({ page }) =
   await expect(page).toHaveURL(/\/captures\/\d+\/overview$/);
 
   await expect(page.getByRole('heading', { level: 1, name: 'ACAPA Offline Packet Analysis Workbench' })).toBeVisible();
-  await expect(page.locator('.workspace-sidebar')).toContainText('← Back to list');
+  await expect(page.locator('.workspace-sidebar')).not.toContainText('Back to list');
   await expect(page.locator('.workspace-header-side')).toContainText('Help');
   await expect(page.locator('.workspace-view-switch')).toContainText('Packets');
   await expect(page.locator('.workspace-view-switch')).toContainText('Security Posture');
@@ -1031,26 +1039,27 @@ test('switch interface language between Chinese and English', async ({ page }) =
   await expect(page.getByRole('button', { name: 'Upload new file' })).toBeVisible();
 
   await page.reload();
-  await expect(page.locator('.workspace-sidebar')).toContainText('← Back to list');
+  await expect(page.locator('.workspace-sidebar')).not.toContainText('Back to list');
   await expect(page.getByRole('combobox', { name: 'Switch file' })).toBeVisible();
 
   await page.locator('.language-switch').getByText('中文', { exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'ACAPA 离线抓包分析工作台' })).toBeVisible();
-  await expect(page.locator('.workspace-sidebar')).toContainText('← 返回列表');
+  await expect(page.locator('.workspace-header-side')).toContainText('使用帮助');
+  await expect(page.locator('.workspace-sidebar')).not.toContainText('返回列表');
   await expect(page.locator('.workspace-view-switch')).toContainText('数据包');
   await expect(page.getByRole('combobox', { name: '切换文件' })).toBeVisible();
   await expect(page.locator('.workspace-throughput .workspace-sparkline-meta')).toContainText('峰值吞吐');
 
-  await page.locator('.workspace-sidebar').getByRole('link', { name: /返回列表/ }).click();
+  await page.locator('.workspace-header-title').click();
   await expect(page).toHaveURL('/');
-  await expect(page.getByText('pcap 分析平台')).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'ACAPA 离线抓包分析工作台' })).toBeVisible();
   await expect(page.getByRole('link', { name: '使用帮助' })).toBeVisible();
 });
 
 test('show analysis pages in English', async ({ page }) => {
   await page.goto('/');
   await page.locator('.language-switch').getByText('EN', { exact: true }).click();
-  await expect(page.getByText('pcap analysis platform')).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'ACAPA Offline Packet Analysis Workbench' })).toBeVisible();
   await page.locator('input[type="file"]').setInputFiles({
     name: 'lang-demo.pcap',
     mimeType: 'application/vnd.tcpdump.pcap',
@@ -1203,7 +1212,7 @@ test('show application layer pages in English', async ({ page }) => {
   await expect(page.locator('.ant-card-head-title', { hasText: 'HTTP/2 Transactions' })).toBeVisible();
   await expect(page.getByText('No HTTP/2 transaction data')).toBeVisible();
 
-  await page.locator('.workspace-sidebar').getByRole('link', { name: /Back to list/ }).click();
+  await page.locator('.workspace-header-title').click();
   await expect(page).toHaveURL('/');
   await upload('l10n-app-tls.pcap', buildTLSPcap(), '2');
   const appNav = page.locator('.workspace-view-switch');
@@ -1226,7 +1235,7 @@ test('show application layer pages in English', async ({ page }) => {
   await expect(certCard.getByRole('link', { name: 'Download' })).toBeVisible();
   await expect(certCard.getByText('1 certificates')).toBeVisible();
 
-  await page.locator('.workspace-sidebar').getByRole('link', { name: /Back to list/ }).click();
+  await page.locator('.workspace-header-title').click();
   await expect(page).toHaveURL('/');
   await upload('l10n-app-creds.pcap', buildCredsPcap(), '4');
   await appNav.getByText('Credentials', { exact: true }).click();
@@ -1261,7 +1270,7 @@ test('show application layer pages in English', async ({ page }) => {
 test('show security page in English and verify full-site language coverage', async ({ page }) => {
   await page.goto('/');
   await page.locator('.language-switch').getByText('EN', { exact: true }).click();
-  await expect(page.getByText('pcap analysis platform')).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'ACAPA Offline Packet Analysis Workbench' })).toBeVisible();
   await page.locator('input[type="file"]').setInputFiles({
     name: 'l10n-site.pcap',
     mimeType: 'application/vnd.tcpdump.pcap',
@@ -1396,7 +1405,7 @@ test('show security page in English and verify full-site language coverage', asy
   panel = card.getByRole('tabpanel');
   await expect(panel.getByText('No audit events')).toBeVisible();
 
-  await expect(page.locator('.workspace-sidebar')).toContainText('← Back to list');
+  await expect(page.locator('.workspace-sidebar')).not.toContainText('Back to list');
   await nav.getByRole('link', { name: 'Overview', exact: true }).click();
   await expect(page).toHaveURL(/\/overview$/);
   await expect(page.locator('.ant-card-head-title', { hasText: 'Protocol Composition' })).toBeVisible();

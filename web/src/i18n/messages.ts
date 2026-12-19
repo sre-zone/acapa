@@ -57,7 +57,7 @@ const zh = {
   'nav.tcpdump': 'TCPDUMP 命令生成',
   'workspace.title': 'ACAPA 离线抓包分析工作台',
   'workspace.back': '← 返回列表',
-  'workspace.help': '帮助',
+  'workspace.help': '使用帮助',
   'workspace.loadError': '无法加载文件',
   'workspace.notFound': '文件不存在',
   'workspace.backToList': '返回列表',

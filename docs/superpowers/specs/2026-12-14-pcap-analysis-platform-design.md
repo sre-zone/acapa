@@ -2285,3 +2285,11 @@ TCP 异常以方向流 `(src_ip, src_port, dst_ip, dst_port)` 为状态单位，
 - `web/src/styles/global.css`：`.workspace-throughput-head` 改为从标题开始排列（`justify-content:flex-start`），新增 `.workspace-throughput-title` 与 `.workspace-throughput .workspace-meta { margin-top:0 }`；移动端头部右侧与首页头部右侧均换行并左对齐。
 - 测试：e2e 断言帮助链接位于 `.workspace-header-side` 且侧栏不再包含帮助；pcap 信息/峰值吞吐位于 `.workspace-throughput .workspace-meta`；点击 `.workspace-header-title` 返回 `/` 后可重新打开捕获；首页 `.captures-header` 可见；英文用例更新 Help 入口与标题断言。另为安全页抑制规则 Select 增加 `showSearch`/`optionFilterProp="label"`，e2e 使用搜索定位虚拟列表中的“端口扫描嫌疑”选项，避免新增头部后可用高度变化导致的虚拟列表渲染不稳定。
 - 验证：`npm run build` 通过；Vitest 26 文件/111 测试通过；Playwright 29/29 通过。
+
+### 17.45 移除工作区返回按钮、统一首页标题与帮助文案
+
+本阶段统一首页与分析页的品牌标题交互并精简工作区侧栏：移除工作区“← 返回列表”按钮，首页标题与分析页标题使用相同文案、字体样式与点击回首页行为，“使用帮助”文案在首页与分析页统一。**仅前端布局/交互与文案调整，不改后端/API**；无鉴权。
+
+- `web/src/pages/workspace/index.tsx` 与 `web/src/styles/global.css`：删除侧栏 `.workspace-sidebar-links`/`.workspace-back-link` 及 `workspace.back` 的使用，侧栏直接从导航分组开始（首个分组标题 `margin-top:0`）；返回首页统一通过可点击的页面标题完成。分析页右侧帮助链接文案改为 `workspace.help`（中文“使用帮助”，英文 “Help”），仍位于语言切换之前。
+- `web/src/pages/CapturesPage/index.tsx`：首页头部标题改为与分析页一致的 `workspace.title`（中文 `ACAPA 离线抓包分析工作台`、英文 `ACAPA Offline Packet Analysis Workbench`），复用 `.workspace-header-title-link` 包裹 `Link to="/"` 与合并后的 `.workspace-header-title, .captures-header-title` 样式（相同字号/字重/溢出处理与 hover 行为）；移除首页头部副标题，右侧仍为“使用帮助”与语言切换。
+- 测试：`messages.test.ts` 增加 `workspace.help` 中文断言；e2e 校验首页与分析页标题均为 `h1` 链接且 `href="/"`、计算字号一致；工作区标题点击返回首页替代原侧栏“返回列表”操作（用例 1、12、13、16 及工作区切换用例）；断言侧栏不再包含返回列表/帮助，标题文案与中英文切换一致。验证：`npm run build` 通过；Vitest 26 文件/111 测试通过；Playwright 29 个验收用例通过。

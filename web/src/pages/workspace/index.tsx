@@ -260,11 +260,6 @@ export default function Workspace() {
       </div>
       <div className="workspace-shell">
         <aside className="workspace-sidebar">
-          <div className="workspace-sidebar-links">
-            <Link to="/" className="workspace-back-link">
-              {t('workspace.back')}
-            </Link>
-          </div>
           <nav className="workspace-view-switch">
             {NAV_SECTIONS.map((section) => (
               <div key={section.titleKey}>

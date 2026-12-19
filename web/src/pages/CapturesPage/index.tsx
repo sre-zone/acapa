@@ -24,8 +24,9 @@ export default function CapturesPage() {
       <header className="captures-header">
         <div className="captures-header-row">
           <div className="captures-header-leading">
-            <h1 className="captures-header-title">acapa</h1>
-            <span className="page-subtitle">{t('app.subtitle')}</span>
+            <Link to="/" className="workspace-header-title-link">
+              <h1 className="captures-header-title">{t('workspace.title')}</h1>
+            </Link>
           </div>
           <div className="captures-header-side">
             <Link to="/help" className="workspace-header-link">
