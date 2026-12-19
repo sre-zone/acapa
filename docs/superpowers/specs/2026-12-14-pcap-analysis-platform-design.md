@@ -2349,3 +2349,11 @@ TCP 异常以方向流 `(src_ip, src_port, dst_ip, dst_port)` 为状态单位，
 - `Layers/index.tsx`：协议层名称渲染为 `<Link class="layer-link">`（点击阻止冒泡由 Link 自身导航），整行通过 `onRow` 点击同样调用 `navigate(layerPacketsPath(capture.id, row.layer))`，表格加 `layer-table` 类；数据包页 FILTER 输入框自动显示 `layer==<层>` 并返回对应过滤结果。`.layer-link` 样式保持文本色并在 hover 变蓝。
 - `Packets/ProtocolTree.tsx` 移除面板头部的“全部展开/全部折叠”按钮、`Button` 与相关工具导入；面板仅保留标题与节点自身折叠箭头；移除未使用的 `packets.tree.expandAll`/`collapseAll` 中英文文案。
 - 验收：e2e 用例 1 断言协议树头部无按钮；在协议分层页点击 `http` 层链接后断言 URL 为 `/captures/<id>/packets?filter=layer%3D%3Dhttp`、FILTER 输入框值为 `layer==http`、显示“共 35 个包”且列表 35 行；`npm run build` 通过；Vitest 26 文件/109 测试通过；`go test ./...` 全部通过；相关 Playwright 用例通过。
+
+### 17.51 协议分层表格去除 Ant Design 自动展开按钮
+
+上阶段移除的是协议树面板的“全部展开/全部折叠”按钮，但协议分层页面仍出现每行 `+` 展开按钮：原因是 `FlatLayerNode` 携带 `children` 字段，Ant Design Table 按默认 `children` 列将其识别为可展开树形数据并自动渲染展开控件。本阶段修复该问题并恢复协议树面板原有按钮（其不属于协议分层页面控件）。
+
+- `web/src/pages/workspace/Layers/index.tsx`：Table 增加 `childrenColumnName="__flat"`，关闭 Ant Design 自动树形展开列；层级缩进继续由 `row.depth` 的 `paddingLeft` 表达；层名称链接与整行点击仍跳转到 `/captures/<id>/packets?filter=layer==<层>`。
+- `web/src/pages/workspace/Packets/ProtocolTree.tsx` 与 `web/src/i18n/messages.ts`：恢复协议树面板的“全部展开/全部折叠”按钮及 `packets.tree.expandAll/collapseAll` 中英文文案。
+- 验收：e2e 用例 1 断言 `.layer-table button` 数量为 0，且点击 `http` 层链接仍显示 `layer==http` 与 35 个包；`npm run build` 通过；Vitest 26 文件/109 测试通过；相关 Playwright 用例通过。

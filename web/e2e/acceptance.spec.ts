@@ -133,7 +133,6 @@ test('upload, browse, link tree and hex, and delete a capture', async ({ page })
   const treePanel = page.locator('.tree-panel');
   const hexPanel = page.locator('.hex-panel');
   await expect(treePanel.locator('.tree-row').first()).toBeVisible();
-  await expect(treePanel.locator('.panel-header button')).toHaveCount(0);
   await expect(hexPanel.locator('.hex-byte').first()).toBeVisible();
   const packetsFit = await page.evaluate(() => {
     const content = document.querySelector('.workspace-content') as HTMLElement | null;
@@ -177,6 +176,7 @@ test('upload, browse, link tree and hex, and delete a capture', async ({ page })
   await expect(page.locator('.ant-card-head-title', { hasText: '协议分层' })).toBeVisible();
   const layerRows = page.locator('.layer-table tbody tr.ant-table-row');
   await expect(layerRows.first()).toBeVisible();
+  await expect(page.locator('.layer-table button')).toHaveCount(0);
   await expect(page.locator('.layer-table')).toContainText('http');
   await page.locator('.layer-table').getByRole('link', { name: 'http', exact: true }).first().click();
   await expect(page).toHaveURL(/\/captures\/\d+\/packets\?filter=layer%3D%3Dhttp$/);

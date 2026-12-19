@@ -100,6 +100,7 @@ export default function Layers() {
         dataSource={rows}
         pagination={false}
         scroll={{ x: 900 }}
+        childrenColumnName="__flat"
         onRow={(row) => ({
           onClick: () => navigate(layerPacketsPath(capture.id, row.layer)),
           style: { cursor: 'pointer' },
