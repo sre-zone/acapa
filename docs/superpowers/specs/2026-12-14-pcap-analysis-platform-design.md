@@ -2236,3 +2236,25 @@ TCP 异常以方向流 `(src_ip, src_port, dst_ip, dst_port)` 为状态单位，
 
 - 第 29 个 Playwright 用例扩展：教程示例改为 5 条、参数表改为 24 行；追加生成全新选项组合（`-tttt`、`--time-stamp-precision=nano`、`-e -q -S -K -U`、`-c 10 -B 4096 -Z nobody -w capture.pcap -C 100 -W 5`），再填写读取文件 `capture file.pcap` 断言命令使用 `-r` 且不包含 `-i/-B/-Z`、网卡与 `-p` 被禁用，最后重置恢复默认。
 - 验证：`npm run build` 通过；Vitest 26 文件/109 测试通过；Playwright 29/29 通过（布局验收仍覆盖工具页桌面与移动视口无横向溢出）。
+
+### 17.41 TCPDUMP 生成器高级过滤条件
+
+本阶段在 TCPDUMP 命令生成器“过滤条件”卡片新增折叠的“高级过滤”区域，支持 MAC、排除条件、TCP 标志位、报文长度与 VLAN 过滤，并扩展端口输入支持逗号分隔的多端口列表。**纯前端实现，不改后端/API**；无鉴权。
+
+#### 17.41.1 过滤构建库（`web/src/lib/tcpdump.ts`）
+
+- `TcpdumpOptions` 新增：`vlanId`、`macAddress/macDirection`、`excludeHost/excludeHostDirection`、`excludePort/excludePortDirection`、`tcpFlagsMatch/tcpFlagsExclude`（`syn/ack/fin/rst/psh/urg`）、`minLength/maxLength`；默认全部为空且不改变默认命令。
+- 解析辅助：`parseTcpdumpPorts` 支持单端口、`start-end` 范围以及逗号分隔列表（去重；如 `80,443` → `['port 80','port 443']`）；`parseTcpdumpMac` 接受冒号/连字符并规范化为小写冒号格式；`parseTcpdumpVlan` 校验 `1–4094`；`parseTcpdumpLength` 校验最小 ≤ 最大值并生成 `len >= N`/`len <= M`。
+- `buildTcpdumpFilter`：主条件组（按所选 `and/or` 连接）顺序为 VLAN → 协议 → MAC（`ether host/src/dst`）→ 主机/网段（含方向）→ 端口/范围（多端口生成 `(dst port 80 or dst port 443)` 形式）；高级约束始终以 `and` 追加：`not [src|dst] host|net`、`not ... port/portrange`（多端口为 `not (...)`）、匹配标志 `tcp[tcpflags] & tcp-<flag> != 0`、排除标志 `... == 0`、最小/最大包长；附加 BPF 仍以括号并 `and` 组合。非法 MAC/VLAN/包长/端口条件被忽略且不生成命令片段。
+- `tcpdump.test.ts` 新增 MAC/VLAN/包长解析与多端口测试、完整高级过滤组合测试（13 个测试）。
+
+#### 17.41.2 页面与教程（`web/src/pages/workspace/Tools/Tcpdump/index.tsx`、`web/src/i18n/messages.ts`）
+
+- 过滤卡片新增折叠 `<details class="advanced-options">`“高级过滤（MAC、排除、TCP 标志、长度、VLAN）”：MAC 地址+方向、排除主机/网段+方向、排除端口/范围+方向、匹配/排除 TCP 标志多选（`Select mode="multiple"`）、最小/最大包长、VLAN ID；MAC、端口、包长与 VLAN 输入提供错误提示，端口占位符与提示更新为支持逗号多端口；主卡片仍与捕获参数卡片等高（桌面实测均 501px）。
+- 教程参数表扩充至 30 行，新增 `ether host/src/dst`、`not host/net`、`not port/portrange`、`tcp[tcpflags]`、`len >= N / len <= M`、`vlan <id>` 说明，并更新端口与过滤表达式教程文案；中英文同步。
+- 过滤提示明确语义：协议、主机/网段、端口（以及 MAC、VLAN）按所选操作符组合；排除、TCP 标志与包长始终以 `and` 追加；留空字段不出现在命令中。
+
+#### 17.41.3 验收与验证（`web/e2e/acceptance.spec.ts`）
+
+- 第 29 个 Playwright 用例扩展：将参数表行数断言改为 30；追加多端口 `80,443` 生成 `'(port 80 or port 443)'`；展开“高级过滤”后填写 MAC `AA-BB-CC-DD-EE-FF`（源）、排除主机 `192.168.0.0/16`（目的）、排除端口 `22,8000-8080`（源）、匹配 TCP 标志 SYN、排除 TCP 标志 ACK、包长 60–1500、VLAN 100，断言完整命令为 `tcpdump -i any -nn '(vlan 100 and ether src aa:bb:cc:dd:ee:ff) and not dst net 192.168.0.0/16 and not (src port 22 or src portrange 8000-8080) and tcp[tcpflags] & tcp-syn != 0 and tcp[tcpflags] & tcp-ack == 0 and len >= 60 and len <= 1500'`，最后重置恢复默认。
+- 验证：`npm run build` 通过；Vitest 26 文件/111 测试通过；Playwright 布局与生成器用例通过（既有 29 个验收与工具页桌面/移动端无溢出覆盖保留）。

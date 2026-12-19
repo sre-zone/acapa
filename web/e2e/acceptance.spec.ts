@@ -2068,7 +2068,7 @@ test('build tcpdump commands in the frontend generator', async ({ page }) => {
   await expect(guide).toContainText("-i any -nn 'udp port 53'");
   await expect(guide).toContainText('-w <file>');
   await expect(guide.locator('.tcpdump-example')).toHaveCount(5);
-  await expect(guide.locator('.tcpdump-param-row:not(.header)')).toHaveCount(24);
+  await expect(guide.locator('.tcpdump-param-row:not(.header)')).toHaveCount(30);
 
   await page.getByLabel('网卡接口').fill('eth0');
   await page.getByRole('combobox', { name: '详细程度' }).click();
@@ -2080,7 +2080,7 @@ test('build tcpdump commands in the frontend generator', async ({ page }) => {
   await page.getByRole('combobox', { name: '协议' }).click();
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
-  await page.getByLabel('主机 / 网段').fill('10.0.0.5');
+  await page.getByLabel('主机 / 网段', { exact: true }).fill('10.0.0.5');
   await page.getByRole('combobox', { name: '主机方向' }).click();
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
@@ -2129,7 +2129,7 @@ test('build tcpdump commands in the frontend generator', async ({ page }) => {
   await page.getByLabel('纳秒时间戳 (--time-stamp-precision=nano)').check();
   await page.getByLabel('抓包数量 (-c)').fill('10');
   await page.getByLabel('保存到文件 (-w)').fill('capture.pcap');
-  await page.locator('.advanced-options summary').click();
+  await page.locator('.tool-cards > .ant-card').first().locator('.advanced-options summary').click();
   await page.getByLabel('捕获缓冲区 (-B KiB)').fill('4096');
   await page.getByLabel('降权用户 (-Z)').fill('nobody');
   await page.getByRole('combobox', { name: '文件轮转' }).click();
@@ -2147,6 +2147,41 @@ test('build tcpdump commands in the frontend generator', async ({ page }) => {
   );
   await expect(page.getByLabel('网卡接口')).toBeDisabled();
   await expect(page.getByLabel('关闭混杂模式 (-p)')).toBeDisabled();
+
+  await page.getByRole('button', { name: '重置' }).click();
+  await expect(command).toHaveText('tcpdump -i any -nn');
+
+  const filterCard = page.locator('.tool-cards > .ant-card').nth(1);
+  await filterCard.locator('.advanced-options summary').click();
+  await page.getByLabel('端口 / 端口范围').fill('80,443');
+  await expect(command).toHaveText("tcpdump -i any -nn '(port 80 or port 443)'");
+  await page.getByLabel('端口 / 端口范围').fill('');
+  await page.getByLabel('MAC 地址').fill('AA-BB-CC-DD-EE-FF');
+  await page.getByRole('combobox', { name: 'MAC 方向' }).click();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await page.getByLabel('排除主机 / 网段').fill('192.168.0.0/16');
+  await page.getByRole('combobox', { name: '排除主机方向' }).click();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await page.getByLabel('排除端口 / 范围').fill('22,8000-8080');
+  await page.getByRole('combobox', { name: '排除端口方向' }).click();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await page.getByRole('combobox', { name: '匹配 TCP 标志' }).click();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
+  await page.getByRole('combobox', { name: '排除 TCP 标志' }).click();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
+  await page.getByLabel('最小包长（字节）').fill('60');
+  await page.getByLabel('最大包长（字节）').fill('1500');
+  await page.getByLabel('VLAN ID').fill('100');
+  await expect(command).toHaveText(
+    "tcpdump -i any -nn '(vlan 100 and ether src aa:bb:cc:dd:ee:ff) and not dst net 192.168.0.0/16 and not (src port 22 or src portrange 8000-8080) and tcp[tcpflags] & tcp-syn != 0 and tcp[tcpflags] & tcp-ack == 0 and len >= 60 and len <= 1500'",
+  );
 
   await page.getByRole('button', { name: '重置' }).click();
   await expect(command).toHaveText('tcpdump -i any -nn');

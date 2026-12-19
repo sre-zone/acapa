@@ -5,8 +5,12 @@ import type { MessageKey } from '../../../../i18n';
 import {
   DEFAULT_TCPDUMP_OPTIONS,
   TCPDUMP_PROTOCOLS,
+  TCPDUMP_TCP_FLAGS,
   buildTcpdumpCommand,
-  parseTcpdumpPort,
+  parseTcpdumpLength,
+  parseTcpdumpMac,
+  parseTcpdumpPorts,
+  parseTcpdumpVlan,
 } from '../../../../lib/tcpdump';
 import type {
   TcpdumpDirection,
@@ -15,6 +19,7 @@ import type {
   TcpdumpPayload,
   TcpdumpResolution,
   TcpdumpRotationMode,
+  TcpdumpTcpFlag,
   TcpdumpTimestampFormat,
   TcpdumpVerbose,
 } from '../../../../lib/tcpdump';
@@ -77,9 +82,15 @@ const GUIDE_PARAMS: Array<{ flag: string; nameKey: MessageKey; descKey: MessageK
   { flag: '-Z <user>', nameKey: 'tools.tcpdump.dropUser', descKey: 'tools.tcpdump.guide.param.dropUser' },
   { flag: '-w <file>', nameKey: 'tools.tcpdump.writeFile', descKey: 'tools.tcpdump.guide.param.writeFile' },
   { flag: '-C <MB> / -G <sec> / -W <count>', nameKey: 'tools.tcpdump.rotation', descKey: 'tools.tcpdump.guide.param.rotation' },
+  { flag: 'vlan <id>', nameKey: 'tools.tcpdump.vlan', descKey: 'tools.tcpdump.guide.param.vlan' },
   { flag: 'tcp / udp / icmp / ip / ip6 / arp', nameKey: 'tools.tcpdump.protocol', descKey: 'tools.tcpdump.guide.param.protocol' },
+  { flag: 'ether host / src / dst <MAC>', nameKey: 'tools.tcpdump.mac', descKey: 'tools.tcpdump.guide.param.mac' },
   { flag: 'host / net + src / dst', nameKey: 'tools.tcpdump.host', descKey: 'tools.tcpdump.guide.param.host' },
   { flag: 'port / portrange + src / dst', nameKey: 'tools.tcpdump.port', descKey: 'tools.tcpdump.guide.param.port' },
+  { flag: 'not host / net + src / dst', nameKey: 'tools.tcpdump.excludeHost', descKey: 'tools.tcpdump.guide.param.excludeHost' },
+  { flag: 'not port / portrange + src / dst', nameKey: 'tools.tcpdump.excludePort', descKey: 'tools.tcpdump.guide.param.excludePort' },
+  { flag: 'tcp[tcpflags] & tcp-<flag>', nameKey: 'tools.tcpdump.tcpFlags', descKey: 'tools.tcpdump.guide.param.tcpFlags' },
+  { flag: 'len >= N / len <= M', nameKey: 'tools.tcpdump.packetLength', descKey: 'tools.tcpdump.guide.param.packetLength' },
   { flag: 'and / or', nameKey: 'tools.tcpdump.operator', descKey: 'tools.tcpdump.guide.param.operator' },
   { flag: 'BPF expression', nameKey: 'tools.tcpdump.customFilter', descKey: 'tools.tcpdump.guide.param.customFilter' },
 ];
@@ -89,7 +100,11 @@ export default function TcpdumpGenerator() {
   const { message } = App.useApp();
   const [options, setOptions] = useState<TcpdumpOptions>(DEFAULT_TCPDUMP_OPTIONS);
   const command = useMemo(() => buildTcpdumpCommand(options), [options]);
-  const portInvalid = !parseTcpdumpPort(options.port).valid;
+  const portInvalid = !parseTcpdumpPorts(options.port).valid;
+  const excludePortInvalid = !parseTcpdumpPorts(options.excludePort).valid;
+  const macInvalid = !parseTcpdumpMac(options.macAddress).valid;
+  const lengthInvalid = !parseTcpdumpLength(options.minLength, options.maxLength).valid;
+  const vlanInvalid = !parseTcpdumpVlan(options.vlanId).valid;
   const readingFile = options.readFile.trim() !== '';
   const rotationError: MessageKey | null = useMemo(() => {
     if (!options.rotationMode) return null;
@@ -170,6 +185,10 @@ export default function TcpdumpGenerator() {
     { value: 'C', label: t('tools.tcpdump.rotation.C') },
     { value: 'G', label: t('tools.tcpdump.rotation.G') },
   ];
+  const tcpFlagOptions: Array<{ value: TcpdumpTcpFlag; label: string }> = TCPDUMP_TCP_FLAGS.map((flag) => ({
+    value: flag,
+    label: flag.toUpperCase(),
+  }));
 
   return (
     <div className="tool-page">
@@ -504,6 +523,151 @@ export default function TcpdumpGenerator() {
               </div>
               {portInvalid && <div className="field-error">{t('tools.tcpdump.portInvalid')}</div>}
             </div>
+            <details className="advanced-options form-field-wide">
+              <summary>{t('tools.tcpdump.filterAdvanced')}</summary>
+              <div className="tool-form-grid">
+                <div className="form-field form-field-wide">
+                  <label className="field-label" htmlFor="tcpdump-mac">
+                    {t('tools.tcpdump.mac')}
+                  </label>
+                  <div className="filter-pair">
+                    <Input
+                      id="tcpdump-mac"
+                      status={macInvalid ? 'error' : undefined}
+                      value={options.macAddress}
+                      placeholder={t('tools.tcpdump.macPlaceholder')}
+                      onChange={(event) => update('macAddress', event.target.value)}
+                    />
+                    <Select
+                      aria-label={t('tools.tcpdump.macDirection')}
+                      value={options.macDirection}
+                      options={directionOptions}
+                      onChange={(value) => update('macDirection', value)}
+                    />
+                  </div>
+                  <div className="field-hint">{t('tools.tcpdump.macHint')}</div>
+                  {macInvalid && <div className="field-error">{t('tools.tcpdump.macInvalid')}</div>}
+                </div>
+                <div className="form-field form-field-wide">
+                  <label className="field-label" htmlFor="tcpdump-exclude-host">
+                    {t('tools.tcpdump.excludeHost')}
+                  </label>
+                  <div className="filter-pair">
+                    <Input
+                      id="tcpdump-exclude-host"
+                      value={options.excludeHost}
+                      placeholder={t('tools.tcpdump.excludeHostPlaceholder')}
+                      onChange={(event) => update('excludeHost', event.target.value)}
+                    />
+                    <Select
+                      aria-label={t('tools.tcpdump.excludeHostDirection')}
+                      value={options.excludeHostDirection}
+                      options={directionOptions}
+                      onChange={(value) => update('excludeHostDirection', value)}
+                    />
+                  </div>
+                </div>
+                <div className="form-field form-field-wide">
+                  <label className="field-label" htmlFor="tcpdump-exclude-port">
+                    {t('tools.tcpdump.excludePort')}
+                  </label>
+                  <div className="filter-pair">
+                    <Input
+                      id="tcpdump-exclude-port"
+                      status={excludePortInvalid ? 'error' : undefined}
+                      value={options.excludePort}
+                      placeholder={t('tools.tcpdump.excludePortPlaceholder')}
+                      onChange={(event) => update('excludePort', event.target.value)}
+                    />
+                    <Select
+                      aria-label={t('tools.tcpdump.excludePortDirection')}
+                      value={options.excludePortDirection}
+                      options={directionOptions}
+                      onChange={(value) => update('excludePortDirection', value)}
+                    />
+                  </div>
+                  {excludePortInvalid && <div className="field-error">{t('tools.tcpdump.portInvalid')}</div>}
+                  <div className="field-hint">{t('tools.tcpdump.excludeHint')}</div>
+                </div>
+                <div className="form-field">
+                  <label className="field-label" htmlFor="tcpdump-tcp-flags-match">
+                    {t('tools.tcpdump.tcpFlagsMatch')}
+                  </label>
+                  <Select
+                    id="tcpdump-tcp-flags-match"
+                    mode="multiple"
+                    allowClear
+                    aria-label={t('tools.tcpdump.tcpFlagsMatch')}
+                    value={options.tcpFlagsMatch}
+                    options={tcpFlagOptions}
+                    placeholder={t('tools.tcpdump.tcpFlagsPlaceholder')}
+                    onChange={(value) => update('tcpFlagsMatch', value as TcpdumpTcpFlag[])}
+                  />
+                </div>
+                <div className="form-field">
+                  <label className="field-label" htmlFor="tcpdump-tcp-flags-exclude">
+                    {t('tools.tcpdump.tcpFlagsExclude')}
+                  </label>
+                  <Select
+                    id="tcpdump-tcp-flags-exclude"
+                    mode="multiple"
+                    allowClear
+                    aria-label={t('tools.tcpdump.tcpFlagsExclude')}
+                    value={options.tcpFlagsExclude}
+                    options={tcpFlagOptions}
+                    placeholder={t('tools.tcpdump.tcpFlagsPlaceholder')}
+                    onChange={(value) => update('tcpFlagsExclude', value as TcpdumpTcpFlag[])}
+                  />
+                </div>
+                <div className="form-field form-field-wide">
+                  <div className="field-hint">{t('tools.tcpdump.tcpFlagsHint')}</div>
+                </div>
+                <div className="form-field">
+                  <label className="field-label" htmlFor="tcpdump-min-length">
+                    {t('tools.tcpdump.minLength')}
+                  </label>
+                  <Input
+                    id="tcpdump-min-length"
+                    inputMode="numeric"
+                    value={options.minLength}
+                    placeholder={t('tools.tcpdump.lengthPlaceholder')}
+                    onChange={(event) => update('minLength', event.target.value.replace(/\D/g, ''))}
+                  />
+                </div>
+                <div className="form-field">
+                  <label className="field-label" htmlFor="tcpdump-max-length">
+                    {t('tools.tcpdump.maxLength')}
+                  </label>
+                  <Input
+                    id="tcpdump-max-length"
+                    inputMode="numeric"
+                    value={options.maxLength}
+                    placeholder={t('tools.tcpdump.lengthPlaceholder')}
+                    onChange={(event) => update('maxLength', event.target.value.replace(/\D/g, ''))}
+                  />
+                </div>
+                {lengthInvalid && (
+                  <div className="form-field form-field-wide">
+                    <div className="field-error">{t('tools.tcpdump.lengthInvalid')}</div>
+                  </div>
+                )}
+                <div className="form-field form-field-wide">
+                  <label className="field-label" htmlFor="tcpdump-vlan">
+                    {t('tools.tcpdump.vlan')}
+                  </label>
+                  <Input
+                    id="tcpdump-vlan"
+                    status={vlanInvalid ? 'error' : undefined}
+                    inputMode="numeric"
+                    value={options.vlanId}
+                    placeholder={t('tools.tcpdump.vlanPlaceholder')}
+                    onChange={(event) => update('vlanId', event.target.value.replace(/\D/g, ''))}
+                  />
+                  <div className="field-hint">{t('tools.tcpdump.vlanHint')}</div>
+                  {vlanInvalid && <div className="field-error">{t('tools.tcpdump.vlanInvalid')}</div>}
+                </div>
+              </div>
+            </details>
             <div className="form-field form-field-wide">
               <label className="field-label" htmlFor="tcpdump-custom">
                 {t('tools.tcpdump.customFilter')}

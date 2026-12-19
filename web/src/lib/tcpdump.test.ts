@@ -3,7 +3,10 @@ import {
   DEFAULT_TCPDUMP_OPTIONS,
   buildTcpdumpCommand,
   buildTcpdumpFilter,
-  parseTcpdumpPort,
+  parseTcpdumpLength,
+  parseTcpdumpMac,
+  parseTcpdumpPorts,
+  parseTcpdumpVlan,
   shellQuote,
 } from './tcpdump';
 import type { TcpdumpOptions } from './tcpdump';
@@ -26,14 +29,32 @@ describe('tcpdump command builder', () => {
     expect(shellQuote('')).toBe("''");
   });
 
-  it('parses single ports, ranges and invalid values', () => {
-    expect(parseTcpdumpPort('')).toEqual({ term: null, valid: true });
-    expect(parseTcpdumpPort('443')).toEqual({ term: 'port 443', valid: true });
-    expect(parseTcpdumpPort(' 8000 - 8080 ')).toEqual({ term: 'portrange 8000-8080', valid: true });
-    expect(parseTcpdumpPort('0')).toEqual({ term: null, valid: false });
-    expect(parseTcpdumpPort('65536')).toEqual({ term: null, valid: false });
-    expect(parseTcpdumpPort('8080-8000')).toEqual({ term: null, valid: false });
-    expect(parseTcpdumpPort('http')).toEqual({ term: null, valid: false });
+  it('parses single ports, ranges, lists and invalid values', () => {
+    expect(parseTcpdumpPorts('')).toEqual({ terms: [], valid: true });
+    expect(parseTcpdumpPorts('443')).toEqual({ terms: ['port 443'], valid: true });
+    expect(parseTcpdumpPorts(' 8000 - 8080 ')).toEqual({ terms: ['portrange 8000-8080'], valid: true });
+    expect(parseTcpdumpPorts('80, 443, 8000-8080, 80')).toEqual({
+      terms: ['port 80', 'port 443', 'portrange 8000-8080'],
+      valid: true,
+    });
+    expect(parseTcpdumpPorts('0')).toEqual({ terms: [], valid: false });
+    expect(parseTcpdumpPorts('65536')).toEqual({ terms: [], valid: false });
+    expect(parseTcpdumpPorts('8080-8000')).toEqual({ terms: [], valid: false });
+    expect(parseTcpdumpPorts('http')).toEqual({ terms: [], valid: false });
+    expect(parseTcpdumpPorts('80,')).toEqual({ terms: [], valid: false });
+  });
+
+  it('parses MAC, VLAN and packet length filters', () => {
+    expect(parseTcpdumpMac('')).toEqual({ mac: null, valid: true });
+    expect(parseTcpdumpMac('AA-BB-CC-DD-EE-FF')).toEqual({ mac: 'aa:bb:cc:dd:ee:ff', valid: true });
+    expect(parseTcpdumpMac('aa:bb:cc:dd:ee')).toEqual({ mac: null, valid: false });
+    expect(parseTcpdumpVlan('')).toEqual({ term: null, valid: true });
+    expect(parseTcpdumpVlan('0100')).toEqual({ term: 'vlan 100', valid: true });
+    expect(parseTcpdumpVlan('0')).toEqual({ term: null, valid: false });
+    expect(parseTcpdumpVlan('4095')).toEqual({ term: null, valid: false });
+    expect(parseTcpdumpLength('', '')).toEqual({ terms: [], valid: true });
+    expect(parseTcpdumpLength('60', '1500')).toEqual({ terms: ['len >= 60', 'len <= 1500'], valid: true });
+    expect(parseTcpdumpLength('200', '100')).toEqual({ terms: [], valid: false });
   });
 
   it('builds host, network and port filters with directions', () => {
@@ -58,6 +79,44 @@ describe('tcpdump command builder', () => {
     expect(buildTcpdumpFilter(options({ protocol: 'tcp', port: '53', operator: 'or' }))).toBe(
       'tcp or port 53',
     );
+    expect(buildTcpdumpFilter(options({ protocol: 'tcp', port: '80,443', portDirection: 'dst' }))).toBe(
+      'tcp and (dst port 80 or dst port 443)',
+    );
+  });
+
+  it('builds MAC, VLAN, exclusion, TCP flag and packet length conditions', () => {
+    const filter = buildTcpdumpFilter(
+      options({
+        vlanId: '100',
+        protocol: 'tcp',
+        macAddress: 'AA-BB-CC-DD-EE-FF',
+        macDirection: 'src',
+        host: '10.0.0.5',
+        port: '80,443',
+        portDirection: 'dst',
+        excludeHost: '192.168.0.0/16',
+        excludeHostDirection: 'dst',
+        excludePort: '22,8000-8080',
+        excludePortDirection: 'src',
+        tcpFlagsMatch: ['syn'],
+        tcpFlagsExclude: ['ack', 'rst'],
+        minLength: '60',
+        maxLength: '1500',
+      }),
+    );
+    expect(filter).toBe(
+      '(vlan 100 and tcp and ether src aa:bb:cc:dd:ee:ff and host 10.0.0.5 and (dst port 80 or dst port 443)) ' +
+        'and not dst net 192.168.0.0/16 ' +
+        'and not (src port 22 or src portrange 8000-8080) ' +
+        'and tcp[tcpflags] & tcp-syn != 0 ' +
+        'and tcp[tcpflags] & tcp-ack == 0 ' +
+        'and tcp[tcpflags] & tcp-rst == 0 ' +
+        'and len >= 60 and len <= 1500',
+    );
+    expect(buildTcpdumpFilter(options({ macAddress: 'bad-mac', vlanId: '4095' }))).toBe('');
+    expect(buildTcpdumpFilter(options({ minLength: '200', maxLength: '100' }))).toBe('');
+    expect(buildTcpdumpFilter(options({ macAddress: 'aa-bb-cc-dd-ee-ff' }))).toBe('ether host aa:bb:cc:dd:ee:ff');
+    expect(buildTcpdumpFilter(options({ excludePort: '22', excludePortDirection: 'dst' }))).toBe('not dst port 22');
   });
 
   it('combines a custom BPF expression with parentheses', () => {
