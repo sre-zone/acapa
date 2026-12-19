@@ -2055,6 +2055,21 @@ test('build tcpdump commands in the frontend generator', async ({ page }) => {
   const command = page.locator('.tcpdump-command');
   await expect(command).toHaveText('tcpdump -i any -nn');
 
+  const toolCards = page.locator('.tool-cards > .ant-card');
+  await expect(toolCards).toHaveCount(2);
+  const cardHeights = await toolCards.evaluateAll((cards) =>
+    cards.map((card) => card.getBoundingClientRect().height),
+  );
+  expect(Math.abs(cardHeights[0] - cardHeights[1])).toBeLessThanOrEqual(1);
+
+  const guide = page.locator('.tcpdump-guide');
+  await expect(guide).toContainText('TCPDUMP 教程与参数说明');
+  await expect(guide).toContainText('参数详细说明');
+  await expect(guide).toContainText("-i any -nn 'udp port 53'");
+  await expect(guide).toContainText('-w <file>');
+  await expect(guide.locator('.tcpdump-example')).toHaveCount(4);
+  await expect(guide.locator('.tcpdump-param-row:not(.header)')).toHaveCount(14);
+
   await page.getByLabel('网卡接口').fill('eth0');
   await page.getByRole('combobox', { name: '详细程度' }).click();
   await page.keyboard.press('ArrowDown');

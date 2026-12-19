@@ -2194,12 +2194,13 @@ TCP 异常以方向流 `(src_ip, src_port, dst_ip, dst_port)` 为状态单位，
 #### 17.38.2 页面、导航与样式（`web/src/pages/workspace/Tools/Tcpdump/index.tsx`、`web/src/pages/workspace/index.tsx`、`web/src/App.tsx`、`web/src/i18n/messages.ts`、`web/src/styles/global.css`）
 
 - 路由 `/captures/:id/tools/tcpdump`；左侧菜单新增最后一个分组 `nav.section.tools`（工具 / Tools）与导航项 `nav.tcpdump`（TCPDUMP 命令生成 / TCPDUMP Generator）；补充中英文 `tools.tcpdump.*` 全部文案。
-- 页面顶部“TCPDUMP 命令生成”卡片包含实时 `<pre class="tcpdump-command">`、重置与复制命令按钮（`navigator.clipboard.writeText`，降级 `execCommand('copy')`，成功/失败消息提示）及权限提示；下方“捕获参数”与“过滤条件”两张卡片提供可视化表单、端口非法校验提示与字段说明。
-- 新增 `.tool-cards`、`.tool-form-grid`、`.form-field*`、`.filter-pair`、`.checkbox-row`、`.tcpdump-command` 响应式样式，窄屏自动单列并处理输入框/下拉换行；侧栏子项 `flex:none` 避免新增菜单后内容被压缩，导航略收紧以在 900px 高度内完整展示。
+- 页面顶部“TCPDUMP 命令生成”卡片包含实时 `<pre class="tcpdump-command">`、重置与复制命令按钮（`navigator.clipboard.writeText`，降级 `execCommand('copy')`，成功/失败消息提示）及权限提示；下方“捕获参数”与“过滤条件”两张卡片提供可视化表单、端口非法校验提示与字段说明，`.tool-cards` 使用 `align-items:stretch` 且卡片 `height:100%` 保证并排时高度一致。
+- 两张卡片下方新增“TCPDUMP 教程与参数说明”卡片（`.tcpdump-guide`）：包含基本用法/权限、抓包与保存、过滤表达式三段教程，4 条常用示例命令，以及 14 行参数参考表（`-i`、`-n/-nn`、`-v/-vv/-vvv`、`-tttt`、`-p`、`-X/-A`、`-s`、`-c`、`-w`、协议、主机/网段、端口/范围、`and/or`、BPF 表达式，逐项给出名称与详细说明），窄屏（≤700px）参数表转为单列堆叠。
+- 新增 `.tool-cards`、`.tool-form-grid`、`.form-field*`、`.filter-pair`、`.checkbox-row`、`.tcpdump-command`、`.tcpdump-guide*`、`.tcpdump-example*`、`.tcpdump-param-*` 响应式样式，窄屏自动单列并处理输入框/下拉换行；侧栏子项 `flex:none` 避免新增菜单后内容被压缩，导航略收紧以在 900px 高度内完整展示。
 - 侧栏不依赖后端；页面仅使用本地状态与 `useMemo` 实时计算命令。
 
 #### 17.38.3 验收与验证（`web/e2e/acceptance.spec.ts`、`web/src/i18n/messages.test.ts`）
 
-- 新增第 29 个 Playwright 用例 `build tcpdump commands in the frontend generator`：上传夹具进入工作区，验证“工具”分组与导航跳转；断言默认命令 `tcpdump -i any -nn`；通过表单设置网卡、`-vv`、数量、带空格文件名、协议 TCP、源主机、目的端口生成完整命令及引号；验证非法端口 `70000` 错误提示与命令排除、端口范围 `8000-8080`、附加 BPF 表达式括号组合；验证复制命令写入剪贴板与重置恢复默认。
+- 新增第 29 个 Playwright 用例 `build tcpdump commands in the frontend generator`：上传夹具进入工作区，验证“工具”分组与导航跳转；断言默认命令 `tcpdump -i any -nn`，并校验“捕获参数”与“过滤条件”两张卡片高度相等、教程/参数说明块包含 4 条示例与 14 行参数表；通过表单设置网卡、`-vv`、数量、带空格文件名、协议 TCP、源主机、目的端口生成完整命令及引号；验证非法端口 `70000` 错误提示与命令排除、端口范围 `8000-8080`、附加 BPF 表达式括号组合；验证复制命令写入剪贴板与重置恢复默认。
 - 既有第 28 个布局验收的路由覆盖扩展到 `tools/tcpdump`（桌面与 390px 移动视口均无文档横向溢出）；`messages.test.ts` 增加工具/生成器中英文断言。
 - 验证：`npm run build` 通过；Vitest 26 文件/105 测试通过；Playwright 29/29 通过（既有 28 个验收保留）。

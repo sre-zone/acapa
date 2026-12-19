@@ -89,6 +89,8 @@ describe('i18n messages', () => {
     expect(translate('zh', 'nav.section.tools')).toBe('工具');
     expect(translate('en', 'tools.tcpdump.title')).toBe('TCPDUMP Command Generator');
     expect(translate('zh', 'tools.tcpdump.copy')).toBe('复制命令');
+    expect(translate('en', 'tools.tcpdump.guideTitle')).toBe('TCPDUMP Guide & Parameter Reference');
+    expect(translate('zh', 'tools.tcpdump.guide.paramsTitle')).toBe('参数详细说明');
   });
 
   it('normalizes and loads a stored language with safe fallbacks', () => {

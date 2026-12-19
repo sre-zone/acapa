@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { App, Button, Card, Checkbox, Input, Select } from 'antd';
 import { useI18n } from '../../../../i18n';
+import type { MessageKey } from '../../../../i18n';
 import {
   DEFAULT_TCPDUMP_OPTIONS,
   TCPDUMP_PROTOCOLS,
@@ -26,6 +27,33 @@ const PROTOCOL_LABELS: Record<(typeof TCPDUMP_PROTOCOLS)[number], string> = {
   ip6: 'IPv6',
   sctp: 'SCTP',
 };
+
+const GUIDE_EXAMPLES: Array<{ labelKey: MessageKey; command: string }> = [
+  { labelKey: 'tools.tcpdump.guide.example.web', command: "tcpdump -i any -nn 'tcp and (port 80 or port 443)'" },
+  { labelKey: 'tools.tcpdump.guide.example.dns', command: "tcpdump -i any -nn 'udp port 53'" },
+  {
+    labelKey: 'tools.tcpdump.guide.example.syn',
+    command: "tcpdump -i any -nn 'tcp[tcpflags] & tcp-syn != 0'",
+  },
+  { labelKey: 'tools.tcpdump.guide.example.save', command: 'tcpdump -i any -nn -s 0 -w capture.pcap' },
+];
+
+const GUIDE_PARAMS: Array<{ flag: string; nameKey: MessageKey; descKey: MessageKey }> = [
+  { flag: '-i <interface>', nameKey: 'tools.tcpdump.interface', descKey: 'tools.tcpdump.guide.param.interface' },
+  { flag: '-n / -nn', nameKey: 'tools.tcpdump.resolution', descKey: 'tools.tcpdump.guide.param.resolution' },
+  { flag: '-v / -vv / -vvv', nameKey: 'tools.tcpdump.verbose', descKey: 'tools.tcpdump.guide.param.verbose' },
+  { flag: '-tttt', nameKey: 'tools.tcpdump.timestamp', descKey: 'tools.tcpdump.guide.param.timestamp' },
+  { flag: '-p', nameKey: 'tools.tcpdump.noPromiscuous', descKey: 'tools.tcpdump.guide.param.noPromiscuous' },
+  { flag: '-X / -A', nameKey: 'tools.tcpdump.payload', descKey: 'tools.tcpdump.guide.param.payload' },
+  { flag: '-s <snaplen>', nameKey: 'tools.tcpdump.snaplen', descKey: 'tools.tcpdump.guide.param.snaplen' },
+  { flag: '-c <count>', nameKey: 'tools.tcpdump.count', descKey: 'tools.tcpdump.guide.param.count' },
+  { flag: '-w <file>', nameKey: 'tools.tcpdump.writeFile', descKey: 'tools.tcpdump.guide.param.writeFile' },
+  { flag: 'tcp / udp / icmp / ip / ip6 / arp', nameKey: 'tools.tcpdump.protocol', descKey: 'tools.tcpdump.guide.param.protocol' },
+  { flag: 'host / net + src / dst', nameKey: 'tools.tcpdump.host', descKey: 'tools.tcpdump.guide.param.host' },
+  { flag: 'port / portrange + src / dst', nameKey: 'tools.tcpdump.port', descKey: 'tools.tcpdump.guide.param.port' },
+  { flag: 'and / or', nameKey: 'tools.tcpdump.operator', descKey: 'tools.tcpdump.guide.param.operator' },
+  { flag: 'BPF expression', nameKey: 'tools.tcpdump.customFilter', descKey: 'tools.tcpdump.guide.param.customFilter' },
+];
 
 export default function TcpdumpGenerator() {
   const { t } = useI18n();
@@ -301,6 +329,52 @@ export default function TcpdumpGenerator() {
           </div>
         </Card>
       </div>
+
+      <Card size="small" title={t('tools.tcpdump.guideTitle')} className="tcpdump-guide">
+        <div className="tcpdump-guide-intro">
+          <section>
+            <h4>{t('tools.tcpdump.guide.basicsTitle')}</h4>
+            <p>{t('tools.tcpdump.guide.basicsBody')}</p>
+            <p>{t('tools.tcpdump.guide.permissions')}</p>
+          </section>
+          <section>
+            <h4>{t('tools.tcpdump.guide.captureTitle')}</h4>
+            <p>{t('tools.tcpdump.guide.captureBody')}</p>
+          </section>
+          <section>
+            <h4>{t('tools.tcpdump.guide.filterTitle')}</h4>
+            <p>{t('tools.tcpdump.guide.filterBody')}</p>
+          </section>
+        </div>
+
+        <div className="tcpdump-examples">
+          <h4>{t('tools.tcpdump.guide.examplesTitle')}</h4>
+          <div className="tcpdump-example-grid">
+            {GUIDE_EXAMPLES.map((example) => (
+              <div className="tcpdump-example" key={example.labelKey}>
+                <div className="tcpdump-example-label">{t(example.labelKey)}</div>
+                <code>{example.command}</code>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <h4 className="tcpdump-params-title">{t('tools.tcpdump.guide.paramsTitle')}</h4>
+        <div className="tcpdump-param-table">
+          <div className="tcpdump-param-row header">
+            <span>{t('tools.tcpdump.guide.col.flag')}</span>
+            <span>{t('tools.tcpdump.guide.col.name')}</span>
+            <span>{t('tools.tcpdump.guide.col.desc')}</span>
+          </div>
+          {GUIDE_PARAMS.map((param) => (
+            <div className="tcpdump-param-row" key={param.flag}>
+              <code>{param.flag}</code>
+              <span className="tcpdump-param-name">{t(param.nameKey)}</span>
+              <span className="tcpdump-param-desc">{t(param.descKey)}</span>
+            </div>
+          ))}
+        </div>
+      </Card>
     </div>
   );
 }

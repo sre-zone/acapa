@@ -983,7 +983,11 @@ a:hover {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr));
   gap: 12px;
-  align-items: start;
+  align-items: stretch;
+}
+
+.tool-cards > .ant-card {
+  height: 100%;
 }
 
 .tool-form-grid {
@@ -1069,5 +1073,126 @@ a:hover {
   .filter-pair > .ant-select {
     flex: 1 1 100%;
     width: 100%;
+  }
+}
+
+.tcpdump-guide {
+  margin-top: 12px;
+}
+
+.tcpdump-guide h4 {
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #c9d1d9;
+}
+
+.tcpdump-guide p {
+  margin: 0 0 8px;
+  font-size: 13px;
+  line-height: 1.65;
+  color: #8b949e;
+}
+
+.tcpdump-guide-intro {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.tcpdump-guide-intro section {
+  min-width: 0;
+}
+
+.tcpdump-examples {
+  margin-bottom: 16px;
+}
+
+.tcpdump-example-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+  gap: 8px 12px;
+}
+
+.tcpdump-example {
+  min-width: 0;
+  padding: 8px 10px;
+  background: #0d1117;
+  border: 1px solid #2a313a;
+  border-radius: 6px;
+}
+
+.tcpdump-example-label {
+  margin-bottom: 4px;
+  font-size: 12px;
+  color: #8b949e;
+}
+
+.tcpdump-example code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+  font-size: 12px;
+  color: #d2a8ff;
+  overflow-wrap: anywhere;
+}
+
+.tcpdump-params-title {
+  margin: 0 0 8px !important;
+}
+
+.tcpdump-param-table {
+  border: 1px solid #2a313a;
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.tcpdump-param-row {
+  display: grid;
+  grid-template-columns: minmax(150px, 210px) minmax(120px, 180px) minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+  padding: 8px 12px;
+  border-bottom: 1px solid #21262d;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.tcpdump-param-row:last-child {
+  border-bottom: none;
+}
+
+.tcpdump-param-row.header {
+  background: #1c222b;
+  color: #8b949e;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.tcpdump-param-row code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+  color: #d2a8ff;
+  overflow-wrap: anywhere;
+}
+
+.tcpdump-param-name {
+  color: #c9d1d9;
+}
+
+.tcpdump-param-desc {
+  color: #8b949e;
+}
+
+@media (max-width: 700px) {
+  .tcpdump-param-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+
+  .tcpdump-param-row.header {
+    display: none;
+  }
+
+  .tcpdump-param-name {
+    font-weight: 500;
   }
 }
