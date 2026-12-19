@@ -2303,3 +2303,12 @@ TCP 异常以方向流 `(src_ip, src_port, dst_ip, dst_port)` 为状态单位，
 - `web/src/pages/workspace/index.tsx`：为 `.workspace-throughput` 绑定 `onPointerMove`/`onPointerLeave`，根据 `.workspace-throughput-graph` 的横向位置计算最近时间桶下标并传入 `ThroughputSparkline`，传入 `timelineQuery.data?.bucket_ns`；离开 block 清除悬停。新增 i18n `workspace.sparklineTooltipTime`（`时间：`/`Time: `）与 `workspace.sparklineTooltipValue`（`吞吐：`/`Throughput: `）。
 - `web/src/styles/global.css`：新增 `.throughput-sparkline-wrap`（相对定位、全宽）、指示线、高亮点与紧凑双行 tooltip 样式（11px，`pointer-events:none`，深色背景与边框）。
 - 验收：e2e 工作区用例将鼠标移入 `.workspace-throughput` 中心，断言 `.throughput-sparkline-tooltip` 可见且包含 `时间：`、`吞吐：`、本地日期时间与吞吐数值，移出后 tooltip 移除；`npm run build` 通过；Vitest 26 文件/112 测试通过；Playwright 工作区/语言/布局用例 3/3 通过。
+
+### 17.47 移除吞吐缩略时间轴 block 并将 pcap 信息移入头部
+
+本阶段按页面精简要求移除独立吞吐缩略时间轴 block，将 pcap 包信息（格式/链路层、数据包数、字节数、时长、峰值吞吐）移动到头部 block 的“上传新文件”按钮之后。**仅前端布局与清理，不改后端/API**；无鉴权。
+
+- `web/src/pages/workspace/index.tsx`：删除 `.workspace-throughput` block、`ThroughputSparkline` 引入、悬停下标状态/引用与指针事件处理；`.workspace-header-leading` 内顺序为标题、文件选择框、上传新文件按钮、`.workspace-meta`（含 `.workspace-peak-meta` 峰值吞吐）、失败标签/列表错误提示；右侧 `.workspace-header-side` 保持“使用帮助”与语言切换；保留 `timelineQuery`/`sparklinePeak` 仅用于计算峰值吞吐（`—` 或 `formatThroughput`）。
+- 删除不再使用的 `web/src/components/ThroughputSparkline.tsx`；`web/src/lib/sparkline.ts` 精简为仅保留 `sparklinePeak`（移除 `sparklineGeometry`/`sparklinePointAt` 与相关类型），`sparkline.test.ts` 仅保留峰值计算测试；移除 `workspace.sparklineTitle`/`sparklineAria`/`sparklineTooltip*` 中英文文案与 `.workspace-throughput*`/`.throughput-sparkline*`/`.workspace-sparkline-meta` 样式。
+- `web/src/styles/global.css` 新增 `.workspace-header-leading .workspace-meta { margin-top:0; gap:12px }`；桌面端头部允许换行（1440×900 实测高度 92px：第一行为标题、下拉、上传按钮与包信息，帮助/语言位于右侧次行），移动端依次换行；侧栏正好完整显示全部导航。
+- 验收：e2e 工作区用例断言 pcap 信息位于 `.workspace-header-leading .workspace-meta` 且在“上传新文件”按钮之后、`.workspace-throughput` 不存在；语言用例更新峰值吞吐断言位置；`npm run build` 通过；Vitest 26 文件/108 测试通过；Playwright 29/29 通过。

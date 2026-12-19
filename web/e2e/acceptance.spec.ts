@@ -910,7 +910,7 @@ test('export analysis report in all formats', async ({ page }) => {
   expect(pcapBytes.length).toBeGreaterThan(24);
 });
 
-test('switch workspace files, show throughput sparkline and open help', async ({ page }) => {
+test('switch workspace files, show capture metadata and open help', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('heading', { level: 1, name: 'ACAPA 离线抓包分析工作台' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'ACAPA 离线抓包分析工作台' })).toHaveAttribute('href', '/');
@@ -947,38 +947,19 @@ test('switch workspace files, show throughput sparkline and open help', async ({
   await expect(page.locator('.workspace-header-leading').getByRole('button', { name: '上传新文件' })).toBeVisible();
   await expect(page.locator('.workspace-header-side').getByRole('link', { name: '使用帮助' })).toBeVisible();
   await expect(page.locator('.workspace-sidebar')).not.toContainText('帮助');
-  await expect(page.locator('.workspace-throughput .workspace-meta')).toContainText('PCAP');
-  await expect(page.locator('.workspace-throughput .workspace-meta')).toContainText('数据包：');
-  await expect(page.locator('.workspace-throughput .workspace-meta')).toContainText('峰值吞吐');
-  await expect(page.locator('.workspace-throughput-graph svg polyline')).toBeVisible();
-  await expect(page.locator('.workspace-throughput .workspace-sparkline-meta')).toContainText('峰值吞吐');
-  const throughputGeometry = await page.evaluate(() => {
-    const header = document.querySelector('.workspace-header')?.getBoundingClientRect();
-    const throughput = document.querySelector('.workspace-throughput')?.getBoundingClientRect();
-    const graph = document.querySelector('.workspace-throughput-graph')?.getBoundingClientRect();
-    return {
-      headerWidth: header?.width ?? 0,
-      throughputWidth: throughput?.width ?? 0,
-      graphWidth: graph?.width ?? 0,
-    };
+  await expect(page.locator('.workspace-header-leading .workspace-meta')).toContainText('PCAP');
+  await expect(page.locator('.workspace-header-leading .workspace-meta')).toContainText('数据包：');
+  await expect(page.locator('.workspace-header-leading .workspace-meta')).toContainText('峰值吞吐');
+  await expect(page.locator('.workspace-throughput')).toHaveCount(0);
+  const metaAfterUpload = await page.evaluate(() => {
+    const leading = document.querySelector('.workspace-header-leading');
+    if (!leading) return false;
+    const children = Array.from(leading.children);
+    const upload = Array.from(leading.querySelectorAll('button')).find((button) => button.textContent?.includes('上传新文件'));
+    const meta = leading.querySelector('.workspace-meta');
+    return Boolean(upload && meta && children.indexOf(upload) < children.indexOf(meta));
   });
-  expect(throughputGeometry.throughputWidth).toBeCloseTo(throughputGeometry.headerWidth, 0);
-  expect(throughputGeometry.graphWidth).toBeGreaterThan(throughputGeometry.headerWidth - 40);
-
-  const throughputBox = await page.locator('.workspace-throughput').boundingBox();
-  expect(throughputBox).not.toBeNull();
-  await page.mouse.move(
-    throughputBox!.x + throughputBox!.width / 2,
-    throughputBox!.y + throughputBox!.height / 2,
-  );
-  const sparklineTooltip = page.locator('.throughput-sparkline-tooltip');
-  await expect(sparklineTooltip).toBeVisible();
-  await expect(sparklineTooltip).toContainText('时间：');
-  await expect(sparklineTooltip).toContainText('吞吐：');
-  await expect(sparklineTooltip).toContainText(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/);
-  await expect(sparklineTooltip).toContainText(/\d+(\.\d+)?\s(bps|Kbps|Mbps|Gbps)/);
-  await page.mouse.move(0, 0);
-  await expect(sparklineTooltip).toHaveCount(0);
+  expect(metaAfterUpload).toBe(true);
 
   await page.locator('.workspace-header-title').click();
   await expect(page).toHaveURL('/');
@@ -1049,7 +1030,7 @@ test('switch interface language between Chinese and English', async ({ page }) =
   await expect(page.locator('.workspace-view-switch')).toContainText('Security Posture');
   await expect(page.locator('.workspace-view-switch')).toContainText('Analysis Report');
   await expect(page.locator('.workspace-meta')).toContainText('Packets:');
-  await expect(page.locator('.workspace-throughput .workspace-sparkline-meta')).toContainText('Peak throughput');
+  await expect(page.locator('.workspace-header-leading .workspace-meta')).toContainText('Peak throughput');
   await expect(page.getByRole('combobox', { name: 'Switch file' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Upload new file' })).toBeVisible();
 
@@ -1063,7 +1044,7 @@ test('switch interface language between Chinese and English', async ({ page }) =
   await expect(page.locator('.workspace-sidebar')).not.toContainText('返回列表');
   await expect(page.locator('.workspace-view-switch')).toContainText('数据包');
   await expect(page.getByRole('combobox', { name: '切换文件' })).toBeVisible();
-  await expect(page.locator('.workspace-throughput .workspace-sparkline-meta')).toContainText('峰值吞吐');
+  await expect(page.locator('.workspace-header-leading .workspace-meta')).toContainText('峰值吞吐');
 
   await page.locator('.workspace-header-title').click();
   await expect(page).toHaveURL('/');

@@ -89,8 +89,6 @@ describe('i18n messages', () => {
     expect(translate('zh', 'nav.section.tools')).toBe('工具');
     expect(translate('zh', 'workspace.title')).toBe('ACAPA 离线抓包分析工作台');
     expect(translate('zh', 'workspace.help')).toBe('使用帮助');
-    expect(translate('zh', 'workspace.sparklineTooltipTime')).toBe('时间：');
-    expect(translate('en', 'workspace.sparklineTooltipValue')).toBe('Throughput: ');
     expect(translate('en', 'workspace.title')).toBe('ACAPA Offline Packet Analysis Workbench');
     expect(translate('en', 'tools.tcpdump.title')).toBe('TCPDUMP Command Generator');
     expect(translate('zh', 'tools.tcpdump.copy')).toBe('复制命令');

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { ChangeEvent, PointerEvent as ReactPointerEvent } from 'react';
+import type { ChangeEvent } from 'react';
 import { Alert, App, Button, Progress, Select, Spin, Tag } from 'antd';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, NavLink, Outlet, useLocation, useNavigate, useParams } from 'react-router';
@@ -9,7 +9,6 @@ import { isActiveCapture, isActiveStatus, useCapture } from '../../api/hooks';
 import { getTimeline } from '../../api/stats';
 import type { TimelineBucket } from '../../api/types';
 import { LanguageSwitch } from '../../components/LanguageSwitch';
-import { ThroughputSparkline } from '../../components/ThroughputSparkline';
 import { useI18n } from '../../i18n';
 import type { MessageKey } from '../../i18n';
 import { formatBytes, formatCount, formatDuration, formatThroughput } from '../../lib/format';
@@ -62,9 +61,7 @@ export default function Workspace() {
   const wasActive = useRef(false);
   const mountedRef = useRef(true);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const sparklineGraphRef = useRef<HTMLSpanElement | null>(null);
   const [switching, setSwitching] = useState(false);
-  const [sparklineHover, setSparklineHover] = useState<number | null>(null);
   const active = isActiveCapture(query.data);
   const capturesQuery = useQuery({ queryKey: ['captures'], queryFn: listCaptures });
   const timelineQuery = useQuery({
@@ -156,16 +153,6 @@ export default function Workspace() {
     }
   };
 
-  const handleThroughputPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
-    const graph = sparklineGraphRef.current;
-    if (!graph || sparklineItems.length === 0) return;
-    const rect = graph.getBoundingClientRect();
-    if (rect.width <= 0) return;
-    const ratio = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
-    const index = sparklineItems.length === 1 ? 0 : Math.round(ratio * (sparklineItems.length - 1));
-    setSparklineHover(index);
-  };
-
   return (
     <div className="page workspace-page">
       <header className="workspace-header">
@@ -199,6 +186,28 @@ export default function Workspace() {
             <Button size="small" loading={switching} onClick={() => fileInputRef.current?.click()}>
               {t('workspace.uploadNew')}
             </Button>
+            <div className="workspace-meta">
+              <span>
+                {t('workspace.meta.format')}
+                <strong>{capture.format ? capture.format.toUpperCase() : '—'}</strong>
+                {capture.link_type_name ? ` · ${capture.link_type_name}` : ''}
+              </span>
+              <span>
+                {t('workspace.meta.packets')}
+                <strong className="mono">{formatCount(capture.packet_count)}</strong>
+              </span>
+              <span>
+                {t('workspace.meta.bytes')}
+                <strong className="mono">{formatBytes(capture.total_bytes)}</strong>
+              </span>
+              <span>
+                {t('workspace.meta.duration')}
+                <strong className="mono">{formatDuration(capture.duration_s)}</strong>
+              </span>
+              <span className="workspace-peak-meta">
+                {t('workspace.peakThroughput')} <strong className="mono">{peakLabel}</strong>
+              </span>
+            </div>
             {capture.status === 'failed' && <Tag color="error">{t('status.failed')}</Tag>}
             {capturesQuery.isError && (
               <span className="page-subtitle" title={t('workspace.listLoadFailedTitle')}>
@@ -239,48 +248,6 @@ export default function Workspace() {
           />
         )}
       </header>
-      <div
-        className="workspace-throughput"
-        onPointerMove={handleThroughputPointerMove}
-        onPointerLeave={() => setSparklineHover(null)}
-      >
-        <div className="workspace-throughput-head">
-          <span className="workspace-throughput-title">{t('workspace.sparklineTitle')}</span>
-          <div className="workspace-meta">
-            <span>
-              {t('workspace.meta.format')}
-              <strong>{capture.format ? capture.format.toUpperCase() : '—'}</strong>
-              {capture.link_type_name ? ` · ${capture.link_type_name}` : ''}
-            </span>
-            <span>
-              {t('workspace.meta.packets')}
-              <strong className="mono">{formatCount(capture.packet_count)}</strong>
-            </span>
-            <span>
-              {t('workspace.meta.bytes')}
-              <strong className="mono">{formatBytes(capture.total_bytes)}</strong>
-            </span>
-            <span>
-              {t('workspace.meta.duration')}
-              <strong className="mono">{formatDuration(capture.duration_s)}</strong>
-            </span>
-            <span className="workspace-sparkline-meta">
-              <span className="page-subtitle">{t('workspace.peakThroughput')}</span>
-              <strong className="mono">{peakLabel}</strong>
-            </span>
-          </div>
-        </div>
-        <span ref={sparklineGraphRef} className="workspace-throughput-graph" title={t('workspace.sparklineTitle')}>
-          <ThroughputSparkline
-            items={sparklineItems}
-            width={1200}
-            height={44}
-            fluid
-            bucketNs={timelineQuery.data?.bucket_ns ?? 0}
-            hoverIndex={sparklineHover}
-          />
-        </span>
-      </div>
       <div className="workspace-shell">
         <aside className="workspace-sidebar">
           <nav className="workspace-view-switch">
