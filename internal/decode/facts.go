@@ -23,6 +23,7 @@ THE SOFTWARE.
 package decode
 
 import (
+	"encoding/binary"
 	"strings"
 
 	"github.com/sre-zone/acapa/internal/app"
@@ -213,19 +214,79 @@ func treeMalformed(n *model.Node) bool {
 	return false
 }
 
-func layerSpans(ls []gopacket.Layer, service string) []LayerSpan {
+func layerSpans(ls []gopacket.Layer, service string, tls *model.TLSMessage) []LayerSpan {
 	spans := make([]LayerSpan, 0, len(ls))
 	for i, l := range ls {
 		if i > 0 && ls[i-1].LayerType() == layers.LayerTypeICMPv6 && strings.HasPrefix(l.LayerType().String(), "ICMPv6") {
 			continue
 		}
-		name := prototree.Abbr(l.LayerType())
-		if prototree.IsData(l.LayerType()) && service != "" {
-			name = service
-		}
-		spans = append(spans, LayerSpan{Name: name, Bytes: len(l.LayerContents()) + len(l.LayerPayload())})
+		spans = append(spans, LayerSpan{Name: layerSpanName(l, service, tls), Bytes: len(l.LayerContents()) + len(l.LayerPayload())})
 	}
 	return spans
+}
+
+func layerSpanName(l gopacket.Layer, service string, tls *model.TLSMessage) string {
+	if l.LayerType() == layers.LayerTypeTLS {
+		return tlsLayerName(tls, l.LayerContents())
+	}
+	name := prototree.Abbr(l.LayerType())
+	if prototree.IsData(l.LayerType()) && service != "" {
+		name = service
+	}
+	return name
+}
+
+// tlsLayerName names a TLS layer by version, or falls back to data for segments that do not start at a TLS record
+// boundary (the remainder of a record cut by TCP segmentation), as PacketLens does.
+func tlsLayerName(tls *model.TLSMessage, contents []byte) string {
+	if !tlsRecordPrefix(contents) {
+		return "data"
+	}
+	if tls != nil {
+		switch tls.Version {
+		case "TLS 1.3":
+			return "tlsv1.3"
+		case "TLS 1.2":
+			return "tlsv1.2"
+		case "TLS 1.1":
+			return "tlsv1.1"
+		case "TLS 1.0":
+			return "tlsv1.0"
+		case "SSL 3.0":
+			return "sslv3"
+		}
+	}
+	if name := tlsVersionLayerName(binary.BigEndian.Uint16(contents[1:3])); name != "" {
+		return name
+	}
+	return "tls"
+}
+
+func tlsRecordPrefix(contents []byte) bool {
+	if len(contents) < 5 || contents[0] < 0x14 || contents[0] > 0x19 {
+		return false
+	}
+	version := binary.BigEndian.Uint16(contents[1:3])
+	return (version >= 0x0300 && version <= 0x0304) || version == 0x0101
+}
+
+func tlsVersionLayerName(version uint16) string {
+	switch version {
+	case 0x0304:
+		return "tlsv1.3"
+	case 0x0303:
+		return "tlsv1.2"
+	case 0x0302:
+		return "tlsv1.1"
+	case 0x0301:
+		return "tlsv1.0"
+	case 0x0300:
+		return "sslv3"
+	case 0x0101:
+		return "tlcp"
+	default:
+		return ""
+	}
 }
 
 func dhcpDetailOf(ls []gopacket.Layer) *DHCPDetail {

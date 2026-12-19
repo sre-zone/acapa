@@ -51,7 +51,7 @@ func seedQueryPackets(t *testing.T, s *Store) (*model.Capture, time.Time) {
 			case "DNS":
 				p.Layers = []string{"eth", "ipv4", "udp", "dns"}
 			case "TLS":
-				p.Layers = []string{"eth", "ipv4", "tcp", "tls"}
+				p.Layers = []string{"eth", "ipv4", "tcp", "tlsv1.3"}
 			default:
 				p.Layers = []string{"eth", "ipv4"}
 			}
@@ -164,6 +164,9 @@ func TestListPacketsFilterExpressions(t *testing.T) {
 		{"layer == tcp", []int64{1, 2, 4}},
 		{"layer == HTTP", []int64{1, 2}},
 		{"layer == dns", []int64{3}},
+		{"layer == tls", []int64{4}},
+		{"layer == tlsv1.3", []int64{4}},
+		{"layer == tlsv1.2", nil},
 		{"layer != dns", []int64{1, 2, 4}},
 		{"layer == eth", []int64{1, 2, 3, 4}},
 		{"(tcp && tcp.port==80) || dns", []int64{1, 2, 3}},
@@ -309,14 +312,16 @@ func TestStreamPackets(t *testing.T) {
 
 func TestLayerSQLFunction(t *testing.T) {
 	s := newTestStore(t)
-	var matched, mismatch, invalid, nullLayers int64
-	err := s.db.QueryRow(`SELECT acapa_has_layer('["eth","ipv4","tcp"]', 'TCP'), acapa_has_layer('["eth"]', 'tcp'), acapa_has_layer('not-json', 'tcp'), acapa_has_layer(NULL, 'tcp')`).
-		Scan(&matched, &mismatch, &invalid, &nullLayers)
+	var matched, mismatch, invalid, nullLayers, tlsAlias, tlsVersion, data int64
+	err := s.db.QueryRow(`SELECT acapa_has_layer('["eth","ipv4","tcp"]', 'TCP'), acapa_has_layer('["eth"]', 'tcp'), acapa_has_layer('not-json', 'tcp'), acapa_has_layer(NULL, 'tcp'),
+		acapa_has_layer('["eth","ipv4","tcp","tlsv1.3"]', 'tls'), acapa_has_layer('["eth","ipv4","tcp","tlsv1.2"]', 'TLSV1.2'), acapa_has_layer('["eth","ipv4","tcp","data"]', 'data')`).
+		Scan(&matched, &mismatch, &invalid, &nullLayers, &tlsAlias, &tlsVersion, &data)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if matched != 1 || mismatch != 0 || invalid != 0 || nullLayers != 0 {
-		t.Errorf("acapa_has_layer results = matched %d mismatch %d invalid %d null %d; want 1 0 0 0", matched, mismatch, invalid, nullLayers)
+	if matched != 1 || mismatch != 0 || invalid != 0 || nullLayers != 0 || tlsAlias != 1 || tlsVersion != 1 || data != 1 {
+		t.Errorf("acapa_has_layer results = matched %d mismatch %d invalid %d null %d tls alias %d tls version %d data %d; want 1 0 0 0 1 1 1",
+			matched, mismatch, invalid, nullLayers, tlsAlias, tlsVersion, data)
 	}
 }
 

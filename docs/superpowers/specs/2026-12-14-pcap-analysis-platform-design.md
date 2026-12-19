@@ -870,7 +870,7 @@ v1 的 6 份计划（后端基础、解析引擎两期、应用层协议、入�
 `decode.Result` 在原有 `Packet`/`Tree` 之外提供状态分析与聚合所需的临时事实：`Layers []LayerSpan`（按最外层到最内层，`Name` 和 `Bytes`）、`TTL int`（最外层 IPv4 TTL 或 IPv6 Hop Limit）、`TCP *TCPDetail`（最外层有效 TCP 段的 `Seq/Ack/Window/Flags/PayloadLen`）、`DHCP *DHCPDetail`。
 
 - **服务识别 `service`**：先看已解码的层（DNS→`dns`、mDNS→`mdns`、HTTP 请求/响应→`http`、TLS→`tls`、DHCPv4→`dhcp`、DHCPv6→`dhcpv6`、NTP→`ntp`、SIP→`sip`）；否则 TCP/UDP 按端口表取目的端口优先、再取源端口：20 `ftp-data`、21 `ftp`、22 `ssh`、23 `telnet`、25 `smtp`、53 `dns`、67/68 `dhcp`、69 `tftp`、80 `http`、110 `pop3`、123 `ntp`、137/138/139 `smb`、143 `imap`、161/162 `snmp`、443 `tls`、445 `smb`、514 `syslog`、853 `dot`、1900 `ssdp`、2049 `nfs`、3306 `mysql`、5353 `mdns`、5432 `postgresql`、6379 `redis`、8080 `http-proxy`、8443 `tls`。未识别为空串。
-- **协议分层路径**：遍历解码后的层列表（含 Data 层），每层名字取协议缩写（`eth`、`ipv4`、`tcp`、`udp`、`http`、`tls`、`dns`、`mdns`、`dhcp`、`data` 等）；Data 层在 `service` 非空时用 `service` 替换 `data`；与包的 `layers` 列一致，gopacket 在 `ICMPv6` 头之后附加的消息类型子层（如 `ICMPv6Echo`）不再单独计入 span；每层字节数为 `len(LayerContents()) + len(LayerPayload())`（从该层起点到帧尾的字节数，因此上层字节是下层字节的子集，各自占比相对于总帧字节）。
+- **协议分层路径**：遍历解码后的层列表（含 Data 层），每层名字取协议缩写（`eth`、`ipv4`、`tcp`、`udp`、`http`、`dns`、`mdns`、`dhcp`、`data` 等）；TLS 层按版本记为 `tlsv1.3`、`tlsv1.2`、`tlsv1.1`、`tlsv1.0`、`sslv3`、`tlcp`（ClientHello/ServerHello 取协商或支持版本，其余记录取记录头版本；载荷不是从 TLS 记录头开始时归入 `data`），包的 `layers` 列同步记录这些名字；`layer == tls` 仍匹配任意 `tlsv*` 层。非 TLS 的 Data 层在 `service` 非空时用 `service` 替换 `data`；gopacket 在 `ICMPv6` 头之后附加的消息类型子层（如 `ICMPv6Echo`）不再单独计入 span；每层字节数为 `len(LayerContents()) + len(LayerPayload())`（从该层起点到帧尾的字节数，因此上层字节是下层字节的子集，各自占比相对于总帧字节）。
 - **畸形 `malformed`**：协议树递归查找节点名等于 `Malformed Packet` 或以 `[Malformed` 开头；解码 panic 走 `Undecoded` 时也为真。
 - **校验和 `checksum_bad`**：当 `wire_len > cap_len`（抓包截断）时跳过全部校验；否则校验最外层 IPv4 头（`VerifyChecksum`，内层隧道 IPv4 头只在更新伪首部/分片状态时不校验）、TCP、UDP、ICMPv4、ICMPv6（TCP/UDP/ICMPv6 用最近的外层 IP 设置伪首部；头长度不足最小值 TCP <20 字节、UDP <8 字节时跳过该层）；IPv4 UDP 校验和为 0 表示未启用，视为有效；IPv6 UDP 校验和为 0 按 RFC 8200 视为错误；IP 分片（IPv4 分片标志/偏移非 0 或存在 IPv6 Fragment 头）跳过 TCP/UDP/ICMP 的传输层校验；校验函数返回错误视为不支持并跳过，只有明确 `Valid=false` 时才置 `checksum_bad`。
 - **DHCP 详情**：取解码出的 `DHCPv4` 层，按 17.1.1 的字段规则提取。
@@ -2357,3 +2357,12 @@ TCP 异常以方向流 `(src_ip, src_port, dst_ip, dst_port)` 为状态单位，
 - `web/src/pages/workspace/Layers/index.tsx`：Table 增加 `childrenColumnName="__flat"`，关闭 Ant Design 自动树形展开列；层级缩进继续由 `row.depth` 的 `paddingLeft` 表达；层名称链接与整行点击仍跳转到 `/captures/<id>/packets?filter=layer==<层>`。
 - `web/src/pages/workspace/Packets/ProtocolTree.tsx` 与 `web/src/i18n/messages.ts`：恢复协议树面板的“全部展开/全部折叠”按钮及 `packets.tree.expandAll/collapseAll` 中英文文案。
 - 验收：e2e 用例 1 断言 `.layer-table button` 数量为 0，且点击 `http` 层链接仍显示 `layer==http` 与 35 个包；`npm run build` 通过；Vitest 26 文件/109 测试通过；相关 Playwright 用例通过。
+
+### 17.52 协议分层补齐 data 层与 TLS 版本细分
+
+本阶段让协议分层与 PacketLens 保持一致：TLS 记录层不再统一记为 `tls`，而是按版本细分为 `tlsv1.3`、`tlsv1.2`、`tlsv1.1`、`tlsv1.0`、`sslv3`、`tlcp`；443 等 TLS 端口上不从 TLS 记录边界开始的分段续传载荷（如被 TCP 切开的记录中段）归入 `data` 层，而不是误记为 `tls`。**不改数据库结构/外部 API 契约**；无鉴权。
+
+- `internal/decode/facts.go`：新增 `tlsRecordPrefix`、`tlsVersionLayerName`、`tlsLayerName`；`layerSpans` 与 `layerAbbrs` 共用 `tlsLayerName`，TLS 层按 ClientHello/ServerHello 的 `TLSMessage.Version` 或首记录头版本命名为 `tlsvX.Y`，非 TLS 记录前缀归为 `data`；`LayerSpan` 与包的 `layers` 列保持一致，`layer==data` 可筛选到该层。
+- `internal/decode/decode.go`：TLS 事实解析完成后再生成 `Result.Layers` 与 `Packet.Layers`，使版本名可用。
+- `internal/store/store.go`：`acapa_has_layer` 保留 `tls` 别名，`layer == tls` 匹配任意 `tlsv*` 层；`layer == tlsv1.3`、`layer == data` 为精确匹配。
+- 测试：`facts_test.go` 新增 `TestTLSLayerNames` 覆盖 TLS 1.3/1.2 ClientHello、TLS 1.2 Application Data 与非 TLS 载荷归入 `data`；更新 `decode_test.go`/`app_test.go` 的 TLS 与 data 层名断言；`packet_query_test.go` 覆盖 `tls` 别名、版本层与 `data` 层 SQL 函数；`go test ./...` 全部通过。

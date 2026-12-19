@@ -50,5 +50,7 @@ describe('layer filter links', () => {
     expect(layerFilterExpression('http')).toBe('layer==http');
     expect(layerPacketsPath(7, 'tcp')).toBe('/captures/7/packets?filter=layer%3D%3Dtcp');
     expect(layerFilterExpression(' ipv6_hopopts ')).toBe('layer==ipv6_hopopts');
+    expect(layerFilterExpression('tlsv1.3')).toBe('layer==tlsv1.3');
+    expect(layerFilterExpression('data')).toBe('layer==data');
   });
 });

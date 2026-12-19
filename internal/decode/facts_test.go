@@ -87,7 +87,7 @@ func TestStaticPacketFacts(t *testing.T) {
 		{
 			"TLS on port 443",
 			buildSigned(t, testpackets.Ethernet(layers.EthernetTypeIPv4), testpackets.IPv4(layers.IPProtocolTCP), tcp(40000, 443), gopacket.Payload(hello)),
-			"tls", int64(len(hello)), model.TCPFlagPSH | model.TCPFlagACK, []string{"eth", "ipv4", "tcp", "tls"}, len(hello),
+			"tls", int64(len(hello)), model.TCPFlagPSH | model.TCPFlagACK, []string{"eth", "ipv4", "tcp", "tlsv1.2"}, len(hello),
 		},
 		{
 			"DNS over UDP",
@@ -134,6 +134,44 @@ func TestStaticPacketFacts(t *testing.T) {
 		}
 		if p.Malformed || p.ChecksumBad {
 			t.Errorf("%s: malformed=%v checksum_bad=%v; want false false", tc.name, p.Malformed, p.ChecksumBad)
+		}
+	}
+}
+
+func TestTLSLayerNames(t *testing.T) {
+	hello13 := []byte{0x03, 0x03}
+	hello13 = append(hello13, make([]byte, 32)...)
+	hello13 = append(hello13, 0x00, 0x00, 0x02, 0x13, 0x01, 0x01, 0x00)
+	hello13 = append(hello13, 0x00, 0x07, 0x00, 0x2b, 0x00, 0x03, 0x02, 0x03, 0x04)
+	handshake13 := append([]byte{0x01, 0x00, 0x00, byte(len(hello13))}, hello13...)
+	clientHello13 := append([]byte{0x16, 0x03, 0x01, 0x00, byte(len(handshake13))}, handshake13...)
+	cases := []struct {
+		name       string
+		payload    []byte
+		wantSpans  []string
+		wantLayers []string
+	}{
+		{"TLS 1.3 client hello", clientHello13, []string{"eth", "ipv4", "tcp", "tlsv1.3"}, []string{"eth", "ipv4", "tcp", "tlsv1.3"}},
+		{"TLS 1.2 client hello", testpackets.TLSClientHello(), []string{"eth", "ipv4", "tcp", "tlsv1.2"}, []string{"eth", "ipv4", "tcp", "tlsv1.2"}},
+		{"TLS 1.2 application data", []byte{0x17, 0x03, 0x03, 0x00, 0x02, 0xaa, 0xbb}, []string{"eth", "ipv4", "tcp", "tlsv1.2"}, []string{"eth", "ipv4", "tcp", "tlsv1.2"}},
+		{"non-TLS payload on port 443", []byte("hello"), []string{"eth", "ipv4", "tcp", "data"}, []string{"eth", "ipv4", "tcp", "data"}},
+	}
+	for _, tc := range cases {
+		tcp := testpackets.TCP(40000, 443)
+		data := buildSigned(t, testpackets.Ethernet(layers.EthernetTypeIPv4), testpackets.IPv4(layers.IPProtocolTCP), tcp, gopacket.Payload(tc.payload))
+		res := decodeFrame(t, data, layers.LinkTypeEthernet)
+		var spans []string
+		for _, span := range res.Layers {
+			spans = append(spans, span.Name)
+		}
+		if !reflect.DeepEqual(spans, tc.wantSpans) {
+			t.Errorf("%s: layer spans = %v, want %v", tc.name, spans, tc.wantSpans)
+		}
+		if !reflect.DeepEqual(res.Packet.Layers, tc.wantLayers) {
+			t.Errorf("%s: packet layers = %v, want %v", tc.name, res.Packet.Layers, tc.wantLayers)
+		}
+		if res.Layers[len(res.Layers)-1].Bytes != len(tc.payload) {
+			t.Errorf("%s: last layer bytes = %d, want %d", tc.name, res.Layers[len(res.Layers)-1].Bytes, len(tc.payload))
 		}
 	}
 }

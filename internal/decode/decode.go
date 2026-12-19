@@ -84,14 +84,12 @@ func Packet(data []byte, linkType layers.LinkType, frame model.Frame) (res Resul
 	pkt.SrcPort, pkt.DstPort = s.srcPort, s.dstPort
 	pkt.Network, pkt.Transport = s.network, s.transport
 	pkt.Src, pkt.Dst = firstOf(s.srcIP, s.srcMAC), firstOf(s.dstIP, s.dstMAC)
-	pkt.Layers = layerAbbrs(ls)
 	pkt.Protocol = protocolOf(ls, LinkTypeName(linkType))
 	pkt.Service = serviceOf(ls, s.transport, s.srcPort, s.dstPort)
 	res.Tree = prototree.Build(data, frame, ls, layerSummary)
 	pkt.Info = infoOf(ls, pkt.Protocol, res.Tree)
 	pkt.Malformed = treeMalformed(res.Tree)
 	pkt.ChecksumBad = checksumBad(ls, frame)
-	res.Layers = layerSpans(ls, pkt.Service)
 	res.TTL = ttlOf(ls)
 	res.TCP = tcpDetailOf(ls)
 	res.DHCP = dhcpDetailOf(ls)
@@ -158,6 +156,8 @@ func Packet(data []byte, linkType layers.LinkType, frame model.Frame) (res Resul
 		res.Certificates[i].Seq = pkt.Seq
 		res.Certificates[i].Timestamp = pkt.Timestamp
 	}
+	res.Layers = layerSpans(ls, pkt.Service, res.TLS)
+	pkt.Layers = layerAbbrs(ls, res.TLS)
 	return res
 }
 
@@ -292,18 +292,21 @@ func firstOf(values ...string) string {
 	return ""
 }
 
-// layerAbbrs lists the packet's protocols in order, without layers that only hold undecoded bytes and without the second layer of an ICMPv6 message.
-func layerAbbrs(ls []gopacket.Layer) []string {
+// layerAbbrs lists the packet's protocols in order, without layers that only hold undecoded bytes and without the second layer of an ICMPv6 message. TLS layers carry their version, or data when the segment does not start a record.
+func layerAbbrs(ls []gopacket.Layer, tls *model.TLSMessage) []string {
 	abbrs := []string{}
 	for i, l := range ls {
-		abbr := prototree.Abbr(l.LayerType())
-		if prototree.IsData(l.LayerType()) {
-			continue
-		}
 		if i > 0 && ls[i-1].LayerType() == layers.LayerTypeICMPv6 && strings.HasPrefix(l.LayerType().String(), "ICMPv6") {
 			continue
 		}
-		abbrs = append(abbrs, abbr)
+		if l.LayerType() == layers.LayerTypeTLS {
+			abbrs = append(abbrs, tlsLayerName(tls, l.LayerContents()))
+			continue
+		}
+		if prototree.IsData(l.LayerType()) {
+			continue
+		}
+		abbrs = append(abbrs, prototree.Abbr(l.LayerType()))
 	}
 	return abbrs
 }

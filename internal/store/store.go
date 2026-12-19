@@ -106,7 +106,7 @@ func hasLayer(_ *sqlite.FunctionContext, args []driver.Value) (driver.Value, err
 		return int64(0), nil
 	}
 	for _, item := range layers {
-		if strings.EqualFold(item, layer) {
+		if strings.EqualFold(item, layer) || (strings.EqualFold(layer, "tls") && strings.HasPrefix(strings.ToLower(item), "tlsv")) {
 			return int64(1), nil
 		}
 	}
