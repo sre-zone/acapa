@@ -2204,3 +2204,11 @@ TCP 异常以方向流 `(src_ip, src_port, dst_ip, dst_port)` 为状态单位，
 - 新增第 29 个 Playwright 用例 `build tcpdump commands in the frontend generator`：上传夹具进入工作区，验证“工具”分组与导航跳转；断言默认命令 `tcpdump -i any -nn`，并校验“捕获参数”与“过滤条件”两张卡片高度相等、教程/参数说明块包含 4 条示例与 14 行参数表；通过表单设置网卡、`-vv`、数量、带空格文件名、协议 TCP、源主机、目的端口生成完整命令及引号；验证非法端口 `70000` 错误提示与命令排除、端口范围 `8000-8080`、附加 BPF 表达式括号组合；验证复制命令写入剪贴板与重置恢复默认。
 - 既有第 28 个布局验收的路由覆盖扩展到 `tools/tcpdump`（桌面与 390px 移动视口均无文档横向溢出）；`messages.test.ts` 增加工具/生成器中英文断言。
 - 验证：`npm run build` 通过；Vitest 26 文件/105 测试通过；Playwright 29/29 通过（既有 28 个验收保留）。
+
+### 17.39 前端路由懒加载与构建分包
+
+本阶段消除 `make build` 时 Vite 的大 chunk 警告：此前所有页面与 ECharts 依赖打包进单个约 2.5MB 的 JS 入口，超过 `chunkSizeWarningLimit: 2500`。**仅调整前端路由加载方式，不改业务行为、后端或依赖**；无鉴权。
+
+- `web/src/App.tsx` 将全部页面（首页、帮助页、工作区壳层及各工作区视图/工具页）改为 `React.lazy(() => import(...))` 动态导入，并在 `<Routes>` 外层增加 `<Suspense>`，以居中 `Spin` 作为加载占位。
+- 构建产物按路由与共享依赖自动分包：最大 chunk 为 ECharts 约 1.12MB（gzip 约 371kB），主入口约 677kB，各页面/组件 chunk 均远低于 2500kB；`internal/webui` 的 `//go:embed all:dist` 与 SPA handler 直接服务全部分包资源，无需后端改动。
+- 验证：`make build`（`pnpm install --frozen-lockfile` → `tsc --noEmit && vite build` → `go build`）无 chunk 大小警告；`go test ./internal/webui/...` 通过；Vitest 26 文件/105 测试通过；Playwright 29/29 通过。
