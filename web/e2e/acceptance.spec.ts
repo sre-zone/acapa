@@ -133,6 +133,20 @@ test('upload, browse, link tree and hex, and delete a capture', async ({ page })
   const hexPanel = page.locator('.hex-panel');
   await expect(treePanel.locator('.tree-row').first()).toBeVisible();
   await expect(hexPanel.locator('.hex-byte').first()).toBeVisible();
+  const packetsFit = await page.evaluate(() => {
+    const content = document.querySelector('.workspace-content') as HTMLElement | null;
+    const tableBody = document.querySelector('.packet-table .ant-table-body') as HTMLElement | null;
+    const tree = document.querySelector('.tree-panel')?.getBoundingClientRect();
+    const hex = document.querySelector('.hex-panel')?.getBoundingClientRect();
+    const contentRect = content?.getBoundingClientRect();
+    return {
+      pageScrolls: content ? content.scrollHeight > content.clientHeight + 1 : true,
+      tableScrolls: tableBody ? tableBody.scrollHeight > tableBody.clientHeight : false,
+      treeVisible: Boolean(tree && contentRect && tree.bottom <= contentRect.bottom + 1),
+      hexVisible: Boolean(hex && contentRect && hex.bottom <= contentRect.bottom + 1),
+    };
+  });
+  expect(packetsFit).toEqual({ pageScrolls: false, tableScrolls: true, treeVisible: true, hexVisible: true });
 
   await page.locator('.table-toolbar').getByText('绝对时间', { exact: true }).click();
   await expect(rows.first().locator('td').nth(1)).toHaveText(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{6}$/);

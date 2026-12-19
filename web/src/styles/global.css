@@ -558,12 +558,12 @@ a:hover {
 .filter-panel {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 6px;
   background: #161b22;
   border: 1px solid #2a313a;
   border-radius: 8px;
-  padding: 12px;
-  margin-bottom: 12px;
+  padding: 6px 10px;
+  margin-bottom: 0;
 }
 
 .filter-expression-row {
@@ -589,18 +589,25 @@ a:hover {
 .filter-bar {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 6px;
   align-items: center;
 }
 
 .filter-bar .ant-select {
-  min-width: 240px;
+  min-width: 200px;
 }
 
 .filter-chips {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 6px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-bottom: 2px;
+}
+
+.filter-chips .ant-btn {
+  flex: none;
 }
 
 .table-toolbar {
@@ -608,7 +615,7 @@ a:hover {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 8px;
+  margin-bottom: 0;
   flex-wrap: wrap;
 }
 
@@ -621,35 +628,63 @@ a:hover {
 }
 
 .packet-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+}
+
+.packet-layout > * {
+  min-width: 0;
+}
+
+.packet-list-panel {
+  flex: none;
+  min-width: 0;
+}
+
+.packet-layout .packet-table .ant-pagination {
+  margin: 8px 0 0 !important;
 }
 
 .packet-detail-grid {
   display: grid;
   grid-template-columns: minmax(320px, 5fr) minmax(360px, 6fr);
-  gap: 16px;
+  gap: 12px;
+  flex: 1;
+  min-height: 0;
 }
 
 @media (max-width: 1000px) {
+  .packet-layout {
+    height: auto;
+  }
+
   .packet-detail-grid {
     grid-template-columns: minmax(0, 1fr);
+    flex: none;
   }
 }
 
 .tree-panel,
 .hex-panel {
+  display: flex;
+  flex-direction: column;
   background: #161b22;
   border: 1px solid #2a313a;
   border-radius: 8px;
   min-width: 0;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .panel-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex: none;
   gap: 8px;
   padding: 8px 12px;
   border-bottom: 1px solid #2a313a;
@@ -658,7 +693,8 @@ a:hover {
 }
 
 .tree-body {
-  max-height: 520px;
+  flex: 1;
+  min-height: 0;
   overflow: auto;
   padding: 6px 0;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
@@ -703,7 +739,8 @@ a:hover {
 }
 
 .hex-body {
-  max-height: 520px;
+  flex: 1;
+  min-height: 0;
   overflow: auto;
   padding: 8px 10px;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
@@ -811,27 +848,28 @@ a:hover {
   background: #161b22;
   border: 1px solid #2a313a;
   border-radius: 8px;
-  padding: 10px 12px;
+  padding: 6px 10px;
 }
 
 .time-range-head {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin-bottom: 8px;
+  gap: 8px;
+  margin-bottom: 4px;
   flex-wrap: wrap;
 }
 
 .time-range-head .page-subtitle {
   flex: 1;
-  min-width: 160px;
+  min-width: 120px;
+  font-size: 12px;
 }
 
 .time-range-brush {
   display: flex;
   align-items: flex-end;
   gap: 1px;
-  height: 48px;
+  height: 28px;
   cursor: crosshair;
   user-select: none;
   touch-action: none;
@@ -1213,4 +1251,11 @@ a:hover {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(130px, 100%), 1fr));
   gap: 8px 12px;
+}
+
+@media (max-width: 1000px) {
+  .tree-body,
+  .hex-body {
+    max-height: 320px;
+  }
 }

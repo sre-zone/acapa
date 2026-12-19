@@ -71,6 +71,7 @@ export function FilterBar({
       <div className="filter-expression-row">
         <span className="filter-label">FILTER</span>
         <Input
+          size="small"
           placeholder={t('packets.filterPlaceholder')}
           value={filter}
           allowClear
@@ -80,6 +81,7 @@ export function FilterBar({
       </div>
       <div className="filter-bar">
         <Select
+          size="small"
           mode="multiple"
           allowClear
           placeholder={t('packets.filter.protocols')}
@@ -90,6 +92,7 @@ export function FilterBar({
           maxTagCount="responsive"
         />
         <Input
+          size="small"
           placeholder={t('packets.filter.address')}
           value={ip}
           allowClear
@@ -98,6 +101,7 @@ export function FilterBar({
           style={{ width: 180 }}
         />
         <Input
+          size="small"
           placeholder={t('packets.filter.port')}
           value={port}
           allowClear
@@ -106,6 +110,7 @@ export function FilterBar({
           style={{ width: 150 }}
         />
         <Input
+          size="small"
           placeholder={t('packets.filter.keyword')}
           value={q}
           allowClear
@@ -113,10 +118,11 @@ export function FilterBar({
           onPressEnter={apply}
           style={{ width: 180 }}
         />
-        <Button type="primary" onClick={apply}>
+        <Button size="small" type="primary" onClick={apply}>
           {t('common.apply')}
         </Button>
         <Button
+          size="small"
           onClick={() => {
             setProtocols([]);
             setIp('');

@@ -258,36 +258,38 @@ export default function Packets() {
           </Dropdown>
         </div>
       </div>
-      <Table<Packet>
-        rowKey="id"
-        size="small"
-        className="packet-table"
-        columns={columns}
-        dataSource={items}
-        loading={packetsQuery.isPending}
-        onChange={handleTableChange}
-        onRow={(packet) => ({
-          onClick: () => updateQuery({ ...query, packetId: packet.id }, true),
-          style: { cursor: 'pointer' },
-        })}
-        rowClassName={(packet) => (packet.id === query.packetId ? 'packet-row-selected' : '')}
-        pagination={{
-          current: query.page,
-          pageSize: query.pageSize,
-          total: packetsQuery.data?.total ?? 0,
-          showSizeChanger: true,
-          pageSizeOptions: PAGE_SIZES.map(String),
-          showTotal: (total) => t('packets.total', { total: formatCount(total) }),
-          onChange: (page, pageSize) => {
-            if (pageSize !== query.pageSize) {
-              updateQuery({ ...query, page: 1, pageSize, packetId: null });
-            } else {
-              updateQuery({ ...query, page, packetId: null });
-            }
-          },
-        }}
-        scroll={{ x: 1250 }}
-      />
+      <div className="packet-list-panel">
+        <Table<Packet>
+          rowKey="id"
+          size="small"
+          className="packet-table"
+          columns={columns}
+          dataSource={items}
+          loading={packetsQuery.isPending}
+          onChange={handleTableChange}
+          onRow={(packet) => ({
+            onClick: () => updateQuery({ ...query, packetId: packet.id }, true),
+            style: { cursor: 'pointer' },
+          })}
+          rowClassName={(packet) => (packet.id === query.packetId ? 'packet-row-selected' : '')}
+          pagination={{
+            current: query.page,
+            pageSize: query.pageSize,
+            total: packetsQuery.data?.total ?? 0,
+            showSizeChanger: true,
+            pageSizeOptions: PAGE_SIZES.map(String),
+            showTotal: (total) => t('packets.total', { total: formatCount(total) }),
+            onChange: (page, pageSize) => {
+              if (pageSize !== query.pageSize) {
+                updateQuery({ ...query, page: 1, pageSize, packetId: null });
+              } else {
+                updateQuery({ ...query, page, packetId: null });
+              }
+            },
+          }}
+          scroll={{ x: 1250, y: 'clamp(120px, calc(100vh - 690px), 240px)' }}
+        />
+      </div>
       {selectedId === null ? (
         <div className="detail-placeholder">{t('packets.placeholder')}</div>
       ) : detailQuery.isPending ? (

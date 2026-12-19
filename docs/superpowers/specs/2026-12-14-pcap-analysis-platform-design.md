@@ -2312,3 +2312,15 @@ TCP 异常以方向流 `(src_ip, src_port, dst_ip, dst_port)` 为状态单位，
 - 删除不再使用的 `web/src/components/ThroughputSparkline.tsx`；`web/src/lib/sparkline.ts` 精简为仅保留 `sparklinePeak`（移除 `sparklineGeometry`/`sparklinePointAt` 与相关类型），`sparkline.test.ts` 仅保留峰值计算测试；移除 `workspace.sparklineTitle`/`sparklineAria`/`sparklineTooltip*` 中英文文案与 `.workspace-throughput*`/`.throughput-sparkline*`/`.workspace-sparkline-meta` 样式。
 - `web/src/styles/global.css` 新增 `.workspace-header-leading .workspace-meta { margin-top:0; gap:12px }`；桌面端头部允许换行（1440×900 实测高度 92px：第一行为标题、下拉、上传按钮与包信息，帮助/语言位于右侧次行），移动端依次换行；侧栏正好完整显示全部导航。
 - 验收：e2e 工作区用例断言 pcap 信息位于 `.workspace-header-leading .workspace-meta` 且在“上传新文件”按钮之后、`.workspace-throughput` 不存在；语言用例更新峰值吞吐断言位置；`npm run build` 通过；Vitest 26 文件/108 测试通过；Playwright 29/29 通过。
+
+### 17.48 数据包页面紧凑布局与固定高度列表
+
+本阶段将数据包页面改为适配工作区可视高度的紧凑布局：固定数据包列表 block 的滚动高度，压缩时间范围与过滤 block，使协议树与十六进制 block 在桌面视口内无需滚动页面即可同时展示，各区域仅在自身内部滚动。**仅前端布局调整，不改后端/API**；无鉴权。
+
+- `web/src/pages/workspace/Packets/index.tsx`：Table 外包 `.packet-list-panel`，`scroll` 增加 `y: 'clamp(120px, calc(100vh - 690px), 240px)'`，列表体内滚动并保留分页；`FilterBar.tsx` 的 FILTER 输入框、协议多选、地址/端口/关键字输入与“应用/重置”按钮改用 `size="small"`。
+- `web/src/styles/global.css`：
+  - `.packet-layout` 改为 `height:100%; min-height:0; display:flex; flex-direction:column; gap:8px`；`.packet-detail-grid { flex:1; min-height:0; gap:12px }`；`.tree-panel/.hex-panel` 为纵向 flex 且 `min-height:0; overflow:hidden`，`.panel-header` 不收缩，`.tree-body/.hex-body { flex:1; min-height:0; overflow:auto }` 取代固定 `max-height:520px`；分页上边距收为 8px。
+  - 时间范围 block 压缩为 `padding:6px 10px`、头部间距 4px、画刷高度 28px；过滤 block 压缩为 `padding:6px 10px; gap:6px`、`filter-bar` 间距 6px、快捷 chips 改为单行横向滚动（`flex-wrap:nowrap; overflow-x:auto`）；工具栏去掉底部额外外边距。
+  - ≤1000px 时 `.packet-layout` 恢复 `height:auto`、详情单列排布，`.tree-body/.hex-body` 限制 `max-height:320px`。
+- 实测（1440×900）：工作区内容区高度 768px，页面 `scrollHeight == clientHeight == 768`；时间范围 65px、过滤 100px、工具栏 24px、列表 block 281px（表头 39 + 表格体 210 + 分页 32）、协议树/十六进制 block 266px，列表体内部滚动。1280×720 下同样满足页面无滚动、列表体内部滚动、协议树与十六进制均在可视区内。
+- 验收：e2e 用例 1 在选择数据包后断言 `.workspace-content` 无纵向滚动、`.packet-table .ant-table-body` 内部滚动、`.tree-panel` 与 `.hex-panel` 底部均位于内容区底部以内；`npm run build` 通过；Vitest 26 文件/108 测试通过；Playwright 29/29 通过。
