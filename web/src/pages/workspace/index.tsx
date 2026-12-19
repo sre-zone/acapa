@@ -156,6 +156,98 @@ export default function Workspace() {
 
   return (
     <div className="page workspace-page">
+      <header className="workspace-header">
+        <div className="workspace-header-row">
+          <div className="workspace-header-leading">
+            <h1 className="workspace-header-title">{t('workspace.title')}</h1>
+            <Select
+              className="workspace-switch-select"
+              value={capture.id}
+              options={captureSwitchOptions(capture, capturesQuery.data?.items ?? [])}
+              onChange={(nextId) => handleSwitch(nextId)}
+              showSearch
+              optionFilterProp="label"
+              loading={capturesQuery.isPending}
+              status={capturesQuery.isError ? 'warning' : undefined}
+              disabled={switching}
+              popupMatchSelectWidth={false}
+              style={{ width: 240 }}
+              aria-label={t('workspace.switchFile')}
+            />
+            {capture.status === 'failed' && <Tag color="error">{t('status.failed')}</Tag>}
+            {capturesQuery.isError && (
+              <span className="page-subtitle" title={t('workspace.listLoadFailedTitle')}>
+                {t('workspace.listLoadFailed')}
+              </span>
+            )}
+          </div>
+          <div className="workspace-header-actions">
+            <span className="workspace-sparkline" title={t('workspace.sparklineTitle')}>
+              <ThroughputSparkline items={sparklineItems} />
+            </span>
+            <span className="workspace-sparkline-meta">
+              <span className="page-subtitle">{t('workspace.peakThroughput')}</span>
+              <strong className="mono">{peakLabel}</strong>
+            </span>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".pcap,.pcapng,.cap,.snoop"
+              aria-label={t('workspace.uploadNew')}
+              style={{ display: 'none' }}
+              onChange={handleUpload}
+            />
+            <Button size="small" loading={switching} onClick={() => fileInputRef.current?.click()}>
+              {t('workspace.uploadNew')}
+            </Button>
+            <LanguageSwitch />
+          </div>
+        </div>
+        <div className="workspace-meta">
+          <span>
+            {t('workspace.meta.format')}
+            <strong>{capture.format ? capture.format.toUpperCase() : '—'}</strong>
+            {capture.link_type_name ? ` · ${capture.link_type_name}` : ''}
+          </span>
+          <span>
+            {t('workspace.meta.packets')}
+            <strong className="mono">{formatCount(capture.packet_count)}</strong>
+          </span>
+          <span>
+            {t('workspace.meta.bytes')}
+            <strong className="mono">{formatBytes(capture.total_bytes)}</strong>
+          </span>
+          <span>
+            {t('workspace.meta.duration')}
+            <strong className="mono">{formatDuration(capture.duration_s)}</strong>
+          </span>
+        </div>
+        {capture.status === 'queued' && (
+          <div className="progress-row">
+            <Tag color="processing" style={{ marginInlineEnd: 0 }}>
+              {t('workspace.queued')}
+            </Tag>
+            <span className="progress-label">{t('workspace.queuedHint')}</span>
+          </div>
+        )}
+        {capture.status === 'processing' && (
+          <div className="progress-row">
+            <Progress percent={percent} status="active" showInfo={false} />
+            <span className="progress-label">
+              {t('workspace.processing', { percent, count: formatCount(capture.packet_count) })}
+            </span>
+          </div>
+        )}
+        {capture.status === 'failed' && (
+          <Alert
+            type="error"
+            showIcon
+            message={t('workspace.failed')}
+            description={capture.error || t('workspace.unknownError')}
+            style={{ marginTop: 12 }}
+          />
+        )}
+      </header>
       <div className="workspace-shell">
         <aside className="workspace-sidebar">
           <div className="workspace-sidebar-links">
@@ -165,9 +257,6 @@ export default function Workspace() {
             <Link to="/help" className="workspace-back-link">
               {t('workspace.help')}
             </Link>
-          </div>
-          <div className="workspace-sidebar-title" title={capture.name}>
-            {capture.name}
           </div>
           <nav className="workspace-view-switch">
             {NAV_SECTIONS.map((section) => (
@@ -189,96 +278,6 @@ export default function Workspace() {
           </nav>
         </aside>
         <div className="workspace-main">
-          <div className="workspace-top">
-            <div className="workspace-title-row">
-              <h4>{capture.name}</h4>
-              {capture.status === 'failed' && <Tag color="error">{t('status.failed')}</Tag>}
-              <div className="workspace-title-actions">
-                <span className="workspace-sparkline" title={t('workspace.sparklineTitle')}>
-                  <ThroughputSparkline items={sparklineItems} />
-                </span>
-                <span className="workspace-sparkline-meta">
-                  <span className="page-subtitle">{t('workspace.peakThroughput')}</span>
-                  <strong className="mono">{peakLabel}</strong>
-                </span>
-                <Select
-                  className="workspace-switch-select"
-                  value={capture.id}
-                  options={captureSwitchOptions(capture, capturesQuery.data?.items ?? [])}
-                  onChange={(nextId) => handleSwitch(nextId)}
-                  showSearch
-                  optionFilterProp="label"
-                  loading={capturesQuery.isPending}
-                  status={capturesQuery.isError ? 'warning' : undefined}
-                  disabled={switching}
-                  popupMatchSelectWidth={false}
-                  style={{ width: 230 }}
-                  aria-label={t('workspace.switchFile')}
-                />
-                {capturesQuery.isError && (
-                  <span className="page-subtitle" title={t('workspace.listLoadFailedTitle')}>
-                    {t('workspace.listLoadFailed')}
-                  </span>
-                )}
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept=".pcap,.pcapng,.cap,.snoop"
-                  aria-label={t('workspace.uploadNew')}
-                  style={{ display: 'none' }}
-                  onChange={handleUpload}
-                />
-                <Button size="small" loading={switching} onClick={() => fileInputRef.current?.click()}>
-                  {t('workspace.uploadNew')}
-                </Button>
-                <LanguageSwitch />
-              </div>
-            </div>
-            <div className="workspace-meta">
-              <span>
-                {t('workspace.meta.format')}
-                <strong>{capture.format ? capture.format.toUpperCase() : '—'}</strong>
-                {capture.link_type_name ? ` · ${capture.link_type_name}` : ''}
-              </span>
-              <span>
-                {t('workspace.meta.packets')}
-                <strong className="mono">{formatCount(capture.packet_count)}</strong>
-              </span>
-              <span>
-                {t('workspace.meta.bytes')}
-                <strong className="mono">{formatBytes(capture.total_bytes)}</strong>
-              </span>
-              <span>
-                {t('workspace.meta.duration')}
-                <strong className="mono">{formatDuration(capture.duration_s)}</strong>
-              </span>
-            </div>
-            {capture.status === 'queued' && (
-              <div className="progress-row">
-                <Tag color="processing" style={{ marginInlineEnd: 0 }}>
-                  {t('workspace.queued')}
-                </Tag>
-                <span className="progress-label">{t('workspace.queuedHint')}</span>
-              </div>
-            )}
-            {capture.status === 'processing' && (
-              <div className="progress-row">
-                <Progress percent={percent} status="active" showInfo={false} />
-                <span className="progress-label">
-                  {t('workspace.processing', { percent, count: formatCount(capture.packet_count) })}
-                </span>
-              </div>
-            )}
-            {capture.status === 'failed' && (
-              <Alert
-                type="error"
-                showIcon
-                message={t('workspace.failed')}
-                description={capture.error || t('workspace.unknownError')}
-                style={{ marginTop: 12 }}
-              />
-            )}
-          </div>
           <div className="workspace-content">
             {active && (
               <div style={{ marginBottom: 12, color: '#8b949e', fontSize: 13 }}>

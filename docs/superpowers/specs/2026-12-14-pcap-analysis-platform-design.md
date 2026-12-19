@@ -2258,3 +2258,11 @@ TCP 异常以方向流 `(src_ip, src_port, dst_ip, dst_port)` 为状态单位，
 
 - 第 29 个 Playwright 用例扩展：将参数表行数断言改为 30；追加多端口 `80,443` 生成 `'(port 80 or port 443)'`；展开“高级过滤”后填写 MAC `AA-BB-CC-DD-EE-FF`（源）、排除主机 `192.168.0.0/16`（目的）、排除端口 `22,8000-8080`（源）、匹配 TCP 标志 SYN、排除 TCP 标志 ACK、包长 60–1500、VLAN 100，断言完整命令为 `tcpdump -i any -nn '(vlan 100 and ether src aa:bb:cc:dd:ee:ff) and not dst net 192.168.0.0/16 and not (src port 22 or src portrange 8000-8080) and tcp[tcpflags] & tcp-syn != 0 and tcp[tcpflags] & tcp-ack == 0 and len >= 60 and len <= 1500'`，最后重置恢复默认。
 - 验证：`npm run build` 通过；Vitest 26 文件/111 测试通过；Playwright 布局与生成器用例通过（既有 29 个验收与工具页桌面/移动端无溢出覆盖保留）。
+
+### 17.42 工作区页面头部与文件名去重
+
+本阶段重构工作区顶部布局：新增横跨页面的头部 block，标题为“ACAPA 离线抓包分析工作台”，把 pcap 文件下拉选择框放在标题之后，并将 pcap 包信息（格式/链路层、数据包数、字节数、时长）纳入头部 block；同时移除侧栏与顶栏中重复显示的 pcap 文件名，只保留在下拉选择框内展示。**仅调整前端布局与文案，不改后端/API**；无鉴权。
+
+- `web/src/pages/workspace/index.tsx`：在 `.workspace-shell` 之前新增 `<header class="workspace-header">`；第一行 `.workspace-header-leading` 依次为 `<h1 class="workspace-header-title">`（新增 i18n `workspace.title`，中文 `ACAPA 离线抓包分析工作台`、英文 `ACAPA Offline Packet Analysis Workbench`）与文件切换 Select（宽度 240，保持 `切换文件`/`Switch file` 无障碍标签），其后为失败标签与列表加载失败提示；右侧 `.workspace-header-actions` 保留吞吐缩略图、峰值吞吐、上传新文件与语言切换；第二行 `.workspace-meta` 展示 pcap 包信息；排队/解析进度与失败告警仍在头部 block 内；下方工作区主体为侧栏 + 内容区，移除侧栏文件名 `.workspace-sidebar-title` 与旧顶栏 `h4` 文件名。
+- `web/src/styles/global.css`：新增 `.workspace-header`、`.workspace-header-row`、`.workspace-header-leading`、`.workspace-header-title`、`.workspace-header-actions` 并移除旧 `.workspace-top`/`.workspace-title-row`/`.workspace-title-actions` 规则；侧栏链接区增加底部分隔线，导航项收紧为 `padding:5px 10px`、分组标题 `margin-top:6px`，在 1440×900 下全部导航项无需滚动即可显示；`.workspace-content` 去掉顶部额外间距；≤900px 头部自动换行且操作区占满整行。
+- 测试：`messages.test.ts` 增加中英文标题断言；e2e 工作区切换用例改为断言页面 `h1` 标题、`.workspace-header-leading` 含当前文件名（含下拉选择后与上传切换后）、侧栏不再包含文件名、头部 `.workspace-meta` 含 pcap 信息；语言切换用例断言中英文标题；布局验收覆盖新头部在桌面与 390px 视口无横向溢出。Vitest 26 文件/111 测试通过，Playwright 29/29 通过。

@@ -87,6 +87,8 @@ describe('i18n messages', () => {
     expect(translate('zh', 'app.tls.decrypt.subtitle')).toContain('ChaCha20-Poly1305');
     expect(translate('en', 'app.tls.decrypt.subtitle')).toContain('pcapng DSB');
     expect(translate('zh', 'nav.section.tools')).toBe('工具');
+    expect(translate('zh', 'workspace.title')).toBe('ACAPA 离线抓包分析工作台');
+    expect(translate('en', 'workspace.title')).toBe('ACAPA Offline Packet Analysis Workbench');
     expect(translate('en', 'tools.tcpdump.title')).toBe('TCPDUMP Command Generator');
     expect(translate('zh', 'tools.tcpdump.copy')).toBe('复制命令');
     expect(translate('en', 'tools.tcpdump.guideTitle')).toBe('TCPDUMP Guide & Parameter Reference');

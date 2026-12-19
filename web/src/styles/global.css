@@ -161,7 +161,7 @@ a:hover {
   overflow: hidden;
 }
 
-.workspace-top {
+.workspace-header {
   background: #161b22;
   border: 1px solid #2a313a;
   border-radius: 8px;
@@ -170,19 +170,41 @@ a:hover {
   min-width: 0;
 }
 
-.workspace-title-row {
+.workspace-header-row {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: 10px 12px;
 }
 
-.workspace-title-actions {
+.workspace-header-leading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 12px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.workspace-header-title {
+  margin: 0;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: clamp(16px, 1.35vw, 20px);
+  font-weight: 600;
+}
+
+.workspace-header-actions {
   margin-left: auto;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .workspace-sparkline {
@@ -211,11 +233,6 @@ a:hover {
   gap: 4px;
   font-size: 12px;
   white-space: nowrap;
-}
-
-.workspace-title-row h4 {
-  margin: 0;
-  font-size: 20px;
 }
 
 .workspace-meta {
@@ -290,7 +307,7 @@ a:hover {
   flex: 1;
   min-height: 0;
   min-width: 0;
-  margin-top: 12px;
+  margin-top: 0;
   padding-right: 4px;
   overflow-y: auto;
   overflow-x: hidden;
@@ -306,21 +323,12 @@ a:hover {
   display: flex;
   justify-content: space-between;
   gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #21262d;
 }
 
 .workspace-back-link {
   font-size: 13px;
-}
-
-.workspace-sidebar-title {
-  font-size: 13px;
-  font-weight: 600;
-  color: #c9d1d9;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  padding-bottom: 6px;
-  border-bottom: 1px solid #21262d;
 }
 
 .workspace-view-switch {
@@ -330,7 +338,7 @@ a:hover {
 }
 
 .nav-section {
-  margin-top: 8px;
+  margin-top: 6px;
   margin-bottom: 2px;
   padding: 0 8px;
   font-size: 11px;
@@ -341,7 +349,7 @@ a:hover {
 
 .workspace-nav-link {
   display: block;
-  padding: 6px 10px;
+  padding: 5px 10px;
   border-radius: 6px;
   color: #c9d1d9;
   font-size: 13px;
@@ -385,6 +393,11 @@ a:hover {
     overflow: visible;
     padding-right: 0;
     scrollbar-gutter: auto;
+  }
+
+  .workspace-header-actions {
+    margin-left: 0;
+    width: 100%;
   }
 
   .workspace-view-switch {
@@ -922,18 +935,6 @@ a:hover {
 
 .workspace-switch-select {
   max-width: 100%;
-}
-
-.workspace-title-actions {
-  min-width: 0;
-  max-width: 100%;
-}
-
-.workspace-title-row h4 {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 @media (max-width: 900px) {

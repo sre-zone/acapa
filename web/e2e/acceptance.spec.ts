@@ -932,6 +932,10 @@ test('switch workspace files, show throughput sparkline and open help', async ({
   await demoRow.getByRole('button', { name: '打开' }).click();
   await expect(page).toHaveURL(/\/captures\/\d+\/overview$/);
   const demoPacketsUrl = page.url().replace('/overview', '/packets');
+  await expect(page.getByRole('heading', { level: 1, name: 'ACAPA 离线抓包分析工作台' })).toBeVisible();
+  await expect(page.locator('.workspace-header-leading')).toContainText('demo.pcap');
+  await expect(page.locator('.workspace-sidebar')).not.toContainText('demo.pcap');
+  await expect(page.locator('.workspace-meta')).toContainText('PCAP');
   await expect(page.locator('.workspace-sparkline svg polyline')).toBeVisible();
   await expect(page.locator('.workspace-sparkline-meta')).toContainText('峰值吞吐');
 
@@ -941,7 +945,7 @@ test('switch workspace files, show throughput sparkline and open help', async ({
   await expect(page).toHaveURL(/\/captures\/\d+\/packets$/);
   await page.getByRole('combobox', { name: '切换文件' }).click();
   await page.locator('.ant-select-item-option', { hasText: 'report.pcap' }).first().click();
-  await expect(page.locator('.workspace-title-row h4')).toHaveText('report.pcap');
+  await expect(page.locator('.workspace-header-leading')).toContainText('report.pcap');
   await expect(page.getByText('共 20 个包')).toBeVisible();
   await expect(page).toHaveURL(/\/captures\/\d+\/packets$/);
   const reportPacketsUrl = page.url();
@@ -953,7 +957,7 @@ test('switch workspace files, show throughput sparkline and open help', async ({
     buffer: buildExtendedPcap(),
   });
   await expect(page).toHaveURL(/\/captures\/\d+\/overview$/);
-  await expect(page.locator('.workspace-title-row h4')).toHaveText('switched.pcap');
+  await expect(page.locator('.workspace-header-leading')).toContainText('switched.pcap');
   expect(page.url()).not.toBe(reportPacketsUrl);
 
   await page.locator('.workspace-sidebar').getByRole('link', { name: '帮助' }).click();
@@ -991,6 +995,7 @@ test('switch interface language between Chinese and English', async ({ page }) =
   await row.getByRole('button', { name: 'Open' }).click();
   await expect(page).toHaveURL(/\/captures\/\d+\/overview$/);
 
+  await expect(page.getByRole('heading', { level: 1, name: 'ACAPA Offline Packet Analysis Workbench' })).toBeVisible();
   await expect(page.locator('.workspace-sidebar')).toContainText('← Back to list');
   await expect(page.locator('.workspace-sidebar')).toContainText('Help');
   await expect(page.locator('.workspace-view-switch')).toContainText('Packets');
@@ -1006,6 +1011,7 @@ test('switch interface language between Chinese and English', async ({ page }) =
   await expect(page.getByRole('combobox', { name: 'Switch file' })).toBeVisible();
 
   await page.locator('.language-switch').getByText('中文', { exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'ACAPA 离线抓包分析工作台' })).toBeVisible();
   await expect(page.locator('.workspace-sidebar')).toContainText('← 返回列表');
   await expect(page.locator('.workspace-view-switch')).toContainText('数据包');
   await expect(page.getByRole('combobox', { name: '切换文件' })).toBeVisible();
