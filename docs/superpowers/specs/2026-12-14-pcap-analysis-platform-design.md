@@ -2324,3 +2324,11 @@ TCP 异常以方向流 `(src_ip, src_port, dst_ip, dst_port)` 为状态单位，
   - ≤1000px 时 `.packet-layout` 恢复 `height:auto`、详情单列排布，`.tree-body/.hex-body` 限制 `max-height:320px`。
 - 实测（1440×900）：工作区内容区高度 768px，页面 `scrollHeight == clientHeight == 768`；时间范围 65px、过滤 100px、工具栏 24px、列表 block 281px（表头 39 + 表格体 210 + 分页 32）、协议树/十六进制 block 266px，列表体内部滚动。1280×720 下同样满足页面无滚动、列表体内部滚动、协议树与十六进制均在可视区内。
 - 验收：e2e 用例 1 在选择数据包后断言 `.workspace-content` 无纵向滚动、`.packet-table .ant-table-body` 内部滚动、`.tree-panel` 与 `.hex-panel` 底部均位于内容区底部以内；`npm run build` 通过；Vitest 26 文件/108 测试通过；Playwright 29/29 通过。
+
+### 17.49 首页抓包状态展示“就绪”
+
+本阶段完善首页抓包列表“状态”列：解析完成（`completed`）显示绿色“就绪 / Ready”标签，解析中继续显示进度条与百分比，解析失败显示“失败”标签（保留错误提示），排队中显示“排队中”。**仅前端展示与文案调整，不改后端/API**；无鉴权。
+
+- `web/src/i18n/messages.ts` 新增 `status.ready`（中文“就绪”、英文“Ready”）。
+- `web/src/pages/CapturesPage/CapturesTable.tsx` 的 `StatusCell` 增加 `case 'completed'` 返回 `<Tag color="success">{t('status.ready')}</Tag>`；既有 `processing` 进度条与 `failed` 错误标签保持不变。
+- 验收：e2e 中文上传用例断言完成行显示“就绪”，英文语言切换用例断言显示“Ready”；`npm run build` 通过；Vitest 26 文件/108 测试通过；相关 Playwright 用例 2/2 通过。

@@ -30,6 +30,8 @@ function StatusCell({ capture }: { capture: Capture }) {
         </div>
       );
     }
+    case 'completed':
+      return <Tag color="success">{t('status.ready')}</Tag>;
     case 'failed':
       return (
         <Tooltip title={capture.error || t('status.failedTooltip')}>

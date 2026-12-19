@@ -23,6 +23,7 @@ test('upload, browse, link tree and hex, and delete a capture', async ({ page })
   const row = page.locator('tr', { hasText: 'demo.pcap' });
   await expect(row).toBeVisible();
   await expect(row).toContainText('105', { timeout: 15_000 });
+  await expect(row).toContainText('就绪');
   await expect(row).toContainText('DNS');
 
   await row.getByRole('button', { name: '打开' }).click();
@@ -1033,6 +1034,7 @@ test('switch interface language between Chinese and English', async ({ page }) =
   const row = page.locator('tr', { hasText: 'lang.pcap' }).first();
   await expect(row).toBeVisible();
   await expect(row).toContainText('5', { timeout: 15_000 });
+  await expect(row).toContainText('Ready');
   await expect(page.getByRole('columnheader', { name: 'Name' })).toBeVisible();
   await row.getByRole('button', { name: 'Open' }).click();
   await expect(page).toHaveURL(/\/captures\/\d+\/overview$/);
