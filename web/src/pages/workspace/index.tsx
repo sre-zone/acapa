@@ -174,21 +174,6 @@ export default function Workspace() {
               style={{ width: 240 }}
               aria-label={t('workspace.switchFile')}
             />
-            {capture.status === 'failed' && <Tag color="error">{t('status.failed')}</Tag>}
-            {capturesQuery.isError && (
-              <span className="page-subtitle" title={t('workspace.listLoadFailedTitle')}>
-                {t('workspace.listLoadFailed')}
-              </span>
-            )}
-          </div>
-          <div className="workspace-header-actions">
-            <span className="workspace-sparkline" title={t('workspace.sparklineTitle')}>
-              <ThroughputSparkline items={sparklineItems} />
-            </span>
-            <span className="workspace-sparkline-meta">
-              <span className="page-subtitle">{t('workspace.peakThroughput')}</span>
-              <strong className="mono">{peakLabel}</strong>
-            </span>
             <input
               ref={fileInputRef}
               type="file"
@@ -200,27 +185,35 @@ export default function Workspace() {
             <Button size="small" loading={switching} onClick={() => fileInputRef.current?.click()}>
               {t('workspace.uploadNew')}
             </Button>
+            {capture.status === 'failed' && <Tag color="error">{t('status.failed')}</Tag>}
+            {capturesQuery.isError && (
+              <span className="page-subtitle" title={t('workspace.listLoadFailedTitle')}>
+                {t('workspace.listLoadFailed')}
+              </span>
+            )}
+          </div>
+          <div className="workspace-header-side">
+            <div className="workspace-meta">
+              <span>
+                {t('workspace.meta.format')}
+                <strong>{capture.format ? capture.format.toUpperCase() : '—'}</strong>
+                {capture.link_type_name ? ` · ${capture.link_type_name}` : ''}
+              </span>
+              <span>
+                {t('workspace.meta.packets')}
+                <strong className="mono">{formatCount(capture.packet_count)}</strong>
+              </span>
+              <span>
+                {t('workspace.meta.bytes')}
+                <strong className="mono">{formatBytes(capture.total_bytes)}</strong>
+              </span>
+              <span>
+                {t('workspace.meta.duration')}
+                <strong className="mono">{formatDuration(capture.duration_s)}</strong>
+              </span>
+            </div>
             <LanguageSwitch />
           </div>
-        </div>
-        <div className="workspace-meta">
-          <span>
-            {t('workspace.meta.format')}
-            <strong>{capture.format ? capture.format.toUpperCase() : '—'}</strong>
-            {capture.link_type_name ? ` · ${capture.link_type_name}` : ''}
-          </span>
-          <span>
-            {t('workspace.meta.packets')}
-            <strong className="mono">{formatCount(capture.packet_count)}</strong>
-          </span>
-          <span>
-            {t('workspace.meta.bytes')}
-            <strong className="mono">{formatBytes(capture.total_bytes)}</strong>
-          </span>
-          <span>
-            {t('workspace.meta.duration')}
-            <strong className="mono">{formatDuration(capture.duration_s)}</strong>
-          </span>
         </div>
         {capture.status === 'queued' && (
           <div className="progress-row">
@@ -248,6 +241,18 @@ export default function Workspace() {
           />
         )}
       </header>
+      <div className="workspace-throughput">
+        <div className="workspace-throughput-head">
+          <span className="page-subtitle">{t('workspace.sparklineTitle')}</span>
+          <span className="workspace-sparkline-meta">
+            <span className="page-subtitle">{t('workspace.peakThroughput')}</span>
+            <strong className="mono">{peakLabel}</strong>
+          </span>
+        </div>
+        <span className="workspace-throughput-graph" title={t('workspace.sparklineTitle')}>
+          <ThroughputSparkline items={sparklineItems} width={1200} height={44} fluid />
+        </span>
+      </div>
       <div className="workspace-shell">
         <aside className="workspace-sidebar">
           <div className="workspace-sidebar-links">

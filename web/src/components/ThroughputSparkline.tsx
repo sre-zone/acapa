@@ -7,10 +7,12 @@ export function ThroughputSparkline({
   items,
   width = 140,
   height = 34,
+  fluid = false,
 }: {
   items: TimelineBucket[];
   width?: number;
   height?: number;
+  fluid?: boolean;
 }) {
   const { t } = useI18n();
   const geometry = useMemo(() => sparklineGeometry(items, width, height), [items, width, height]);
@@ -32,6 +34,7 @@ export function ThroughputSparkline({
       width={width}
       height={height}
       viewBox={`0 0 ${width} ${height}`}
+      preserveAspectRatio={fluid ? 'none' : undefined}
       role="img"
       aria-label={ariaLabel}
     >
