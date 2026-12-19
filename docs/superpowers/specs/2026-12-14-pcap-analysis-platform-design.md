@@ -2275,3 +2275,13 @@ TCP 异常以方向流 `(src_ip, src_port, dst_ip, dst_port)` 为状态单位，
 - `web/src/components/ThroughputSparkline.tsx` 新增 `fluid?: boolean` 属性，流体模式输出 `preserveAspectRatio="none"`；工作区使用 `width={1200} height={44} fluid`，SVG 通过 CSS `width:100%; height:44px` 拉伸至与页面头部/内容同宽，空态同样占满宽度。
 - `web/src/styles/global.css`：移除旧 `.workspace-sparkline` 包装规则与 `.workspace-header-actions`，新增 `.workspace-header-side`、`.workspace-throughput`、`.workspace-throughput-head`、`.workspace-throughput-graph`；头部 meta 在右侧 `margin-top:0` 并右对齐；≤900px 右侧区域换行至整行并左对齐，桌面端头部高度收敛为 58px（1440×900 实测），独立吞吐 block 高约 89px 且宽度与头部一致（1404px）。
 - 测试：e2e 工作区用例断言上传按钮位于 `.workspace-header-leading` 内、`.workspace-header-side .workspace-meta` 含 pcap 信息、`.workspace-throughput-graph svg polyline` 可见、峰值吞吐文案位于吞吐 block，并校验吞吐 block 宽度与头部一致且图表接近满宽；其余 sparkline 选择器更新为 `.workspace-throughput .workspace-sparkline-meta`。`npm run build` 通过；Vitest 26 文件/111 测试通过；Playwright 29/29 通过（含桌面与 390px 移动端无横向溢出检查）。
+
+### 17.44 工作区帮助入口、标题回首页、首页头部统一与吞吐块信息整合
+
+本阶段继续统一首页与分析页头部：帮助链接移动至工作区头部语言切换前；点击标题跳转首页；首页头部采用与分析页一致的卡片头部 block；pcap 包信息与峰值吞吐整体移入吞吐缩略时间轴 block 的标题之后。**仅前端布局/交互调整，不改后端/API**；无鉴权。
+
+- `web/src/pages/workspace/index.tsx`：标题用 `<Link to="/" class="workspace-header-title-link">` 包裹 `h1`，点击返回首页；工作区头部右侧 `.workspace-header-side` 仅保留 `帮助` 链接（`workspace-header-link`）与 `<LanguageSwitch />`，帮助链接位于中英文切换按钮之前；侧栏仅保留“返回列表”；pcap 包信息（格式/链路层、数据包、字节数、时长）从头部右侧移入 `.workspace-throughput-head` 的 block title 之后，峰值吞吐作为 `.workspace-meta` 的最后一项（保留 `.workspace-sparkline-meta` 类）。
+- `web/src/pages/CapturesPage/index.tsx` 与 `web/src/styles/global.css`：首页头部改为 `.captures-header` 卡片 block，与 `.workspace-header` 共用背景、边框、圆角、内边距、行列布局与标题样式；左侧显示 `acapa` 标题与副标题，右侧显示“使用帮助”链接与语言切换；标题链接 hover 显示主题蓝。
+- `web/src/styles/global.css`：`.workspace-throughput-head` 改为从标题开始排列（`justify-content:flex-start`），新增 `.workspace-throughput-title` 与 `.workspace-throughput .workspace-meta { margin-top:0 }`；移动端头部右侧与首页头部右侧均换行并左对齐。
+- 测试：e2e 断言帮助链接位于 `.workspace-header-side` 且侧栏不再包含帮助；pcap 信息/峰值吞吐位于 `.workspace-throughput .workspace-meta`；点击 `.workspace-header-title` 返回 `/` 后可重新打开捕获；首页 `.captures-header` 可见；英文用例更新 Help 入口与标题断言。另为安全页抑制规则 Select 增加 `showSearch`/`optionFilterProp="label"`，e2e 使用搜索定位虚拟列表中的“端口扫描嫌疑”选项，避免新增头部后可用高度变化导致的虚拟列表渲染不稳定。
+- 验证：`npm run build` 通过；Vitest 26 文件/111 测试通过；Playwright 29/29 通过。

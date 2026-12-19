@@ -21,14 +21,20 @@ export default function CapturesPage() {
 
   return (
     <div className="page captures-page">
-      <div className="page-header">
-        <h1>acapa</h1>
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 12 }}>
-          <span className="page-subtitle">{t('app.subtitle')}</span>
-          <Link to="/help">{t('captures.help')}</Link>
-          <LanguageSwitch />
-        </span>
-      </div>
+      <header className="captures-header">
+        <div className="captures-header-row">
+          <div className="captures-header-leading">
+            <h1 className="captures-header-title">acapa</h1>
+            <span className="page-subtitle">{t('app.subtitle')}</span>
+          </div>
+          <div className="captures-header-side">
+            <Link to="/help" className="workspace-header-link">
+              {t('captures.help')}
+            </Link>
+            <LanguageSwitch />
+          </div>
+        </div>
+      </header>
       <UploadArea />
       {query.isError && (
         <Alert

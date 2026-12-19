@@ -659,6 +659,7 @@ test('triage alerts and manage suppression rules', async ({ page }) => {
   panel = card.getByRole('tabpanel');
   const advancedForm = panel.locator('.suppression-form');
   await advancedForm.locator('.ant-select').first().click();
+  await page.keyboard.insertText('端口扫描');
   await page.locator('.ant-select-item-option', { hasText: '端口扫描嫌疑' }).click();
   await advancedForm.locator('.ant-select').nth(1).click();
   await page.locator('.ant-select-item-option', { hasText: 'CIDR' }).click();
@@ -936,7 +937,11 @@ test('switch workspace files, show throughput sparkline and open help', async ({
   await expect(page.locator('.workspace-header-leading')).toContainText('demo.pcap');
   await expect(page.locator('.workspace-sidebar')).not.toContainText('demo.pcap');
   await expect(page.locator('.workspace-header-leading').getByRole('button', { name: '上传新文件' })).toBeVisible();
-  await expect(page.locator('.workspace-header-side .workspace-meta')).toContainText('PCAP');
+  await expect(page.locator('.workspace-header-side').getByRole('link', { name: '帮助' })).toBeVisible();
+  await expect(page.locator('.workspace-sidebar')).not.toContainText('帮助');
+  await expect(page.locator('.workspace-throughput .workspace-meta')).toContainText('PCAP');
+  await expect(page.locator('.workspace-throughput .workspace-meta')).toContainText('数据包：');
+  await expect(page.locator('.workspace-throughput .workspace-meta')).toContainText('峰值吞吐');
   await expect(page.locator('.workspace-throughput-graph svg polyline')).toBeVisible();
   await expect(page.locator('.workspace-throughput .workspace-sparkline-meta')).toContainText('峰值吞吐');
   const throughputGeometry = await page.evaluate(() => {
@@ -951,6 +956,11 @@ test('switch workspace files, show throughput sparkline and open help', async ({
   });
   expect(throughputGeometry.throughputWidth).toBeCloseTo(throughputGeometry.headerWidth, 0);
   expect(throughputGeometry.graphWidth).toBeGreaterThan(throughputGeometry.headerWidth - 40);
+
+  await page.locator('.workspace-header-title').click();
+  await expect(page).toHaveURL('/');
+  await demoRow.getByRole('button', { name: '打开' }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/overview$/);
 
   const nav = page.locator('.workspace-view-switch');
   await nav.getByText('数据包', { exact: true }).click();
@@ -973,7 +983,7 @@ test('switch workspace files, show throughput sparkline and open help', async ({
   await expect(page.locator('.workspace-header-leading')).toContainText('switched.pcap');
   expect(page.url()).not.toBe(reportPacketsUrl);
 
-  await page.locator('.workspace-sidebar').getByRole('link', { name: '帮助' }).click();
+  await page.locator('.workspace-header-side').getByRole('link', { name: '帮助' }).click();
   await expect(page).toHaveURL(/\/help$/);
   await expect(page.getByRole('heading', { name: '使用帮助' })).toBeVisible();
   await expect(page.locator('.ant-card-head-title', { hasText: '显示过滤器' })).toBeVisible();
@@ -993,6 +1003,7 @@ test('switch interface language between Chinese and English', async ({ page }) =
 
   await page.locator('.language-switch').getByText('EN', { exact: true }).click();
   await expect(page.getByText('pcap analysis platform')).toBeVisible();
+  await expect(page.locator('.captures-header')).toBeVisible();
   await expect(page.getByText('Click or drag pcap / pcapng / snoop files here to upload')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Help' })).toBeVisible();
 
@@ -1010,7 +1021,7 @@ test('switch interface language between Chinese and English', async ({ page }) =
 
   await expect(page.getByRole('heading', { level: 1, name: 'ACAPA Offline Packet Analysis Workbench' })).toBeVisible();
   await expect(page.locator('.workspace-sidebar')).toContainText('← Back to list');
-  await expect(page.locator('.workspace-sidebar')).toContainText('Help');
+  await expect(page.locator('.workspace-header-side')).toContainText('Help');
   await expect(page.locator('.workspace-view-switch')).toContainText('Packets');
   await expect(page.locator('.workspace-view-switch')).toContainText('Security Posture');
   await expect(page.locator('.workspace-view-switch')).toContainText('Analysis Report');
@@ -1129,7 +1140,7 @@ test('show hosts, report and help pages in English', async ({ page }) => {
   await expect(page.getByRole('link', { name: 'Export Markdown' })).toBeVisible();
   await expect(page.getByText('Confidence').first()).toBeVisible();
 
-  await page.locator('.workspace-sidebar').getByRole('link', { name: 'Help' }).click();
+  await page.locator('.workspace-header-side').getByRole('link', { name: 'Help' }).click();
   await expect(page).toHaveURL(/\/help$/);
   await expect(page.getByRole('heading', { name: 'Help' })).toBeVisible();
   await expect(page.locator('.ant-card-head-title', { hasText: 'Quick Start' })).toBeVisible();
@@ -1415,7 +1426,7 @@ test('show security page in English and verify full-site language coverage', asy
     await expect(page.locator('.ant-card-head-title', { hasText: title }).first()).toBeVisible();
   }
 
-  await page.locator('.workspace-sidebar').getByRole('link', { name: 'Help' }).click();
+  await page.locator('.workspace-header-side').getByRole('link', { name: 'Help' }).click();
   await expect(page).toHaveURL(/\/help$/);
   await expect(page.getByRole('heading', { name: 'Help' })).toBeVisible();
 });

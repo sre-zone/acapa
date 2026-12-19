@@ -683,6 +683,8 @@ export default function Security() {
               value={suppressionRule}
               options={securityRuleOptions(lang)}
               style={{ width: 190 }}
+              showSearch
+              optionFilterProp="label"
               aria-label={t('security.col.rule')}
               onChange={(value) => setSuppressionRule(value)}
             />
