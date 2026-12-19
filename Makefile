@@ -11,7 +11,7 @@ vet:
 	go vet ./...
 
 web-install:
-	cd web && pnpm install --frozen-lockfile
+	cd web && NODE_OPTIONS="$${NODE_OPTIONS:+$$NODE_OPTIONS }--disable-warning=DEP0169" pnpm install --frozen-lockfile
 
 web: web-install
 	cd web && pnpm build
