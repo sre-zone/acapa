@@ -1,0 +1,1 @@
+ALTER TABLE captures ADD COLUMN warning TEXT NOT NULL DEFAULT '';

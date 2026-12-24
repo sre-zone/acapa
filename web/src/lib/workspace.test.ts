@@ -9,6 +9,7 @@ function capture(id: number, name: string): Capture {
     filename: name,
     status: 'completed',
     error: '',
+    warning: '',
     size: 100,
     sha256: 'x',
     format: 'pcap',

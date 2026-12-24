@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
-import { buildBeaconPcap, buildCredsPcap, buildDemoPcap, buildSnoopPcap, buildDSBChaChaPcapng, buildExtendedPcap, buildExtraProtocolsPcap, buildFlowsPcap, buildHostsPcap, buildHTTP2Pcap, buildMMDBASN, buildMMDBCountry, buildProtocolsPcap, buildSecurityPcap, buildTLSDecryptPcap, buildTLSHTTP1ForensicsPcap, buildTLSHTTP1GzipPcap, buildTLSCryptoPcap, buildTLSPcap, HTTP2_KEYLOG, TLS_DECRYPT_KEYLOG, TLS_HTTP1_FORENSICS_KEYLOG, TLS_HTTP1_GZIP_KEYLOG } from './fixtures';
+import { buildBeaconPcap, buildCredsPcap, buildDemoPcap, buildSnoopPcap, buildDSBChaChaPcapng, buildExtendedPcap, buildExtraProtocolsPcap, buildFlowsPcap, buildHostsPcap, buildHTTP2Pcap, buildMMDBASN, buildMMDBCountry, buildProtocolsPcap, buildSecurityPcap, buildTLSDecryptPcap, buildTLSHTTP1ForensicsPcap, buildTLSHTTP1GzipPcap, buildTLSCryptoPcap, buildTLSPcap, withDamagedBytes, HTTP2_KEYLOG, TLS_DECRYPT_KEYLOG, TLS_HTTP1_FORENSICS_KEYLOG, TLS_HTTP1_GZIP_KEYLOG } from './fixtures';
 
 test('upload, browse, link tree and hex, and delete a capture', async ({ page }) => {
   await page.goto('/');
@@ -274,6 +274,34 @@ test('upload, browse, link tree and hex, and delete a capture', async ({ page })
   await page.locator('.ant-popconfirm').getByRole('button', { name: '删除' }).click();
   await expect(listRow).toHaveCount(0);
   await expect(page.getByText('还没有上传任何抓包文件')).toBeVisible();
+});
+
+test('parse a capture with damaged bytes part-way and report what was skipped', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'damaged.pcap',
+    mimeType: 'application/vnd.tcpdump.pcap',
+    buffer: withDamagedBytes(buildDemoPcap(105), 817),
+  });
+  const row = page.locator('tr', { hasText: 'damaged.pcap' }).first();
+  await expect(row).toContainText('就绪');
+  await expect(row).toContainText('有告警');
+  await expect(row).toContainText('105');
+  await row.getByText('有告警').hover();
+  await expect(page.getByRole('tooltip')).toContainText('817 bytes are not a packet record');
+
+  await row.getByRole('button', { name: '打开' }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/overview$/);
+  await expect(page.locator('.workspace-header .ant-alert-error')).toHaveCount(0);
+  const warning = page.locator('.workspace-header .ant-alert-warning');
+  await expect(warning).toBeVisible();
+  await expect(warning).toContainText('文件已解析完成，但有一部分内容无法按数据包读取');
+  await expect(warning).toContainText('817 bytes are not a packet record (capture length 2779096485) and were skipped; reading resumed after them');
+  await expect(page.locator('.workspace-header-leading')).toContainText('数据包：105');
+
+  await page.locator('.workspace-view-switch').getByText('数据包', { exact: true }).click();
+  await expect(page.getByText('共 105 个包')).toBeVisible();
+  await expect(page.locator('.packet-table tbody tr.ant-table-row')).toHaveCount(100);
 });
 
 test('TLS analysis and certificate download', async ({ page }) => {

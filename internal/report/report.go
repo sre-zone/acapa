@@ -245,26 +245,32 @@ func buildBlocks(r model.CaptureReport) []block {
 }
 
 func metadataBlock(r model.CaptureReport) block {
+	rows := [][]string{
+		{"捕获 ID", strconv.FormatInt(r.Capture.ID, 10)},
+		{"名称", r.Capture.Name},
+		{"文件名", r.Capture.Filename},
+		{"格式", strings.ToUpper(r.Capture.Format)},
+		{"链路层", r.Capture.LinkTypeName},
+		{"状态", string(r.Capture.Status)},
+	}
+	if r.Capture.Warning != "" {
+		rows = append(rows, []string{"解析告警", r.Capture.Warning})
+	}
+	rows = append(rows,
+		[]string{"起始时间", formatTimePtr(r.Capture.FirstTS)},
+		[]string{"结束时间", formatTimePtr(r.Capture.LastTS)},
+		[]string{"数据包数", strconv.FormatInt(r.Capture.PacketCount, 10)},
+		[]string{"字节数", strconv.FormatInt(r.Capture.TotalBytes, 10)},
+		[]string{"时长（秒）", strconv.FormatFloat(r.Capture.DurationS, 'f', 3, 64)},
+		[]string{"SHA-256", r.Capture.SHA256},
+		[]string{"生成时间", formatNano(r.GeneratedAt)},
+	)
 	return block{
 		title: "基本信息",
 		tables: []table{{
 			title:   "捕获元数据",
 			headers: []string{"项目", "值"},
-			rows: [][]string{
-				{"捕获 ID", strconv.FormatInt(r.Capture.ID, 10)},
-				{"名称", r.Capture.Name},
-				{"文件名", r.Capture.Filename},
-				{"格式", strings.ToUpper(r.Capture.Format)},
-				{"链路层", r.Capture.LinkTypeName},
-				{"状态", string(r.Capture.Status)},
-				{"起始时间", formatTimePtr(r.Capture.FirstTS)},
-				{"结束时间", formatTimePtr(r.Capture.LastTS)},
-				{"数据包数", strconv.FormatInt(r.Capture.PacketCount, 10)},
-				{"字节数", strconv.FormatInt(r.Capture.TotalBytes, 10)},
-				{"时长（秒）", strconv.FormatFloat(r.Capture.DurationS, 'f', 3, 64)},
-				{"SHA-256", r.Capture.SHA256},
-				{"生成时间", formatNano(r.GeneratedAt)},
-			},
+			rows:    rows,
 		}},
 	}
 }

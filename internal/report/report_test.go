@@ -154,6 +154,19 @@ func TestReportMarkdown(t *testing.T) {
 	}
 }
 
+func TestReportListsTheParseWarning(t *testing.T) {
+	const warning = "file offset 24: 817 bytes are not a packet record and were skipped"
+	if out := Markdown(sampleReport()); strings.Contains(out, "解析告警") {
+		t.Errorf("Markdown shows a parse warning for a capture that has none:\n%s", out)
+	}
+	r := sampleReport()
+	r.Capture.Warning = warning
+	out := Markdown(r)
+	if !strings.Contains(out, "| 解析告警 | "+warning+" |") {
+		t.Errorf("Markdown has no parse warning row in the capture metadata:\n%s", out)
+	}
+}
+
 func TestReportMarkdownEscapesBackslashBeforePipe(t *testing.T) {
 	r := model.CaptureReport{
 		Capture: model.Capture{ID: 1, Name: `cap\|name`},

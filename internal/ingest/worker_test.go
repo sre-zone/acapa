@@ -36,7 +36,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gopacket/gopacket"
 	"github.com/gopacket/gopacket/layers"
+	"github.com/gopacket/gopacket/pcapgo"
 
 	"github.com/sre-zone/acapa/internal/decode"
 	"github.com/sre-zone/acapa/internal/model"
@@ -220,6 +222,53 @@ func TestWorkerFailsWhenTheUploadFileIsMissing(t *testing.T) {
 	}
 	if got.Status != model.StatusFailed || got.Error != missingUpload || got.FinishedAt == nil {
 		t.Errorf("capture = status %q error %q finished_at %v", got.Status, got.Error, got.FinishedAt)
+	}
+}
+
+func TestWorkerReadsOnPastADamagedRecord(t *testing.T) {
+	env := newTestEnv(t, 1<<20)
+	ctx := context.Background()
+	frames := sampleFrames()
+	// The same capture with 817 bytes that are no packet record between its first and second packet.
+	var head, tail bytes.Buffer
+	hw, tw := pcapgo.NewWriter(&head), pcapgo.NewWriter(&tail)
+	for _, w := range []*pcapgo.Writer{hw, tw} {
+		if err := w.WriteFileHeader(65535, layers.LinkTypeEthernet); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write := func(w *pcapgo.Writer, i int) {
+		info := gopacket.CaptureInfo{Timestamp: testBase.Add(time.Duration(i) * time.Second), CaptureLength: len(frames[i]), Length: len(frames[i])}
+		if err := w.WritePacket(info, frames[i]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(hw, 0)
+	write(tw, 1)
+	write(tw, 2)
+	damaged := append(append(append([]byte{}, head.Bytes()...), bytes.Repeat([]byte{0xa5}, 817)...), tail.Bytes()[24:]...)
+
+	c := env.upload("damaged.pcap", damaged)
+	env.svc.process(ctx, c.ID)
+	got, err := env.st.GetCapture(ctx, c.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Status != model.StatusCompleted || got.Error != "" || got.FinishedAt == nil {
+		t.Fatalf("capture = status %q error %q finished_at %v; want completed", got.Status, got.Error, got.FinishedAt)
+	}
+	if !strings.Contains(got.Warning, "817 bytes are not a packet record") || !strings.Contains(got.Warning, "were skipped; reading resumed after them") {
+		t.Errorf("warning = %q, want it to name the 817 skipped bytes", got.Warning)
+	}
+	wantBytes := 0
+	for _, frame := range frames {
+		wantBytes += len(frame)
+	}
+	if got.PacketCount != 3 || got.TotalBytes != int64(wantBytes) {
+		t.Errorf("counters = count %d bytes %d; want all 3 packets with %d bytes", got.PacketCount, got.TotalBytes, wantBytes)
+	}
+	if _, err := os.Stat(env.uploadPath(c.ID)); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("upload file after the parse: %v, want it removed", err)
 	}
 }
 

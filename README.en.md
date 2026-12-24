@@ -9,7 +9,7 @@ PacketLens parses entirely in the browser. acapa moves parsing to the server and
 ## Features
 
 - **File formats**: pcap, pcapng and snoop.
-- **Per-packet storage**: each packet gets a summary row (addresses, ports, protocol, Info, TCP flags and anomalies, and more) along with its protocol tree and raw bytes. Truncated or malformed packets never stop a parse, and unfinished parses resume after a restart.
+- **Per-packet storage**: each packet gets a summary row (addresses, ports, protocol, Info, TCP flags and anomalies, and more) along with its protocol tree and raw bytes. Truncated or malformed packets never stop a parse, and unfinished parses resume after a restart. A pcap with unreadable bytes part-way is read on from the next intact record, and the capture carries a warning about what was skipped.
 - **Protocol tree**: Wireshark-style field-by-field breakdown with two-way highlighting against the hex view. Ethernet, VLAN, ARP, IPv4, IPv6 and its extension headers, TCP, UDP, ICMPv4/v6, DNS/mDNS, HTTP, TLS, QUIC, SMB, MQTT, MySQL, PostgreSQL, Syslog, NBNS, FTP, SMTP, POP3, IMAP, IRC and Redis have dedicated decoders; every other protocol gets a generic field tree.
 - **Packet workbench**: Wireshark-style display filters, quick filter chips, time range selection, relative and absolute time, keyboard navigation, and CSV or pcap export of the filtered result.
 - **Traffic analysis**: overview (KPIs, protocol breakdown, traffic timeline, top conversations and endpoints), protocol hierarchy (click a layer to drill down), conversations, endpoints and service ports, TCP/UDP flow analysis (RTT, retransmissions, follow stream), charts and a topology map.
@@ -180,6 +180,7 @@ curl -o http.pcap "http://127.0.0.1:8080/api/v1/captures/1/packets/export?format
 ```
 
 - Paginated endpoints return `{ "total": N, "page": N, "page_size": N, "items": [...] }`.
+- When a parse skipped unreadable bytes of the file, the capture's `warning` field says which; otherwise it is an empty string.
 - Errors return `{"error":{"code":"...","message":"..."}}` with status 400, 404, 405, 409, 413 or 500.
 - Structured parameters of the packet list: `protocol`, `ip`, `src_ip`, `dst_ip`, `port`, `src_port`, `dst_port`, `from`, `to` and `q`, plus `sort`, `order`, `page` and `page_size`.
 
@@ -211,6 +212,7 @@ The handlers in `internal/api` are the authoritative reference for query paramet
 - **Data directory**: `{data.dir}/acapa.db` is the database, `uploads/` holds queued or in-progress files and `tmp/` holds uploads being received; all are created at startup. To back up, stop the service and copy the whole directory.
 - **Original files are not kept**: the uploaded file is deleted as soon as its parse ends, and it cannot be downloaded. pcap exports are rebuilt from the packets in the database.
 - **Disk usage**: besides protocol trees and raw bytes, the database stores the analysis facts, so it is considerably larger than the capture. As a reference, a capture of one million 60-byte packets produced a database about 85 times the size of the capture and was ingested at roughly 12,000 packets per second; the higher the share of small packets, the larger the factor. Plan disk space against the upload limit (2 GiB by default).
+- **Damaged files**: unreadable bytes in the middle of a pcap are skipped with a warning. A file cut off at the end, or one with no intact record behind the damage, leaves the capture failed; the packets parsed before that stay browsable.
 - **Queued parsing**: a single worker parses captures one at a time, so several uploads are processed in order and the home page refreshes the progress every second. Deleting a capture while it is queued or being parsed returns 409.
 
 ## Development

@@ -63,6 +63,40 @@ func TestFinishCapture(t *testing.T) {
 	}
 }
 
+func TestCaptureWarning(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	c := createCapture(t, s, "damaged")
+	const warning = "file offset 24: 817 bytes are not a packet record and were skipped"
+
+	if err := s.FinishCapture(ctx, c.ID, model.StatusCompleted, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetCaptureWarning(ctx, c.ID, warning); err != nil {
+		t.Fatalf("SetCaptureWarning: %v", err)
+	}
+	got, err := s.GetCapture(ctx, c.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Status != model.StatusCompleted || got.Error != "" || got.Warning != warning {
+		t.Errorf("capture = status %q error %q warning %q", got.Status, got.Error, got.Warning)
+	}
+	page, err := s.ListCaptures(ctx, model.CaptureFilter{Page: 1, PageSize: 10})
+	if err != nil || len(page.Items) != 1 || page.Items[0].Warning != warning {
+		t.Errorf("ListCaptures = %+v, %v; want the warning kept", page.Items, err)
+	}
+	if err := s.StartCapture(ctx, c.ID, "pcap", 1, "Ethernet"); err != nil {
+		t.Fatal(err)
+	}
+	if got, err = s.GetCapture(ctx, c.ID); err != nil || got.Warning != "" {
+		t.Errorf("warning after StartCapture = %q, %v; want it cleared with the rest of the parse", got.Warning, err)
+	}
+	if err := s.SetCaptureWarning(ctx, 999, warning); !errors.Is(err, ErrNotFound) {
+		t.Errorf("SetCaptureWarning on a missing capture error = %v, want ErrNotFound", err)
+	}
+}
+
 func TestCreateCaptureReturnsQueuedRow(t *testing.T) {
 	s := newTestStore(t)
 	c := createCapture(t, s, "demo")

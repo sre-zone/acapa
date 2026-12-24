@@ -190,6 +190,7 @@ CREATE TABLE packet_details (
 | `filename` | 上传时的原始文件名，只用于展示，不用于拼路径 |
 | `status` | `queued` 排队中、`processing` 解析中、`completed` 完成、`failed` 失败 |
 | `error` | 失败原因，成功时为空字符串 |
+| `warning` | 解析告警：解析完成但文件有部分内容无法按数据包读取时的说明（见 17.54），其余情况为空字符串 |
 | `size` | 上传文件的字节数 |
 | `format` | `pcap` 或 `pcapng` |
 | `link_type` / `link_type_name` | 链路类型编号与名称，取文件里的第一个接口 |
@@ -420,7 +421,7 @@ queued ──► processing ──► completed
 处理一个文件：
 
 1. 上传文件不存在：置为 `failed`，`error` 写“上传文件不存在，请重新上传”。
-2. 在一个事务里删除该文件已有的包（重新解析的情况），置为 `processing`，清空 `error`、`bytes_read`、`packet_count`、`total_bytes`、`first_ts_ns`、`last_ts_ns`、`protocol_stats`、`finished_at`，写入 `started_at` 以及 `format`、`link_type`、`link_type_name`。
+2. 在一个事务里删除该文件已有的包（重新解析的情况），置为 `processing`，清空 `error`、`warning`、`bytes_read`、`packet_count`、`total_bytes`、`first_ts_ns`、`last_ts_ns`、`protocol_stats`、`finished_at`，写入 `started_at` 以及 `format`、`link_type`、`link_type_name`。
 3. 打开文件，逐包读取、解码、攒批。每批最多 1000 个包或 8 MiB 原始字节，先到为准（单个包超过 8 MiB 时单独成批）。每批用一个事务写入 `packets` 和 `packet_details`，并更新 `bytes_read`、`packet_count`、`total_bytes`、`first_ts_ns`、`last_ts_ns`、`protocol_stats`。`protocol_stats` 按包数降序、同数按协议名升序，`bytes` 是已入库包的 `wire_len` 之和；`first_ts_ns`/`last_ts_ns` 是已入库包采集时间的最小/最大值；`bytes_read` 取文件读取器的已读字节数（带缓冲，可能略领先）。
 4. 正常读到文件尾：置为 `completed`，写入 `finished_at`。
 5. 读到文件尾之前出错（文件损坏、截断）：置为 `failed`，`error` 写原因和出错位置（文件读取器的错误文本形如 `read packet 3: …`），写入 `finished_at`。已入库的包和统计保留。单个包解码 panic 被捕获，`error` 写 `decode packet N: panic: …`，该捕获置为 `failed`，worker 继续处理下一个捕获。
@@ -745,7 +746,8 @@ web/
 |---|---|
 | 上传的不是抓包文件 | 上传接口按魔数识别，返回 400，不建记录 |
 | 上传超过大小上限 | 返回 413，删除临时文件 |
-| 文件损坏或截断，解析中途出错 | 状态置为 `failed` 并写明原因；已入库的包保留可浏览 |
+| pcap 中段的帧头不合理（文件损坏、丢字节或多段抓包拼接） | 跳过无法识别的字节，从下一条完好的记录继续解析；抓包以 `completed` 结束，`warning` 说明跳过了哪些字节（见 17.54） |
+| 文件在末尾被截断，或损坏处之后找不到完好的记录 | 状态置为 `failed` 并写明出错的数据包序号、文件偏移与原因；已入库的包保留可浏览 |
 | 单个包畸形或协议未知 | 照常入库；协议树里有 `Malformed` 标注；解析不中断 |
 | 写库遇到锁竞争 | 退避重试，最多 5 次 |
 | 服务在解析中途关闭或崩溃 | 当前批之后的进度丢弃；重启后任务自动重新排队 |
@@ -2379,3 +2381,20 @@ TCP 异常以方向流 `(src_ip, src_port, dst_ip, dst_port)` 为状态单位，
 - 图表（`lib/charts.ts`、`lib/topology.ts`、`Overview/TrafficTimeline.tsx`、`Overview/ProtocolDonut.tsx`、`Charts/index.tsx`、`Topology/index.tsx`）：坐标轴文字、网格线、图例、拓扑标签与连线、TCP 事件及系列颜色随主题取值，相关 `useMemo` 依赖加入 `theme`；`buildProtocolOption` 与 `buildTopologyOption` 新增末位 `theme` 参数，`TOPOLOGY_KIND_COLORS` 改为 `topologyKindColor(kind, theme)`。
 - 明暗切换按钮（`web/src/components/ThemeToggle.tsx`）：内联 SVG 图标按钮，暗色下显示太阳、亮色下显示月亮，带 `aria-label`/`title`（`theme.toLight` / `theme.toDark` 中英文案），紧跟三处 `LanguageSwitch` 渲染。
 - 验收：Vitest 27 文件/115 测试通过；Playwright 30 用例通过，新增“toggle light and dark theme from the header”（按钮紧随语言切换、切换后 `data-theme` 与背景色变化、刷新后保持且首屏渲染前已生效、英文文案、数据包页选中行与十六进制高亮随主题变化、图表与拓扑在亮色下正常渲染、帮助页按钮位置）；暗色回归：对改造前后的构建逐页截图像素对比，除头部新增按钮区域外逐像素一致。
+
+### 17.54 损坏 pcap 的重新对齐与解析告警
+
+背景：云端抓包导出的一份 pcap 在第 5001 个包处解析失败，报 `read packet 5001: capture length exceeds snap length: 466323952 > 1024`。检查文件后发现它由两段完好的记录组成（5000 + 2756 个包），中间夹着 817 字节不是数据包记录的内容；466323952 是把这 817 字节开头的 16 字节当作帧头读出的结果，与文件的 snaplen 无关。gopacket 的读取器遇到不合理的帧头即报错，整份抓包被置为 `failed`，后半段完好的记录全部丢失。PacketLens 对同类文件的处理是向后扫描、对齐到下一条合法帧并继续，acapa 采用相同策略。**不改既有 API 路径；`captures` 表新增一列（迁移 015）**；无鉴权。
+
+- 读取器（`internal/pcapfile/resync.go`）：`Reader` 记录 pcap 的字节序、时间戳精度、文件头和下一条记录的文件偏移。读到 gopacket 拒绝的记录时，直接从文件读出该处的 16 字节：
+  - 16 字节读不全，或其长度与时间戳合理：文件在记录头或记录数据中间被截断。返回 `read packet N at file offset X: the file ends inside the record…; the capture is cut`，抓包为 `failed`。行为与之前一致，信息更明确。
+  - 帧头不合理（`caplen` 为 0 或超过 max(snaplen, 256 KiB)、`origlen` 小于 `caplen` 或超过 1 MiB、时间戳小数部分越界、偏离上一个包的时间早于一天或多于 30 天）：从下一字节起扫描下一条记录，要求帧头合理且整条记录在文件内；文件开头还没有时间戳可比，另外要求其后紧跟另一条合理帧头或文件末尾。找到后用“文件头 + 文件剩余部分”重建 gopacket 读取器继续解析，并把跳过的范围记入 `Skips()`（`Skip{Packet, Offset, Bytes, Length}`）。
+  - 扫描上限：每处损坏向后最多 8 MiB，每个文件累计 32 MiB，每个文件最多 16 处。超出上限或找不到时返回 `read packet N at file offset X: not a packet record (capture length …, packet length …) and no further record was found; the file is damaged`，抓包为 `failed`。
+  - `BytesRead()` 改为单调递增且不超过文件大小，跳过的字节计入已读，解析进度不会回退。
+- 入库（`internal/ingest/worker.go`）：解析正常结束时把 `Skips()` 拼成告警写入 `warning`，例如 `file offset 3292655: 817 bytes are not a packet record (capture length 466323952) and were skipped; reading resumed after them`；`StartCapture` 清空 `warning`。
+- 存储：迁移 `015_capture_warning.sql` 为 `captures` 增加 `warning TEXT NOT NULL DEFAULT ''`；新增 `Store.SetCaptureWarning`，列表与详情查询返回该列。
+- API：`Capture` JSON 增加 `warning`，解析成功且没有跳过任何字节时为空字符串。
+- 报告：`warning` 非空时，Markdown / HTML 报告的“捕获元数据”增加“解析告警”一行；JSON 报告随 `Capture` 字段带出。
+- 前端：首页状态列在“就绪”旁显示“有告警”标签，悬停显示告警原文；抓包 `completed` 且 `warning` 非空时，工作区头部显示警告 Alert（标题“文件已解析完成，但有一部分内容无法按数据包读取”）。
+- 测试：`internal/pcapfile/resync_test.go` 覆盖两处损坏只隔一个包、进度单调、文件开头看似帧头的误判、窗口 / 预算 / 次数上限和截断位置；`internal/ingest` 验证损坏文件解析为 `completed` 并带告警；`internal/store` 验证告警的写入、列表返回和重新解析时清空；`internal/api` 与 `internal/report` 验证字段输出；Playwright 新增“parse a capture with damaged bytes part-way and report what was skipped”。
+- 结果：上述文件解析为 `completed`，共 7756 个包，`warning` 指出在文件偏移 3292655 处跳过了 817 字节。pcapng 与 snoop 读取器不变。

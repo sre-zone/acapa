@@ -47,7 +47,7 @@ type NewCapture struct {
 	Format   string
 }
 
-const captureColumns = `id, name, filename, status, error, size, sha256, format, link_type, link_type_name,
+const captureColumns = `id, name, filename, status, error, warning, size, sha256, format, link_type, link_type_name,
 	packet_count, total_bytes, bytes_read, first_ts_ns, last_ts_ns, protocol_stats, created_at, started_at, finished_at`
 
 // CreateCapture stores a new queued capture and returns it.
@@ -135,6 +135,18 @@ func (s *Store) DeleteCapture(ctx context.Context, id int64) error {
 	return nil
 }
 
+// SetCaptureWarning records what the parse of a capture left out of its file.
+func (s *Store) SetCaptureWarning(ctx context.Context, id int64, warning string) error {
+	res, err := s.db.ExecContext(ctx, `UPDATE captures SET warning = ? WHERE id = ?`, warning, id)
+	if err != nil {
+		return fmt.Errorf("set the warning of capture %d: %w", id, err)
+	}
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
+		return fmt.Errorf("capture %d: %w", id, ErrNotFound)
+	}
+	return nil
+}
+
 // FinishCapture moves a capture to completed or failed, recording the reason and the finish time.
 func (s *Store) FinishCapture(ctx context.Context, id int64, status model.CaptureStatus, errMsg string) error {
 	if status != model.StatusCompleted && status != model.StatusFailed {
@@ -203,7 +215,7 @@ func scanCapture(row rowScanner) (*model.Capture, error) {
 		startedAt  sql.NullString
 		finishedAt sql.NullString
 	)
-	if err := row.Scan(&c.ID, &c.Name, &c.Filename, &c.Status, &c.Error, &c.Size, &c.SHA256, &c.Format, &c.LinkType, &c.LinkTypeName,
+	if err := row.Scan(&c.ID, &c.Name, &c.Filename, &c.Status, &c.Error, &c.Warning, &c.Size, &c.SHA256, &c.Format, &c.LinkType, &c.LinkTypeName,
 		&c.PacketCount, &c.TotalBytes, &c.BytesRead, &firstNS, &lastNS, &protocols, &createdAt, &startedAt, &finishedAt); err != nil {
 		return nil, fmt.Errorf("scan capture: %w", err)
 	}

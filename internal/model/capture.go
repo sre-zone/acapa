@@ -58,6 +58,7 @@ type Capture struct {
 	Filename     string         `json:"filename"`
 	Status       CaptureStatus  `json:"status"`
 	Error        string         `json:"error"`
+	Warning      string         `json:"warning"` // what the parse left out of the file; set on completed captures only
 	Size         int64          `json:"size"`
 	SHA256       string         `json:"sha256"`
 	Format       string         `json:"format"`

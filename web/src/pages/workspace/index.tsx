@@ -249,6 +249,15 @@ export default function Workspace() {
             style={{ marginTop: 12 }}
           />
         )}
+        {capture.status === 'completed' && capture.warning !== '' && (
+          <Alert
+            type="warning"
+            showIcon
+            message={t('workspace.parseWarning')}
+            description={capture.warning}
+            style={{ marginTop: 12 }}
+          />
+        )}
       </header>
       <div className="workspace-shell">
         <aside className="workspace-sidebar">

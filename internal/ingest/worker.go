@@ -31,6 +31,7 @@ import (
 	"log/slog"
 	"os"
 	"sort"
+	"strings"
 	"time"
 
 	"modernc.org/sqlite"
@@ -117,12 +118,12 @@ func (s *Service) process(ctx context.Context, id int64) {
 		if errors.Is(err, fs.ErrNotExist) {
 			message = missingUpload
 		}
-		s.finish(ctx, id, model.StatusFailed, message)
+		s.finish(ctx, id, model.StatusFailed, message, "")
 		return
 	}
 	r, err := pcapfile.Open(path)
 	if err != nil {
-		s.finish(ctx, id, model.StatusFailed, err.Error())
+		s.finish(ctx, id, model.StatusFailed, err.Error(), "")
 		return
 	}
 	defer r.Close()
@@ -133,7 +134,7 @@ func (s *Service) process(ctx context.Context, id int64) {
 		if ctx.Err() != nil {
 			return
 		}
-		s.finish(ctx, id, model.StatusFailed, err.Error())
+		s.finish(ctx, id, model.StatusFailed, err.Error(), "")
 		return
 	}
 	state := &progress{}
@@ -143,7 +144,7 @@ func (s *Service) process(ctx context.Context, id int64) {
 		return
 	}
 	if result.err != "" {
-		s.finish(ctx, id, model.StatusFailed, result.err)
+		s.finish(ctx, id, model.StatusFailed, result.err, "")
 		return
 	}
 	final := state.snapshot(r.Size())
@@ -157,7 +158,7 @@ func (s *Service) process(ctx context.Context, id int64) {
 			}
 			return
 		}
-		s.finish(ctx, id, model.StatusFailed, err.Error())
+		s.finish(ctx, id, model.StatusFailed, err.Error(), "")
 		return
 	}
 	if err := s.importDSBKeys(ctx, id, path, r.Format()); err != nil {
@@ -168,10 +169,10 @@ func (s *Service) process(ctx context.Context, id int64) {
 			}
 			return
 		}
-		s.finish(ctx, id, model.StatusFailed, err.Error())
+		s.finish(ctx, id, model.StatusFailed, err.Error(), "")
 		return
 	}
-	s.finish(ctx, id, model.StatusCompleted, "")
+	s.finish(ctx, id, model.StatusCompleted, "", parseWarning(r.Skips()))
 }
 
 // batchOutcome is how readBatches ended: at the end of the file, on an error that fails the capture, or because the service is stopping.
@@ -270,10 +271,29 @@ func decodeRow(p *pcapfile.Packet, an *analyze.Analyzer) (row store.PacketRow, e
 	return store.PacketRow{Packet: res.Packet, Tree: tree, Raw: raw}, nil
 }
 
-// finish writes a terminal status and removes the upload file. It works with a fresh context so that a stopping service still records the state.
-func (s *Service) finish(ctx context.Context, id int64, status model.CaptureStatus, message string) {
+// parseWarning describes the parts of a file that a parse left out.
+func parseWarning(skips []pcapfile.Skip) string {
+	parts := make([]string, 0, len(skips))
+	for _, skip := range skips {
+		parts = append(parts, fmt.Sprintf("file offset %d: %d bytes are not a packet record (capture length %d) and were skipped; reading resumed after them",
+			skip.Offset, skip.Bytes, skip.Length))
+	}
+	return strings.Join(parts, "; ")
+}
+
+// finish writes a terminal status, the warning of a completed capture, and removes the upload file. It works with a fresh context so that a stopping service still records the state.
+func (s *Service) finish(ctx context.Context, id int64, status model.CaptureStatus, message, warning string) {
 	c := context.WithoutCancel(ctx)
-	if err := s.withBusy(c, func(c context.Context) error { return s.store.FinishCapture(c, id, status, message) }); err != nil {
+	err := s.withBusy(c, func(c context.Context) error {
+		if err := s.store.FinishCapture(c, id, status, message); err != nil {
+			return err
+		}
+		if warning == "" {
+			return nil
+		}
+		return s.store.SetCaptureWarning(c, id, warning)
+	})
+	if err != nil {
 		slog.Error("ingest: finish capture", "capture", id, "status", status, "err", err)
 		return
 	}

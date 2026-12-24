@@ -120,6 +120,13 @@ export function buildDemoPcap(count = 105): Buffer {
   return Buffer.concat(records);
 }
 
+// withDamagedBytes returns the pcap with the given number of bytes behind its first packet that are no packet record, as a
+// writer that drops bytes in the middle of a capture leaves behind.
+export function withDamagedBytes(pcap: Buffer, bytes: number): Buffer {
+  const firstRecordEnd = 24 + 16 + pcap.readUInt32LE(24 + 8);
+  return Buffer.concat([pcap.subarray(0, firstRecordEnd), Buffer.alloc(bytes, 0xa5), pcap.subarray(firstRecordEnd)]);
+}
+
 const TLS_CERT_DER_BASE64 =
   'MIIBZTCCAQugAwIBAgIBKjAKBggqhkjOPQQDAjAmMQ4wDAYDVQQKEwVBY2FwYTEUMBIGA1UEAxMLZXhhbXBsZS5jb20wHhcNMjYwMTAxMDAwMDAwWhcNMjcwMTAxMDAwMDAwWjAmMQ4wDAYDVQQKEwVBY2FwYTEUMBIGA1UEAxMLZXhhbXBsZS5jb20wWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAASUFM7Nicw9Ja07tDdhHPtfCtq0pzpNtnRtVMeW3BU8TLdXJk9d2APEaW3gH2w+Zn2kbUPJFvgUzTz2DBCj5HVHoyowKDAOBgNVHQ8BAf8EBAMCB4AwFgYDVR0RBA8wDYILZXhhbXBsZS5jb20wCgYIKoZIzj0EAwIDSAAwRQIgShJcIT3zUt5NHFXRtCuv5ADBWPJosKA8wDzz00BoaPwCIQCCmqCAY8RAb1j1GmzJbz/kDlG8RqXGvAikFPKZaDRMgw==';
 

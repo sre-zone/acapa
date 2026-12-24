@@ -12,6 +12,7 @@ export interface Capture {
   filename: string;
   status: CaptureStatus;
   error: string;
+  warning: string;
   size: number;
   sha256: string;
   format: string;

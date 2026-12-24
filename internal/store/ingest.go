@@ -57,7 +57,7 @@ func (s *Store) StartCapture(ctx context.Context, id int64, format string, linkT
 		}
 	}
 	startedAt := time.Now().UTC().Truncate(time.Second).Format(time.RFC3339)
-	res, err := tx.ExecContext(ctx, `UPDATE captures SET status = ?, error = '', format = ?, link_type = ?, link_type_name = ?,
+	res, err := tx.ExecContext(ctx, `UPDATE captures SET status = ?, error = '', warning = '', format = ?, link_type = ?, link_type_name = ?,
 		packet_count = 0, total_bytes = 0, bytes_read = 0, first_ts_ns = NULL, last_ts_ns = NULL, protocol_stats = '[]', started_at = ?, finished_at = NULL
 		WHERE id = ?`, model.StatusProcessing, format, linkType, linkTypeName, startedAt, id)
 	if err != nil {

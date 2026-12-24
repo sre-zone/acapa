@@ -103,6 +103,19 @@ type Reader struct {
 	snoop    *snoopReader
 	seq      int64
 	failed   error
+
+	// State of the pcap file's records, kept to find the record behind a damaged one.
+	header     []byte           // the file header, replayed when reading resumes behind a damaged record
+	order      binary.ByteOrder // byte order of the records
+	resolution uint32           // timestamp units per second
+	maxCapture uint32           // longest capture length a record can declare
+	lastTS     uint32           // seconds of the timestamp of the last packet read
+	offset     int64            // file offset of the next record
+	streamAt   int64            // file offset the current pcap input starts at
+	replayed   int64            // bytes of the file header replayed into the current pcap input
+	scanned    int64            // bytes spent looking for the record behind damaged ones
+	consumed   int64            // largest byte count BytesRead has reported
+	skips      []Skip
 }
 
 // Open opens a capture file, identifies its format and positions it at the first packet.
@@ -144,6 +157,9 @@ func open(f *os.File) (*Reader, error) {
 	switch format {
 	case PCAP:
 		r.pcap, err = pcapgo.NewReader(r.counter)
+		if err == nil {
+			err = r.initPcap()
+		}
 	case PCAPNG:
 		// gopacket learns the interfaces only as it reads, so the first one is read here, before the file is rewound.
 		r.linkType, err = firstInterface(f)
@@ -194,9 +210,16 @@ func (r *Reader) Size() int64 {
 	return r.size
 }
 
-// BytesRead returns how many bytes of the file have been consumed so far.
+// BytesRead returns how many bytes of the file have been consumed so far. gopacket's readers buffer ahead, so the count can
+// lead the real position by a few kilobytes. It never decreases and never passes the end of the file; the bytes behind a
+// damaged record count once reading has resumed past them.
 func (r *Reader) BytesRead() int64 {
-	return r.counter.n
+	n := r.counter.n
+	if r.replayed > 0 {
+		n = min(r.size, r.streamAt+n-r.replayed)
+	}
+	r.consumed = max(r.consumed, n)
+	return r.consumed
 }
 
 // firstInterface reads the link type of the first interface a pcapng file describes, which gopacket knows only after reading; no interface yields 0.
@@ -225,7 +248,9 @@ func firstInterface(f *os.File) (layers.LinkType, error) {
 	return layers.LinkType(order.Uint16(block[8:10])), nil
 }
 
-// Read returns the next packet. It returns io.EOF after the last one, and another error when the file is damaged; after that the reader is exhausted and returns io.EOF.
+// Read returns the next packet. It returns io.EOF after the last one, and another error when the file is damaged; after that the
+// reader is exhausted and returns io.EOF. A pcap file with a damaged record part-way is read on from the next intact record,
+// and Skips lists what was left out.
 func (r *Reader) Read() (*Packet, error) {
 	if r.failed != nil {
 		return nil, io.EOF
@@ -235,7 +260,7 @@ func (r *Reader) Read() (*Packet, error) {
 	var err error
 	switch {
 	case r.pcap != nil:
-		p.Data, ci, err = r.pcap.ZeroCopyReadPacketData()
+		p.Data, ci, err = r.readPcap()
 		p.LinkType = r.pcap.LinkType()
 	case r.pcapng != nil:
 		p.Data, ci, err = r.pcapng.ZeroCopyReadPacketData()

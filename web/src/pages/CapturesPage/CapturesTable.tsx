@@ -32,7 +32,20 @@ function StatusCell({ capture }: { capture: Capture }) {
       );
     }
     case 'completed':
-      return <Tag color="success">{t('status.ready')}</Tag>;
+      return (
+        <span style={{ display: 'inline-flex', gap: 4 }}>
+          <Tag color="success" style={{ marginInlineEnd: 0 }}>
+            {t('status.ready')}
+          </Tag>
+          {capture.warning !== '' && (
+            <Tooltip title={capture.warning}>
+              <Tag color="warning" style={{ marginInlineEnd: 0 }}>
+                {t('status.warning')}
+              </Tag>
+            </Tooltip>
+          )}
+        </span>
+      );
     case 'failed':
       return (
         <Tooltip title={capture.error || t('status.failedTooltip')}>
