@@ -30,6 +30,7 @@ import (
 	"io"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 const (
@@ -69,16 +70,18 @@ type Message struct {
 	Preview         string
 	Decoded         bool
 	Truncated       bool
+	// Incomplete says the data parsed ends inside the message, so bytes of its body are missing; Truncated also covers a body cut
+	// by the size limit.
+	Incomplete bool
+	Start      int // offset of the first byte in the data the message was parsed from
+	End        int // offset behind the last byte of the message, as far as the data reaches
+	// Binary says the body is binary content, of which Preview is empty.
+	Binary bool
 }
 
 // StartsWithRequest reports whether stream begins with an HTTP/1.x request line.
 func StartsWithRequest(stream []byte) bool {
-	for _, method := range requestMethods {
-		if bytes.HasPrefix(stream, []byte(method)) {
-			return true
-		}
-	}
-	return false
+	return HasMethodPrefix(stream)
 }
 
 // StartsWithResponse reports whether stream begins with an HTTP/1.x response status line.
@@ -265,7 +268,7 @@ func ParseStreamWithOptions(data []byte, isRequest bool, opts ParseOptions) []Me
 		if len(lines) == 0 {
 			break
 		}
-		msg := Message{IsRequest: isRequest}
+		msg := Message{IsRequest: isRequest, Start: off}
 		if !parseStartLine(lines[0], &msg) {
 			break
 		}
@@ -317,9 +320,7 @@ func ParseStreamWithOptions(data []byte, isRequest bool, opts ParseOptions) []Me
 				body = remaining[:msg.ContentLength]
 				next = bodyStart + msg.ContentLength
 			} else {
-				body = remaining
-				next = len(data)
-				complete = false
+				body, next, complete = remaining, bodyStart, false
 			}
 			body = appendLimited(nil, body, maxBodyBytes)
 		case !isRequest:
@@ -330,6 +331,20 @@ func ParseStreamWithOptions(data []byte, isRequest bool, opts ParseOptions) []Me
 			next = len(data)
 		default:
 			next = bodyStart
+		}
+		resumes := false
+		if !complete {
+			// A capture can lack bytes of the body with no gap in the sequence numbers to show for it. Where the next message
+			// starts behind the bytes there are, the body ends there and the next message is read.
+			if at := messageStartBehind(data[next:], isRequest); at >= 0 {
+				if end := next + at - bodyStart; end < len(body) {
+					body = body[:end]
+				}
+				next += at
+				resumes = true
+			} else {
+				next = len(data)
+			}
 		}
 		if len(body) > 0 && !isRequest {
 			if decoded, ok, decTruncated := decodeBody(body, msg.ContentEncoding); ok {
@@ -347,17 +362,19 @@ func ParseStreamWithOptions(data []byte, isRequest bool, opts ParseOptions) []Me
 			truncated = true
 		}
 		msg.Truncated = truncated
+		msg.Incomplete = !complete
 		if decodedBytes+len(body) > maxDecoded {
 			break
 		}
 		decodedBytes += len(body)
+		msg.End = next
 		msg.BodyLen = len(body)
-		msg.Preview = Preview(body)
+		msg.Preview, msg.Binary = bodyPreview(body, msg.ContentType)
 		if opts.KeepBody {
 			msg.Body = append([]byte(nil), body...)
 		}
 		out = append(out, msg)
-		if !complete {
+		if !complete && !resumes {
 			break
 		}
 		off = next
@@ -365,21 +382,59 @@ func ParseStreamWithOptions(data []byte, isRequest bool, opts ParseOptions) []Me
 	return out
 }
 
-// Preview returns a printable preview of up to 256 bytes of body.
+// bodyPreview is the preview of a body that reads as text, and no preview for one of binary content.
+func bodyPreview(body []byte, contentType string) (preview string, binary bool) {
+	if len(body) == 0 {
+		return "", false
+	}
+	if !textualContentType(contentType) && !readsAsText(body) {
+		return "", true
+	}
+	return Preview(body), false
+}
+
+// textualContentType reports whether a Content-Type names text, whatever its character set.
+func textualContentType(contentType string) bool {
+	lower := strings.ToLower(contentType)
+	for _, mark := range []string{"text/", "json", "xml", "javascript", "form-urlencoded", "charset="} {
+		if strings.Contains(lower, mark) {
+			return true
+		}
+	}
+	return false
+}
+
+// readsAsText reports whether at least nine in ten of the first bytes are text: valid UTF-8 outside the control characters.
+func readsAsText(data []byte) bool {
+	sample := data[:min(len(data), previewLimit)]
+	text := 0
+	for i := 0; i < len(sample); {
+		r, size := utf8.DecodeRune(sample[i:])
+		if (r != utf8.RuneError || size > 1) && (r == '\t' || r == '\n' || r == '\r' || r >= 0x20 && r != 0x7f && (r < 0x80 || r > 0x9f)) {
+			text += size
+		}
+		i += size
+	}
+	return text*10 >= len(sample)*9
+}
+
+// Preview returns a printable preview of up to 256 bytes of text, with a dot in place of each control character and each
+// byte that is no character.
 func Preview(data []byte) string {
 	if len(data) == 0 {
 		return ""
 	}
-	if len(data) > previewLimit {
-		data = data[:previewLimit]
-	}
+	data = data[:min(len(data), previewLimit)]
 	var b strings.Builder
-	for _, c := range data {
-		if c == '\n' || c == '\r' || c == '\t' || (c >= 0x20 && c < 0x7f) {
-			b.WriteByte(c)
-		} else {
+	for i := 0; i < len(data); {
+		r, size := utf8.DecodeRune(data[i:])
+		switch {
+		case r == utf8.RuneError && size == 1, r < 0x20 && r != '\n' && r != '\r' && r != '\t', r >= 0x7f && r <= 0x9f:
 			b.WriteByte('.')
+		default:
+			b.Write(data[i : i+size])
 		}
+		i += size
 	}
 	return strings.TrimSpace(b.String())
 }

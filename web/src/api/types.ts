@@ -322,6 +322,8 @@ export interface HTTPTransaction {
   responded: boolean;
   encrypted: boolean;
   response_preview: string;
+  response_truncated: boolean;
+  response_binary: boolean;
 }
 
 export interface HTTPSummary {
@@ -330,6 +332,7 @@ export interface HTTPSummary {
   matched: number;
   incomplete: number;
   orphans: number;
+  truncated: number;
   status_4xx: number;
   status_5xx: number;
   avg_duration_ms: number;

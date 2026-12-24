@@ -116,6 +116,10 @@ type HTTPTransaction struct {
 	Responded       bool      `json:"responded"`
 	Encrypted       bool      `json:"encrypted"`
 	ResponsePreview string    `json:"response_preview"`
+	// ResponseTruncated says the capture holds only the start of the response body: ResponseBodyLen bytes of ContentLength.
+	ResponseTruncated bool `json:"response_truncated"`
+	// ResponseBinary says the body is binary content, of which ResponsePreview is empty.
+	ResponseBinary bool `json:"response_binary"`
 }
 
 type HTTPSummary struct {
@@ -127,6 +131,7 @@ type HTTPSummary struct {
 	Status4xx     int64   `json:"status_4xx"`
 	Status5xx     int64   `json:"status_5xx"`
 	AvgDurationMS float64 `json:"avg_duration_ms"`
+	Truncated     int64   `json:"truncated"` // responses whose body the capture does not hold in full
 }
 
 type HTTPReport struct {

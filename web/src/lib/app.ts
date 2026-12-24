@@ -1,6 +1,7 @@
 import type { CredentialInfo, DNSTransaction, HTTPTransaction, TLSSession } from '../api/types';
 import { translate } from '../i18n/messages';
 import type { Lang, MessageKey } from '../i18n/messages';
+import { formatBytes } from './format';
 
 const CREDENTIAL_SOURCE_KEYS: Record<string, MessageKey> = {
   http_basic: 'app.credentials.source.http_basic',
@@ -75,6 +76,21 @@ export function httpTransactionFilter(tx: HTTPTransaction): string {
   for (const port of ports) parts.push(`tcp.port==${port}`);
   if (tx.method && !tx.encrypted) parts.push('http');
   return parts.length > 0 ? parts.join(' && ') : 'http';
+}
+
+// httpBodyLabel is the size of the response body the capture holds, and behind a slash the size the response declares
+// where the capture falls short of it.
+export function httpBodyLabel(tx: HTTPTransaction): string {
+  if (tx.status_code === 0) return '—';
+  const captured = formatBytes(tx.response_body_len);
+  if (tx.response_truncated && tx.content_length > tx.response_body_len) return `${captured} / ${formatBytes(tx.content_length)}`;
+  return captured;
+}
+
+export function httpPreviewLabel(tx: HTTPTransaction, binaryLabel: string): string {
+  if (tx.response_preview) return tx.response_preview;
+  if (!tx.response_binary) return '—';
+  return tx.content_type ? `${binaryLabel} (${tx.content_type})` : binaryLabel;
 }
 
 export function tlsSessionFilter(tx: TLSSession): string {

@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import type { CredentialInfo, DNSTransaction, HTTPTransaction, TLSSession } from '../api/types';
-import { credentialFilter, credentialSourceLabel, dnsTransactionFilter, httpTransactionFilter, quoteFilterValue, tlsSessionFilter } from './app';
+import {
+  credentialFilter,
+  credentialSourceLabel,
+  dnsTransactionFilter,
+  httpBodyLabel,
+  httpPreviewLabel,
+  httpTransactionFilter,
+  quoteFilterValue,
+  tlsSessionFilter,
+} from './app';
 
 const dns: DNSTransaction = {
   id: 0x1234,
@@ -42,7 +51,29 @@ const http: HTTPTransaction = {
   responded: true,
   encrypted: false,
   response_preview: '',
+  response_truncated: false,
+  response_binary: false,
 };
+
+describe('HTTP response body labels', () => {
+  it('gives the size of the body the capture holds, and the declared size where the capture falls short of it', () => {
+    expect(httpBodyLabel(http)).toBe('5 B');
+    expect(httpBodyLabel({ ...http, status_code: 0, responded: false })).toBe('—');
+    const sampled = { ...http, content_length: 52005, response_body_len: 164, response_truncated: true };
+    expect(httpBodyLabel(sampled)).toBe('164 B / 50.8 KB');
+    expect(httpBodyLabel({ ...sampled, response_body_len: 0 })).toBe('0 B / 50.8 KB');
+    // A body cut by the size limit of the reports, and a body of chunks with no declared length, shows its size alone.
+    expect(httpBodyLabel({ ...http, content_length: 3000000, response_body_len: 1 << 20 })).toBe('1.00 MB');
+    expect(httpBodyLabel({ ...sampled, content_length: 0 })).toBe('164 B');
+  });
+
+  it('names binary content in place of a preview', () => {
+    expect(httpPreviewLabel(http, '二进制内容')).toBe('—');
+    expect(httpPreviewLabel({ ...http, response_preview: '{"a":1}' }, '二进制内容')).toBe('{"a":1}');
+    expect(httpPreviewLabel({ ...http, response_binary: true, content_type: 'image/jpeg' }, '二进制内容')).toBe('二进制内容 (image/jpeg)');
+    expect(httpPreviewLabel({ ...http, response_binary: true, content_type: '' }, '二进制内容')).toBe('二进制内容');
+  });
+});
 
 describe('app transaction filter expressions', () => {
   it('builds DNS packet filters with quoted names', () => {

@@ -2398,3 +2398,32 @@ TCP 异常以方向流 `(src_ip, src_port, dst_ip, dst_port)` 为状态单位，
 - 前端：首页状态列在“就绪”旁显示“有告警”标签，悬停显示告警原文；抓包 `completed` 且 `warning` 非空时，工作区头部显示警告 Alert（标题“文件已解析完成，但有一部分内容无法按数据包读取”）。
 - 测试：`internal/pcapfile/resync_test.go` 覆盖两处损坏只隔一个包、进度单调、文件开头看似帧头的误判、窗口 / 预算 / 次数上限和截断位置；`internal/ingest` 验证损坏文件解析为 `completed` 并带告警；`internal/store` 验证告警的写入、列表返回和重新解析时清空；`internal/api` 与 `internal/report` 验证字段输出；Playwright 新增“parse a capture with damaged bytes part-way and report what was skipped”。
 - 结果：上述文件解析为 `completed`，共 7756 个包，`warning` 指出在文件偏移 3292655 处跳过了 817 字节。pcapng 与 snoop 读取器不变。
+
+### 17.55 采样 / 单向抓包的 HTTP 事务
+
+背景：解析云端抓包工具导出的一份 `.cap`（5000 个包）时，HTTP 事务页能列出事务，但方法、Host、URI、耗时、响应体、User-Agent 都是空的。检查文件后确认，其中大部分不是解析能补回的信息：包全部是服务器 → 客户端方向（`183.36.31.73:80 → 119.29.87.57`），文件里没有任何 HTTP 请求，而上述字段除响应体外都来自请求方向；并且抓包经过采样，每条连接只留下少数几段，多数段只有响应头、没有响应体。acapa 自身有三处做得不对，本节修正：
+
+- TCP 流重组用 0 填充序号空洞，解析器把填充的 0 当成响应体：`response_body_len` 等于 `Content-Length`、预览是一串点，看似完整。
+- 假响应体吞掉了同一连接上后面的响应，从响应体中间开始的连接被整体跳过，加上零填充提前用尽 2 MiB 预算，文件里的 1963 个响应头只列出了 140 个。
+- 响应体和预览只在“已匹配”的事务上显示，孤立响应一律为“—”，页面也没有说明请求方向的字段为什么为空。
+
+**不改既有 API 路径；事务与汇总 JSON 各增加字段，`request_seq` / `response_seq` 的取值更为准确**；无鉴权。
+
+- 流（`internal/flow/runs.go`）：新增 `ReassembleTCPRuns(segments, maxBytes) ([]Run, truncated)`，与 `ReassembleTCP` 共用排序去重（`orderSegments`），但不填充空洞：序号连续的一段字节是一个 `Run{Data, Marks}`，`Mark{Offset, At, Num}` 记录每个被捕获的报文在 run 中的位置、时间和包序号。`TCPSegment` 增加 `At`、`Num`。`ReassembleTCP` 行为不变，其余报告不受影响。
+- 解析（`internal/http1/runs.go`、`http1.go`）：
+  - `ParseRuns(runs, cut, isRequest, opts) []Parsed` 逐 run 解析，`Parsed{Message, Offset, At, LastAt, Num}` 给出消息首字节所在的包序号与时间。run 不以消息开头时（抓包从响应体中间开始），跳到其中第一个严格成立的消息起始处：状态行或请求行合法、后随格式正确的头部，请求还须是常见方法，以免把二进制内容当成消息。
+  - 解析到不完整的消息即停（响应体被 run 末尾截断）。不完整的响应体若在其后的字节里遇到下一个消息的起始，则在该处结束并继续解析下一个消息：抓包工具可能丢弃响应体却保持序号连续（本例中相邻两个响应头直接相连），否则后一个响应会被前一个的“响应体”吞掉。
+  - `Message` 增加 `Incomplete`（解析到的数据在消息内部结束，即抓包缺字节）和 `Binary`（响应体为二进制内容）；`Truncated` 含义不变（超出 1 MiB 保留上限或缺字节），文件提取等既有用法不受影响。`Start`、`End` 记录消息在输入中的偏移。
+  - 预览：`Preview` 按 UTF-8 解码，可打印字符原样保留（中文不再变成点），控制字符和非法字节仍显示为点；二进制响应体（Content-Type 不是文本，且前 256 字节中可打印的不足九成）不生成预览。
+- 报告（`internal/store/tcpflows.go`、`http1.go`、`analysis.go`）：
+  - `collectTCPFlows` 为每条连接保留两个方向的原始报文段，记录连接中是否有被识别为 HTTP 的包（`hasHTTP`），以及某个方向是否因预算而未读完（`cutAB`、`cutBA`）。
+  - 明文连接由 `plainHTTP` 读取。只有某方向开头就是 HTTP 消息、连接中有被识别为 HTTP 的包、或端口是常见 HTTP 端口（80、8000、8008、8080、8081、8888、3128）时才深入扫描，其他协议内容里的 HTTP 文本不受影响。有请求的方向是客户端方向；没有请求时，发出响应的一侧是服务器。TLS 连接的解密分支提取为 `decryptedHTTP`，事务报告与文件 / 凭据提取共用。
+  - `request_seq` / `response_seq` 改为承载消息首字节的实际包序号，`request_ts` 为该包的时间，`response_ts` 为响应最后一个被捕获字节所在包的时间，耗时为两者之差。解密流量没有逐包信息，沿用连接内序号。
+  - 事务 JSON 增加 `response_truncated`（抓包只有响应体的开头：`response_body_len` 字节，声明长度为 `content_length`）和 `response_binary`（二进制响应体，`response_preview` 为空）；汇总增加 `truncated`（响应体不完整的响应数）。因单条连接 2 MiB 预算而未读完的响应体不标为不完整。
+- 前端（HTTP 事务页）：
+  - “响应体”对每个有响应的事务都显示；抓包缺字节时显示“已捕获大小 / 声明长度”并加“不完整”标签，悬停给出具体数值。没有声明长度（分块传输）时只显示已捕获大小。
+  - “响应预览”对二进制响应体显示“二进制内容 (类型)”。
+  - 汇总增加“响应体不完整”。抓包只有响应没有请求时，表格上方说明方法、Host、URI、User-Agent、耗时来自请求方向、无法解析；存在不完整响应体时说明常见原因。
+  - 行键加入服务器端点，避免客户端用同一端口连接不同服务器时键重复。
+- 测试：`internal/flow` 覆盖 run 的切分与预算；`internal/http1` 覆盖采样流的响应、从消息中间开始的 run、伪消息起始、不完整响应体在下一消息处结束、预算截断、二进制与中文预览；`internal/store` 覆盖采样抓包列出全部响应、同一连接多事务的耗时与包序号、其他协议不受影响、预算截断不误标；Vitest 覆盖响应体与预览文案；Playwright 新增“list the responses of a sampled one-directional capture and say what is missing”。
+- 结果：该文件列出全部 1963 个响应（此前 140 个），全部为孤立响应、响应体不完整，页面给出原因。方法、Host、URI、User-Agent、耗时需要抓包同时包含请求方向才能解析，请检查抓包工具的方向与采样配置。

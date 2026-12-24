@@ -1471,3 +1471,32 @@ export function buildExtraProtocolsPcap(): Buffer {
   });
   return Buffer.concat(records);
 }
+
+// buildSampledHTTPPcap is what a sampling probe kept of HTTP traffic: the responses of a server alone, far apart in sequence
+// number, with the head of each response and little or nothing of its body.
+export function buildSampledHTTPPcap(): Buffer {
+  const server = ipv4(183, 36, 31, 73);
+  const client = ipv4(119, 29, 87, 57);
+  const response = (headers: string[], body = ''): Buffer =>
+    Buffer.from(`HTTP/1.1 200 OK\r\n${headers.join('\r\n')}\r\n\r\n${body}`, 'utf8');
+  const imageHead = response(['Server: AliyunOSS', 'Content-Type: image/jpeg', 'Content-Length: 52005']);
+  const jpegStart = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00]), Buffer.alloc(153, 0xa5)]);
+  const secondImageHead = response(['Server: AliyunOSS', 'Content-Type: image/jpeg', 'Content-Length: 43860']);
+  const partialJson = response(['Content-Type: application/json; charset=utf-8', 'Content-Length: 40'], '{"name":"中文"}');
+  const file = Buffer.alloc(727);
+  for (let i = 0; i < file.length; i += 1) file[i] = (i * 37 + 11) & 0xff;
+  const wholeFile = response(['Content-Type: application/octet-stream', 'Content-Length: 727'], '');
+  const segment = (clientPort: number, seq: number, payload: Buffer, id: number): Buffer => {
+    const tcp = tcpHeader(80, clientPort, seq, 0x18);
+    const ip = ipv4Header(6, server, client, 20 + tcp.length + payload.length, id);
+    return ethernet(Buffer.concat([ip, tcp, payload]));
+  };
+  return plainPcap([
+    segment(38469, 1000, Buffer.concat([imageHead, jpegStart]), 1),
+    segment(38469, 160000, Buffer.from('a slice from inside the body', 'ascii'), 2),
+    segment(38469, 320000, secondImageHead, 3),
+    segment(38469, 320000 + secondImageHead.length, partialJson, 4),
+    segment(47507, 5000, Buffer.from('the end of a body', 'ascii'), 5),
+    segment(47507, 90000, Buffer.concat([wholeFile, file]), 6),
+  ]);
+}

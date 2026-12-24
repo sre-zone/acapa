@@ -142,6 +142,12 @@ http.request.uri matches "^/api/"
 
 更多示例见界面内的“使用帮助”页。同样的表达式可以用在 API 的 `filter` 参数上。
 
+### HTTP 事务
+
+HTTP 事务按 TCP 连接还原：同一连接上的请求与响应按先后顺序配对，方法、Host、URI、User-Agent 和耗时来自请求方向。抓包只有响应、没有请求时（例如只抓了服务器到客户端的单向流量），这些列为空，响应仍会全部列出并标为“孤立响应”。
+
+抓包经过采样、丢包或在传输完成前结束时，响应体不完整：“响应体”一列显示“已捕获大小 / 声明长度”并标记“不完整”（API 字段 `response_truncated`）。二进制内容不生成预览（`response_binary` 为 `true`）。
+
 ### TLS 解密
 
 在“TLS / 证书”页导入 SSLKEYLOGFILE（支持 TLS 1.2 的 CLIENT_RANDOM 和 TLS 1.3 的流量密钥），密钥只保存在当前抓包中。pcapng 文件内嵌解密密钥块（DSB）时会自动读取。

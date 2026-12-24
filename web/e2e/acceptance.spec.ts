@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
-import { buildBeaconPcap, buildCredsPcap, buildDemoPcap, buildSnoopPcap, buildDSBChaChaPcapng, buildExtendedPcap, buildExtraProtocolsPcap, buildFlowsPcap, buildHostsPcap, buildHTTP2Pcap, buildMMDBASN, buildMMDBCountry, buildProtocolsPcap, buildSecurityPcap, buildTLSDecryptPcap, buildTLSHTTP1ForensicsPcap, buildTLSHTTP1GzipPcap, buildTLSCryptoPcap, buildTLSPcap, withDamagedBytes, HTTP2_KEYLOG, TLS_DECRYPT_KEYLOG, TLS_HTTP1_FORENSICS_KEYLOG, TLS_HTTP1_GZIP_KEYLOG } from './fixtures';
+import { buildBeaconPcap, buildCredsPcap, buildDemoPcap, buildSnoopPcap, buildDSBChaChaPcapng, buildExtendedPcap, buildExtraProtocolsPcap, buildFlowsPcap, buildHostsPcap, buildHTTP2Pcap, buildMMDBASN, buildMMDBCountry, buildProtocolsPcap, buildSampledHTTPPcap, buildSecurityPcap, buildTLSDecryptPcap, buildTLSHTTP1ForensicsPcap, buildTLSHTTP1GzipPcap, buildTLSCryptoPcap, buildTLSPcap, withDamagedBytes, HTTP2_KEYLOG, TLS_DECRYPT_KEYLOG, TLS_HTTP1_FORENSICS_KEYLOG, TLS_HTTP1_GZIP_KEYLOG } from './fixtures';
 
 test('upload, browse, link tree and hex, and delete a capture', async ({ page }) => {
   await page.goto('/');
@@ -1751,6 +1751,58 @@ test('reconstruct decrypted HTTP/1.1 transactions with gzip preview', async ({ p
   await expect(httpCard.locator('.packet-table')).toContainText('/gzip');
   await expect(httpCard.locator('.packet-table')).toContainText('gzip response preview body');
   await expect(httpCard.locator('.kpi-grid')).toContainText('匹配');
+});
+
+test('list the responses of a sampled one-directional capture and say what is missing', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'sampled-http.pcap',
+    mimeType: 'application/vnd.tcpdump',
+    buffer: buildSampledHTTPPcap(),
+  });
+  const row = page.locator('tr', { hasText: 'sampled-http.pcap' }).first();
+  await expect(row).toBeVisible();
+  await expect(row.locator('td').nth(2)).toHaveText('6', { timeout: 15_000 });
+  await row.getByRole('button', { name: '打开' }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/overview$/);
+
+  const nav = page.locator('.workspace-view-switch');
+  await nav.getByText('HTTP 事务', { exact: true }).click();
+  await expect(page).toHaveURL(/\/captures\/\d+\/app\/http$/);
+  const httpCard = page.locator('.ant-card').filter({ has: page.locator('.ant-card-head-title', { hasText: 'HTTP 事务' }).filter({ hasNotText: 'HTTP/2' }) });
+  const notice = httpCard.locator('.ant-alert-info');
+  await expect(notice).toContainText('抓包中只有 HTTP 响应、没有请求');
+  await expect(notice).toContainText('3 个响应体不完整');
+
+  const kpi = httpCard.locator('.kpi-grid');
+  await expect(kpi).toContainText('孤立响应4');
+  await expect(kpi).toContainText('响应体不完整3');
+
+  const rows = httpCard.locator('.packet-table tbody tr.ant-table-row');
+  await expect(rows).toHaveCount(4);
+  const first = rows.nth(0);
+  await expect(first.locator('td').nth(1)).toContainText('119.29.87.57:38469');
+  await expect(first.locator('td').nth(2)).toContainText('183.36.31.73:80');
+  await expect(first.locator('td').nth(4)).toHaveText('—');
+  await expect(first.locator('td').nth(8)).toHaveText('—');
+  await expect(first.locator('td').nth(9)).toHaveText('164 B / 50.8 KB不完整');
+  await expect(first.locator('td').nth(10)).toHaveText('二进制内容 (image/jpeg)');
+  await first.getByText('不完整').hover();
+  await expect(page.getByRole('tooltip')).toContainText('声明长度 50.8 KB');
+
+  // The head of a response that follows the head of another with no body between them is a response of its own.
+  await expect(rows.nth(1).locator('td').nth(0)).toHaveText('3');
+  await expect(rows.nth(1).locator('td').nth(9)).toHaveText('0 B / 42.8 KB不完整');
+  await expect(rows.nth(2).locator('td').nth(0)).toHaveText('4');
+  await expect(rows.nth(2).locator('td').nth(9)).toHaveText('17 B / 40 B不完整');
+  await expect(rows.nth(2).locator('td').nth(10)).toHaveText('{"name":"中文"}');
+  const whole = rows.nth(3);
+  await expect(whole.locator('td').nth(9)).toHaveText('727 B');
+  await expect(whole.locator('td').nth(10)).toHaveText('二进制内容 (application/octet-stream)');
+
+  await first.click();
+  await expect(page).toHaveURL(/\/packets\?filter=/);
+  await expect(page.getByText('共 4 个包')).toBeVisible();
 });
 
 test('reanalyze decrypted TLS credentials, files and alerts', async ({ page }) => {

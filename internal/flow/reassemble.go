@@ -22,24 +22,30 @@ THE SOFTWARE.
 
 package flow
 
-import "sort"
+import (
+	"sort"
+	"time"
+)
 
+// TCPSegment is one TCP payload as it was captured.
 type TCPSegment struct {
 	Seq     uint32
 	Payload []byte
+	At      time.Time // when the segment was captured
+	Num     int64     // number of the packet that carried it
 }
 
 type tcpEntry struct {
 	offset  int64
 	order   int
+	at      time.Time
+	num     int64
 	payload []byte
 }
 
-// ReassembleTCP merges TCP payload segments by sequence number, dropping duplicates/overlaps and zero-filling gaps.
-func ReassembleTCP(segments []TCPSegment, maxBytes int) (data []byte, truncated bool) {
-	if maxBytes <= 0 {
-		maxBytes = MaxStreamBytes
-	}
+// orderSegments drops the segments without payload and sorts the rest by sequence number, relative to the first one given, with
+// the earliest capture first among those at the same offset.
+func orderSegments(segments []TCPSegment) []tcpEntry {
 	var entries []tcpEntry
 	base := uint32(0)
 	seen := false
@@ -56,10 +62,7 @@ func ReassembleTCP(segments []TCPSegment, maxBytes int) (data []byte, truncated 
 		if len(entries) == 0 || offset < minOffset {
 			minOffset = offset
 		}
-		entries = append(entries, tcpEntry{offset: offset, order: i, payload: seg.Payload})
-	}
-	if len(entries) == 0 {
-		return nil, false
+		entries = append(entries, tcpEntry{offset: offset, order: i, at: seg.At, num: seg.Num, payload: seg.Payload})
 	}
 	for i := range entries {
 		entries[i].offset -= minOffset
@@ -70,6 +73,18 @@ func ReassembleTCP(segments []TCPSegment, maxBytes int) (data []byte, truncated 
 		}
 		return entries[i].order < entries[j].order
 	})
+	return entries
+}
+
+// ReassembleTCP merges TCP payload segments by sequence number, dropping duplicates/overlaps and zero-filling gaps.
+func ReassembleTCP(segments []TCPSegment, maxBytes int) (data []byte, truncated bool) {
+	if maxBytes <= 0 {
+		maxBytes = MaxStreamBytes
+	}
+	entries := orderSegments(segments)
+	if len(entries) == 0 {
+		return nil, false
+	}
 	maxLen := int64(maxBytes)
 	result := make([]byte, 0)
 	for _, entry := range entries {

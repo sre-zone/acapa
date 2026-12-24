@@ -471,8 +471,8 @@ func (s *Store) captureAnalysis(ctx context.Context, captureID int64) (*analysis
 			if len(out.credentials) >= maxAnalysisCredentials && len(out.files) >= maxAnalysisFiles {
 				break
 			}
-			client, server, clientIP, clientPort, serverIP, serverPort, encrypted, ok := http1Orient(f, keyStore)
-			if !ok || !encrypted {
+			client, server, clientIP, clientPort, serverIP, serverPort, ok := decryptedHTTP(f, keyStore)
+			if !ok {
 				continue
 			}
 			reqs := http1.ParseStreamWithOptions(client, true, http1.ParseOptions{KeepBody: true})
