@@ -76,33 +76,40 @@ func TestHTTPReportListsEveryResponseOfASampledCapture(t *testing.T) {
 		segmentRow(t, "183.36.31.73", 80, "119.29.87.57", 38469, 1000, 1, 0, head+body),
 		segmentRow(t, "183.36.31.73", 80, "119.29.87.57", 38469, 160000, 2, 550, "a slice from inside the body"),
 		segmentRow(t, "183.36.31.73", 80, "119.29.87.57", 38469, 320000, 3, 1100, head+"tail"),
+		// A response of which the capture holds the head and not one byte of the body.
+		segmentRow(t, "183.36.31.73", 80, "119.29.87.57", 38469, 480000, 6, 1500, head),
 		// A connection whose first captured segment lies inside a response.
 		segmentRow(t, "183.36.31.73", 80, "119.29.87.57", 47507, 5000, 4, 100, "the end of a body"),
 		segmentRow(t, "183.36.31.73", 80, "119.29.87.57", 47507, 90000, 5, 700, head+"x"),
 	})
-	wantSummary := model.HTTPSummary{Responses: 3, Orphans: 3, Truncated: 3}
-	if report.Total != 3 || report.Summary != wantSummary {
-		t.Fatalf("report = total %d, summary %+v; want 3 orphan responses with incomplete bodies, summary %+v", report.Total, report.Summary, wantSummary)
+	wantSummary := model.HTTPSummary{Responses: 4, Orphans: 4, Truncated: 4}
+	if report.Total != 4 || report.Summary != wantSummary {
+		t.Fatalf("report = total %d, summary %+v; want 4 orphan responses with incomplete bodies, summary %+v", report.Total, report.Summary, wantSummary)
 	}
-	first, second, third := report.Items[0], report.Items[1], report.Items[2]
+	first, second, third, fourth := report.Items[0], report.Items[1], report.Items[2], report.Items[3]
 	if first.ClientIP != "119.29.87.57" || first.ClientPort == nil || *first.ClientPort != 38469 || first.ServerIP != "183.36.31.73" ||
 		first.ServerPort == nil || *first.ServerPort != 80 || first.Method != "" || first.URI != "" || first.Host != "" || first.UserAgent != "" ||
 		first.RequestSeq != 0 || first.RequestTS != nil || first.Responded || first.DurationMS != 0 {
 		t.Errorf("first response = %+v, want the client 119.29.87.57:38469 and no request", first)
 	}
 	if first.StatusCode != 200 || first.ContentType != "image/jpeg" || first.ContentLength != 52005 ||
-		first.ResponseBodyLen != len(body) || !first.ResponseTruncated || !first.ResponseBinary || first.ResponsePreview != "" {
-		t.Errorf("first response body = %d of %d bytes, truncated %v binary %v preview %q; want the %d captured bytes of a 52005-byte image marked incomplete, without a preview",
+		first.ResponseBodyLen != len(body) || !first.ResponseTruncated || !first.ResponseBinary || first.ResponsePreview != strings.Repeat(`\xff\xd8`, 32) {
+		t.Errorf("first response body = %d of %d bytes, truncated %v binary %v preview %q; want the %d captured bytes of a 52005-byte image marked incomplete, previewed as written",
 			first.ResponseBodyLen, first.ContentLength, first.ResponseTruncated, first.ResponseBinary, first.ResponsePreview, len(body))
 	}
 	if first.ResponseSeq != 1 || first.ResponseTS == nil || !first.ResponseTS.Time.Equal(streamBase) {
 		t.Errorf("first response is packet %d at %v; want packet 1 at the base", first.ResponseSeq, first.ResponseTS)
 	}
-	if second.ResponseSeq != 3 || second.ResponseBodyLen != 4 || !second.ResponseTruncated {
-		t.Errorf("second response = packet %d with %d body bytes, truncated %v; want packet 3 with 4 bytes, truncated", second.ResponseSeq, second.ResponseBodyLen, second.ResponseTruncated)
+	if second.ResponseSeq != 3 || second.ResponseBodyLen != 4 || second.ResponsePreview != "tail" {
+		t.Errorf("second response = packet %d with %d body bytes, preview %q; want packet 3 with 4 text bytes", second.ResponseSeq, second.ResponseBodyLen, second.ResponsePreview)
 	}
-	if third.ClientPort == nil || *third.ClientPort != 47507 || third.ResponseSeq != 5 || third.ResponseBodyLen != 1 {
-		t.Errorf("third response = %+v, want the one of connection 47507: packet 5 with 1 body byte", third)
+	wantHead := "HTTP/1.1 200 OK\nServer: AliyunOSS\nContent-Type: image/jpeg\nContent-Length: 52005"
+	if third.ResponseSeq != 6 || third.ResponseBodyLen != 0 || !third.ResponseTruncated || third.ResponseBinary || third.ResponsePreview != wantHead {
+		t.Errorf("third response = packet %d with %d body bytes, truncated %v binary %v preview %q; want packet 6 without body bytes, previewed by its head %q",
+			third.ResponseSeq, third.ResponseBodyLen, third.ResponseTruncated, third.ResponseBinary, third.ResponsePreview, wantHead)
+	}
+	if fourth.ClientPort == nil || *fourth.ClientPort != 47507 || fourth.ResponseSeq != 5 || fourth.ResponseBodyLen != 1 || fourth.ResponsePreview != "x" {
+		t.Errorf("fourth response = packet %d with %d body bytes, preview %q; want the one of connection 47507: packet 5 with 1 body byte", fourth.ResponseSeq, fourth.ResponseBodyLen, fourth.ResponsePreview)
 	}
 }
 

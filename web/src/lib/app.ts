@@ -87,10 +87,17 @@ export function httpBodyLabel(tx: HTTPTransaction): string {
   return captured;
 }
 
+// httpPreviewLabel is the text of the response preview on one line, or the name of binary content that has no preview.
 export function httpPreviewLabel(tx: HTTPTransaction, binaryLabel: string): string {
-  if (tx.response_preview) return tx.response_preview;
+  if (tx.response_preview) return tx.response_preview.replace(/\n/g, ' · ');
   if (!tx.response_binary) return '—';
   return tx.content_type ? `${binaryLabel} (${tx.content_type})` : binaryLabel;
+}
+
+// httpPreviewIsHead says the preview is the response head, which stands in where the capture holds not one byte of an
+// incomplete body.
+export function httpPreviewIsHead(tx: HTTPTransaction): boolean {
+  return tx.response_body_len === 0 && tx.response_preview !== '';
 }
 
 export function tlsSessionFilter(tx: TLSSession): string {

@@ -5,6 +5,7 @@ import {
   credentialSourceLabel,
   dnsTransactionFilter,
   httpBodyLabel,
+  httpPreviewIsHead,
   httpPreviewLabel,
   httpTransactionFilter,
   quoteFilterValue,
@@ -72,6 +73,16 @@ describe('HTTP response body labels', () => {
     expect(httpPreviewLabel({ ...http, response_preview: '{"a":1}' }, '二进制内容')).toBe('{"a":1}');
     expect(httpPreviewLabel({ ...http, response_binary: true, content_type: 'image/jpeg' }, '二进制内容')).toBe('二进制内容 (image/jpeg)');
     expect(httpPreviewLabel({ ...http, response_binary: true, content_type: '' }, '二进制内容')).toBe('二进制内容');
+    expect(httpPreviewLabel({ ...http, response_preview: String.raw`\xff\xd8\xff\xe0JFIF` }, '二进制内容')).toBe(String.raw`\xff\xd8\xff\xe0JFIF`);
+  });
+
+  it('puts the head of a response without captured body bytes on one line, to be shown in full on hover', () => {
+    const head = 'HTTP/1.1 200 OK\nServer: AliyunOSS\nContent-Type: image/jpeg';
+    const headOnly = { ...http, content_length: 52005, response_body_len: 0, response_truncated: true, response_preview: head };
+    expect(httpPreviewLabel(headOnly, '二进制内容')).toBe('HTTP/1.1 200 OK · Server: AliyunOSS · Content-Type: image/jpeg');
+    expect(httpPreviewIsHead(headOnly)).toBe(true);
+    expect(httpPreviewIsHead(http)).toBe(false);
+    expect(httpPreviewIsHead({ ...http, response_preview: '' })).toBe(false);
   });
 });
 

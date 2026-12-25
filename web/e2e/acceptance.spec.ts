@@ -1786,13 +1786,20 @@ test('list the responses of a sampled one-directional capture and say what is mi
   await expect(first.locator('td').nth(4)).toHaveText('—');
   await expect(first.locator('td').nth(8)).toHaveText('—');
   await expect(first.locator('td').nth(9)).toHaveText('164 B / 50.8 KB不完整');
-  await expect(first.locator('td').nth(10)).toHaveText('二进制内容 (image/jpeg)');
+  // The captured bytes of an incomplete binary body are previewed as written; a complete one is named by its type.
+  await expect(first.locator('td').nth(10)).toContainText(String.raw`\xff\xd8\xff\xe0\x00\x10JFIF\x00`);
   await first.getByText('不完整').hover();
   await expect(page.getByRole('tooltip')).toContainText('声明长度 50.8 KB');
 
-  // The head of a response that follows the head of another with no body between them is a response of its own.
-  await expect(rows.nth(1).locator('td').nth(0)).toHaveText('3');
-  await expect(rows.nth(1).locator('td').nth(9)).toHaveText('0 B / 42.8 KB不完整');
+  // The head of a response that follows the head of another with no body between them is a response of its own. Where not
+  // one byte of the body was captured, the head is the preview, in full on hover.
+  const headOnly = rows.nth(1);
+  await expect(headOnly.locator('td').nth(0)).toHaveText('3');
+  await expect(headOnly.locator('td').nth(9)).toHaveText('0 B / 42.8 KB不完整');
+  await expect(headOnly.locator('td').nth(10)).toHaveText('HTTP/1.1 200 OK · Server: AliyunOSS · Content-Type: image/jpeg · Content-Length: 43860');
+  await headOnly.locator('td').nth(10).hover();
+  await expect(page.getByRole('tooltip').filter({ hasText: 'Server: AliyunOSS' })).toContainText('Content-Length: 43860');
+  await expect(page.getByRole('tooltip')).toHaveCount(1);
   await expect(rows.nth(2).locator('td').nth(0)).toHaveText('4');
   await expect(rows.nth(2).locator('td').nth(9)).toHaveText('17 B / 40 B不完整');
   await expect(rows.nth(2).locator('td').nth(10)).toHaveText('{"name":"中文"}');

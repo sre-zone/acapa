@@ -2427,3 +2427,15 @@ TCP 异常以方向流 `(src_ip, src_port, dst_ip, dst_port)` 为状态单位，
   - 行键加入服务器端点，避免客户端用同一端口连接不同服务器时键重复。
 - 测试：`internal/flow` 覆盖 run 的切分与预算；`internal/http1` 覆盖采样流的响应、从消息中间开始的 run、伪消息起始、不完整响应体在下一消息处结束、预算截断、二进制与中文预览；`internal/store` 覆盖采样抓包列出全部响应、同一连接多事务的耗时与包序号、其他协议不受影响、预算截断不误标；Vitest 覆盖响应体与预览文案；Playwright 新增“list the responses of a sampled one-directional capture and say what is missing”。
 - 结果：该文件列出全部 1963 个响应（此前 140 个），全部为孤立响应、响应体不完整，页面给出原因。方法、Host、URI、User-Agent、耗时需要抓包同时包含请求方向才能解析，请检查抓包工具的方向与采样配置。
+
+### 17.56 不完整响应体的预览
+
+背景：§17.55 之后，响应体不完整的事务在“响应预览”一列仍多是“—”：抓包只保留了响应头的响应没有响应体字节可预览；抓到的字节是二进制内容时只显示“二进制内容 (类型)”。用户希望不完整的响应体也展示预览。PacketLens 对不完整和二进制的响应体同样给出已捕获字节的预览，acapa 采用相同的取舍。**API 字段不变，`response_preview` 的取值范围扩大**；无鉴权。
+
+- 解析（`internal/http1/http1.go`）：
+  - `Message` 增加 `Head`：状态行或请求行与各头部行，每行一条。
+  - 抓包不完整的二进制响应体给出预览：前 64 字节逐字节写出，可打印 ASCII 原样，反斜杠写作 `\\`，其余写作 `\xNN`，例如 `\xff\xd8\xff\xe0\x00\x10JFIF\x00`。完整的二进制响应体仍只置 `response_binary`，不生成预览。
+- 报告（`internal/store/http1.go`）：响应体不完整且一个字节都没抓到时，`response_preview` 为响应头，各行以 `\n` 分隔；其余情况仍是响应体已捕获字节的预览。
+- 前端（HTTP 事务页）：响应头形式的预览在一行内以“ · ”分隔显示，悬停用 Tooltip 逐行完整展示（最宽 640 px，等宽字体）。响应体形式的预览不变。
+- 测试：`internal/http1` 覆盖不完整的二进制 / 文本响应体的预览与 `Head`；`internal/store` 覆盖只有响应头的响应以响应头为预览；Vitest 覆盖单行形式与响应头预览的判定；Playwright 的采样抓包用例增加转义预览、响应头预览与悬停内容的断言。
+- 结果：§17.55 那份抓包的 1962 个不完整响应都显示响应头预览，悬停可读到 `Server`、`Date`、`Content-Length`、`ETag`、`x-oss-request-id` 等全部头部。

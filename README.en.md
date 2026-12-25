@@ -146,7 +146,7 @@ More examples are on the Help page inside the UI. The same expressions work in t
 
 HTTP transactions are reconstructed per TCP connection: requests and responses on the same connection are paired in order, and the method, Host, URI, User-Agent and duration come from the request direction. When a capture holds only responses and no requests, for example a one-way capture from server to client, those columns are empty; the responses are still listed and marked as orphan responses.
 
-When the capture was sampled, lost packets or ended before a transfer completed, response bodies are incomplete: the Response Body column shows the captured size and the declared length and marks the row as incomplete (`response_truncated` in the API). Binary content gets no preview (`response_binary` is `true`).
+When the capture was sampled, lost packets or ended before a transfer completed, response bodies are incomplete: the Response Body column shows the captured size and the declared length and marks the row as incomplete (`response_truncated` in the API). The preview always covers what the capture actually kept: an incomplete body whose captured bytes are binary is shown with `\xNN` escapes, and a body of which not one byte was captured is previewed by its response head, shown in full on hover. Complete binary content gets no preview (`response_binary` is `true`).
 
 ### TLS decryption
 

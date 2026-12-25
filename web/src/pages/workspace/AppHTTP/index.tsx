@@ -7,7 +7,7 @@ import { errorMessage } from '../../../api/client';
 import { getHTTPReport } from '../../../api/app';
 import { isActiveStatus } from '../../../api/hooks';
 import type { Capture, HTTPTransaction } from '../../../api/types';
-import { httpBodyLabel, httpPreviewLabel, httpTransactionFilter } from '../../../lib/app';
+import { httpBodyLabel, httpPreviewIsHead, httpPreviewLabel, httpTransactionFilter } from '../../../lib/app';
 import { formatBytes, formatCount } from '../../../lib/format';
 import { useI18n } from '../../../i18n';
 import HTTP2Card from './HTTP2Card';
@@ -55,6 +55,19 @@ export default function AppHTTP() {
     );
   };
 
+  const previewCell = (tx: HTTPTransaction) => {
+    const label = <span className="mono">{httpPreviewLabel(tx, t('app.http.binaryBody'))}</span>;
+    if (!httpPreviewIsHead(tx)) return label;
+    return (
+      <Tooltip
+        styles={{ root: { maxWidth: 640 } }}
+        title={<div className="mono" style={{ whiteSpace: 'pre-wrap', margin: 0 }}>{tx.response_preview}</div>}
+      >
+        {label}
+      </Tooltip>
+    );
+  };
+
   const columns: TableProps<HTTPTransaction>['columns'] = [
     {
       title: t('app.col.seq'),
@@ -89,7 +102,7 @@ export default function AppHTTP() {
       align: 'right',
       render: (_, tx) => bodyCell(tx),
     },
-    { title: t('app.http.col.preview'), key: 'preview', ellipsis: true, render: (_, tx) => <span className="mono">{httpPreviewLabel(tx, t('app.http.binaryBody'))}</span> },
+    { title: t('app.http.col.preview'), key: 'preview', ellipsis: true, render: (_, tx) => previewCell(tx) },
     { title: 'User-Agent', key: 'ua', ellipsis: true, render: (_, tx) => <span className="mono">{tx.user_agent || '—'}</span> },
     { title: t('app.col.result'), key: 'state', width: 90, render: (_, tx) => statusTag(tx) },
   ];

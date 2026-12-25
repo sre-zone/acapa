@@ -158,6 +158,15 @@ func firstByte(m http1.Parsed, index, flowTS int64) (int64, *model.NanoTime) {
 	return index, nanoPtr(at.UnixNano())
 }
 
+// responsePreview is the preview of a response: of the bytes the capture holds of its body or, where the capture truncates
+// the body and holds not one byte of it, of its head.
+func responsePreview(m http1.Parsed) string {
+	if m.Preview == "" && m.Incomplete && m.BodyLen == 0 {
+		return m.Head
+	}
+	return m.Preview
+}
+
 // lastByte returns the time the last captured byte of a message was sent, falling back as firstByte does.
 func lastByte(m http1.Parsed, flowTS int64) *model.NanoTime {
 	var at time.Time
@@ -227,7 +236,7 @@ func (s *Store) httpReportFromFlows(ctx context.Context, captureID int64) ([]mod
 				tx.ResponseTS = lastByte(resp, f.lastTSNs)
 				tx.StatusCode, tx.Reason, tx.ContentType = resp.StatusCode, resp.Reason, resp.ContentType
 				tx.ContentLength, tx.ResponseBodyLen = resp.ContentLength, resp.BodyLen
-				tx.ResponsePreview, tx.ResponseBinary = resp.Preview, resp.Binary
+				tx.ResponsePreview, tx.ResponseBinary = responsePreview(resp), resp.Binary
 				tx.ResponseTruncated = resp.Incomplete
 				if resp.Incomplete {
 					summary.Truncated++

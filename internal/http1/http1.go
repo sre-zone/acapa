@@ -27,6 +27,7 @@ import (
 	"compress/flate"
 	"compress/gzip"
 	"compress/zlib"
+	"fmt"
 	"io"
 	"strconv"
 	"strings"
@@ -37,6 +38,7 @@ const (
 	maxHeaderBytes        = 64 << 10
 	maxBodyBytes          = 1 << 20
 	previewLimit          = 256
+	escapedPreviewBytes   = 64
 	maxMessagesPerStream  = 4096
 	maxStreamDecodedBytes = 8 << 20
 )
@@ -75,8 +77,11 @@ type Message struct {
 	Incomplete bool
 	Start      int // offset of the first byte in the data the message was parsed from
 	End        int // offset behind the last byte of the message, as far as the data reaches
-	// Binary says the body is binary content, of which Preview is empty.
+	// Binary says the body is binary content. Preview is empty for it, unless the capture truncates the body: what it holds
+	// of it is then written as it is.
 	Binary bool
+	// Head is the start line and the header lines of the message, one per line.
+	Head string
 }
 
 // StartsWithRequest reports whether stream begins with an HTTP/1.x request line.
@@ -288,6 +293,7 @@ func ParseStreamWithOptions(data []byte, isRequest bool, opts ParseOptions) []Me
 		if bodyStart > len(data) {
 			break
 		}
+		msg.Head = strings.ReplaceAll(strings.TrimSuffix(string(data[off:bodyStart]), "\r\n\r\n"), "\r\n", "\n")
 		if !isRequest && msg.StatusCode >= 100 && msg.StatusCode < 200 {
 			off = bodyStart
 			continue
@@ -369,7 +375,7 @@ func ParseStreamWithOptions(data []byte, isRequest bool, opts ParseOptions) []Me
 		decodedBytes += len(body)
 		msg.End = next
 		msg.BodyLen = len(body)
-		msg.Preview, msg.Binary = bodyPreview(body, msg.ContentType)
+		msg.Preview, msg.Binary = bodyPreview(body, msg.ContentType, msg.Incomplete)
 		if opts.KeepBody {
 			msg.Body = append([]byte(nil), body...)
 		}
@@ -382,15 +388,36 @@ func ParseStreamWithOptions(data []byte, isRequest bool, opts ParseOptions) []Me
 	return out
 }
 
-// bodyPreview is the preview of a body that reads as text, and no preview for one of binary content.
-func bodyPreview(body []byte, contentType string) (preview string, binary bool) {
+// bodyPreview is the preview of the bytes of a body that read as text. A body of binary content has none, unless the data
+// parsed ends inside the body: the bytes there are then written as they are.
+func bodyPreview(body []byte, contentType string, incomplete bool) (preview string, binary bool) {
 	if len(body) == 0 {
 		return "", false
 	}
 	if !textualContentType(contentType) && !readsAsText(body) {
-		return "", true
+		if !incomplete {
+			return "", true
+		}
+		return escapedPreview(body), true
 	}
 	return Preview(body), false
+}
+
+// escapedPreview writes up to escapedPreviewBytes bytes with each byte outside the printable ASCII range, and the backslash,
+// as \xNN.
+func escapedPreview(data []byte) string {
+	var b strings.Builder
+	for _, c := range data[:min(len(data), escapedPreviewBytes)] {
+		switch {
+		case c == '\\':
+			b.WriteString(`\\`)
+		case c >= 0x20 && c < 0x7f:
+			b.WriteByte(c)
+		default:
+			fmt.Fprintf(&b, `\x%02x`, c)
+		}
+	}
+	return b.String()
 }
 
 // textualContentType reports whether a Content-Type names text, whatever its character set.

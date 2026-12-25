@@ -118,7 +118,7 @@ type HTTPTransaction struct {
 	ResponsePreview string    `json:"response_preview"`
 	// ResponseTruncated says the capture holds only the start of the response body: ResponseBodyLen bytes of ContentLength.
 	ResponseTruncated bool `json:"response_truncated"`
-	// ResponseBinary says the body is binary content, of which ResponsePreview is empty.
+	// ResponseBinary says the body is binary content. ResponsePreview is empty for it, unless the capture truncates the body.
 	ResponseBinary bool `json:"response_binary"`
 }
 
