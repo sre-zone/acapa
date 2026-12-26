@@ -2456,3 +2456,19 @@ TCP 异常以方向流 `(src_ip, src_port, dst_ip, dst_port)` 为状态单位，
 - 前端（威胁情报页）：去掉导入、上传 MMDB、清空按钮和导入对话框；新增 `GET /api/v1/intel/libraries` 查询，国家库、ASN 库、IoC 库任一不是 `ready` 时，页面顶部给出警告“以下威胁情报库为空：…”，正文列出库目录的绝对路径、每个库的下载地址（国家库与 ASN 库为 Loyalsoldier geoip 的两个 mmdb，IoC 库为 cybercrime-tracker 的 `all.php`，并注明文件名不限），加载失败的库附上原因。库状态加载失败时给出错误提示。“刷新”同时刷新指标和库状态。
 - 测试：`internal/intel` 覆盖 `主机/路径` 行的解析、目录加载（各种库就绪、说明文件被忽略）和不可用库的状态（空文件、损坏的 MMDB、空列表、网页、二进制文件）；`internal/store` 与 `internal/api` 的情报测试改为从目录加载，并覆盖库状态接口与旧接口 404；`cmd` 覆盖启动时读取库、创建 `lib/` 与损坏文件的报告；`internal/config` 覆盖 `LibDir()`；Vitest 覆盖库标签、下载地址和需要提示的库；Playwright 在服务启动前写入库文件，原用例改名为“score indicators with the IoC library, allowlist and GeoIP read at start-up”，新增“warn about missing threat intel libraries and say where to get them”（另起一个库目录里只有损坏文件的服务，核对提示文字、目录路径、三个下载地址与按钮已移除）。
 - 结果：用 Loyalsoldier 的 `GeoLite2-Country.mmdb`（3.4 MB）、`GeoLite2-ASN.mmdb`（9.1 MB）和真实的 `all.php` 启动，三个库共约 107 ms 读入；情报报告与主机清单的归属正确，例如 `183.36.31.73` → China / AS4134 Chinanet，请求耗时与改动前持平。
+
+### 17.58 Makefile 下载威胁情报库
+
+背景：§17.57 之后威胁情报库是 `bin/data/lib/` 下的文件，需要用户自己从三个地址下载。用户要求在 Makefile 中增加下载库文件的能力。
+
+- `make libs`：下载 `GeoLite2-Country.mmdb`、`GeoLite2-ASN.mmdb`（Loyalsoldier geoip 的 release）和 `all.php`（cybercrime-tracker），三个地址与页面提示的一致。可覆盖的变量：
+  - `LIBDIR`：下载位置，默认 `bin/data/lib`（acapa 默认数据目录下的 `lib/`）；
+  - `PROXY`：经该代理下载，例如 `make libs PROXY=http://127.0.0.1:10811`；不设置时 curl 按环境变量 `https_proxy` 等行事；
+  - `GEOIP_RELEASE`、`IOC_LIST`：下载来源，留给镜像或测试用。
+- 每个文件先下到同目录下以 `.` 开头的临时文件，校验通过后才 `mv` 替换旧文件；acapa 不读隐藏文件，下载中断留下的临时文件不影响库状态，下次运行会覆盖。
+  - `.mmdb`：末尾 128 KiB 内必须有 MaxMind 的元数据标记，否则报“not a MaxMind database”；
+  - IoC 列表：不能是空文件，开头不能是网页（`<!doctype html` 或 `<html`），否则报“empty or a web page”。
+  - curl 带 `-f`，HTTP 错误直接失败；失败时 `make` 以非零退出，已下载成功的其他文件照常替换，出错的文件保持原样。
+- `make libs` 不挂在 `make build` 上（构建不应依赖网络），也可以用来更新库，更新后同样需要重启 acapa。
+- 文档：两份 README 的“威胁情报库”一节改为 `make libs` 的用法，“构建与运行”的命令里加一行；`config.yaml` 的数据目录注释提到 `make libs`。
+- 验证：经代理真实下载三个文件后启动 acapa，三个库均为 `ready`（国家库构建于 2026-12-22，ASN 库 2026-12-23，IoC 60,851 条）；代理不可达时 `make` 退出码为 2 且已有文件未被改动；用本地文件模拟网页、空文件和截断的 MMDB，均被拒绝且原文件保持不变。

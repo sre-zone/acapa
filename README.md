@@ -59,6 +59,7 @@ acapa serve ──────────────────────�
 
 ```bash
 make build                               # 构建前端，编译出 bin/acapa，并复制示例配置
+make libs                                # 可选：下载威胁情报库（GeoIP 与 IoC）到 bin/data/lib
 cd bin
 ./acapa serve --config ./config.yaml
 ```
@@ -162,12 +163,15 @@ HTTP 事务按 TCP 连接还原：同一连接上的请求与响应按先后顺�
 
 `.mmdb` 文件按内容区分国家库和 ASN 库，改名也可以。隐藏文件、子目录和 `.md` 文件不读取。
 
+在源码目录执行 `make libs` 即可下载上表的前三个文件：
+
 ```bash
-mkdir -p bin/data/lib
-curl -o bin/data/lib/GeoLite2-Country.mmdb https://raw.githubusercontent.com/Loyalsoldier/geoip/release/GeoLite2-Country.mmdb
-curl -o bin/data/lib/GeoLite2-ASN.mmdb https://raw.githubusercontent.com/Loyalsoldier/geoip/release/GeoLite2-ASN.mmdb
-curl -o bin/data/lib/all.php https://cybercrime-tracker.net/all.php
+make libs                                    # 下载到 bin/data/lib
+make libs PROXY=http://127.0.0.1:10811       # 访问 GitHub 需要代理时
+make libs LIBDIR=/var/lib/acapa/lib          # 数据目录不在 bin/data 时
 ```
+
+每个文件先下到临时文件，确认是 MaxMind 库或非网页的文本后才替换旧文件；下载失败或内容不对时 `make` 报错退出，已有的库保持不变。`make libs` 也可以用来更新库，更新后同样需要重启。
 
 `GET /api/v1/intel/libraries` 返回库目录和每个库的状态（`ready`、`missing`、`empty` 或 `invalid`）、条目数，以及 MMDB 的构建日期。
 

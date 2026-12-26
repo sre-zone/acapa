@@ -59,6 +59,7 @@ Currently verified with Go 1.27.5, Node.js 26 and pnpm 12.30.1. The SQLite drive
 
 ```bash
 make build                               # builds the frontend, compiles bin/acapa, copies the example config
+make libs                                # optional: downloads the threat intel libraries (GeoIP and IoC) to bin/data/lib
 cd bin
 ./acapa serve --config ./config.yaml
 ```
@@ -162,12 +163,15 @@ The threat intel libraries live in `lib/` under the data directory (`bin/data/li
 
 A `.mmdb` file is told a country or an ASN database by what it holds, so it may be renamed. Hidden files, subdirectories and `.md` files are not read.
 
+Run `make libs` in the source directory to download the first three files of the table:
+
 ```bash
-mkdir -p bin/data/lib
-curl -o bin/data/lib/GeoLite2-Country.mmdb https://raw.githubusercontent.com/Loyalsoldier/geoip/release/GeoLite2-Country.mmdb
-curl -o bin/data/lib/GeoLite2-ASN.mmdb https://raw.githubusercontent.com/Loyalsoldier/geoip/release/GeoLite2-ASN.mmdb
-curl -o bin/data/lib/all.php https://cybercrime-tracker.net/all.php
+make libs                                    # downloads into bin/data/lib
+make libs PROXY=http://127.0.0.1:10811       # when reaching GitHub needs a proxy
+make libs LIBDIR=/var/lib/acapa/lib          # when the data directory is not bin/data
 ```
+
+Each file is downloaded to a temporary file first and replaces the old one only once it is a MaxMind database or text that is not a web page. When a download fails or the content is wrong, `make` exits with an error and the libraries already there stay as they are. `make libs` also serves to update the libraries; restart afterwards as well.
 
 `GET /api/v1/intel/libraries` returns the library directory and, for each library, its state (`ready`, `missing`, `empty` or `invalid`), its number of entries and, for an MMDB, when it was built.
 
