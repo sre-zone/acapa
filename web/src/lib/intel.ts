@@ -149,7 +149,7 @@ export const INTEL_LIBRARY_DOWNLOADS: Record<RequiredLibrary, { url: string; fil
     url: 'https://raw.githubusercontent.com/Loyalsoldier/geoip/release/GeoLite2-ASN.mmdb',
     filename: 'GeoLite2-ASN.mmdb',
   },
-  ioc: { url: 'https://cybercrime-tracker.net/all.php', filename: 'all.php' },
+  ioc: { url: 'https://data.phishtank.com/data/online-valid.csv', filename: 'online-valid.csv' },
 };
 
 export function intelLibraryLabel(name: string, lang: Lang = 'zh'): string {

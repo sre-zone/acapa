@@ -83,7 +83,7 @@ describe('threat intel library prompts', () => {
       filename: 'GeoLite2-Country.mmdb',
     });
     expect(INTEL_LIBRARY_DOWNLOADS.asn.url).toBe('https://raw.githubusercontent.com/Loyalsoldier/geoip/release/GeoLite2-ASN.mmdb');
-    expect(INTEL_LIBRARY_DOWNLOADS.ioc).toEqual({ url: 'https://cybercrime-tracker.net/all.php', filename: 'all.php' });
+    expect(INTEL_LIBRARY_DOWNLOADS.ioc).toEqual({ url: 'https://data.phishtank.com/data/online-valid.csv', filename: 'online-valid.csv' });
   });
 
   it('lists the needed libraries that are missing, empty or invalid, in a fixed order', () => {

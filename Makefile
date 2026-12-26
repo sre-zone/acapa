@@ -1,14 +1,17 @@
 .PHONY: build test vet run web web-install dev libs clean
 
-# 威胁情报库放在 acapa 数据目录下的 lib/（默认 bin/data/lib）；访问 GitHub 需要代理时 make libs PROXY=http://127.0.0.1:10811
+# 威胁情报库放在 acapa 数据目录下的 lib/（默认 bin/data/lib）；访问 GitHub 或 PhishTank 需要代理时 make libs PROXY=http://127.0.0.1:10811
 LIBDIR ?= bin/data/lib
 PROXY ?=
 GEOIP_RELEASE ?= https://raw.githubusercontent.com/Loyalsoldier/geoip/release
-IOC_LIST ?= https://cybercrime-tracker.net/all.php
+# PhishTank 只对带应用标识的 User-Agent 返回 CSV
+IOC_LIST ?= https://data.phishtank.com/data/online-valid.csv
+USER_AGENT ?= acapa/1.0
 LIBRARIES := GeoLite2-Country.mmdb:$(GEOIP_RELEASE)/GeoLite2-Country.mmdb \
 	GeoLite2-ASN.mmdb:$(GEOIP_RELEASE)/GeoLite2-ASN.mmdb \
-	all.php:$(IOC_LIST)
+	online-valid.csv:$(IOC_LIST)
 CURL_PROXY := $(if $(PROXY),--proxy $(PROXY),)
+CURL := curl -fsSL --retry 3 --retry-delay 2 -A "$(USER_AGENT)" $(CURL_PROXY)
 
 build: web
 	mkdir -p bin
@@ -46,7 +49,7 @@ libs:
 	@set -e; for item in $(LIBRARIES); do \
 		file=$${item%%:*}; url=$${item#*:}; part="$(LIBDIR)/.$$file.part"; dest="$(LIBDIR)/$$file"; \
 		echo "download $$file"; \
-		curl -fsSL --retry 3 --retry-delay 2 $(CURL_PROXY) -o "$$part" "$$url"; \
+		$(CURL) -o "$$part" "$$url"; \
 		case "$$file" in \
 			*.mmdb) tail -c 131072 "$$part" | grep -aqF 'MaxMind.com' \
 				|| { echo "libs: $$file is not a MaxMind database; not saved" >&2; exit 1; } ;; \

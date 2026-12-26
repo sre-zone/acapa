@@ -157,11 +157,16 @@ The threat intel libraries live in `lib/` under the data directory (`bin/data/li
 |---|---|
 | `GeoLite2-Country.mmdb` | GeoIP country database, downloaded from <https://raw.githubusercontent.com/Loyalsoldier/geoip/release/GeoLite2-Country.mmdb> |
 | `GeoLite2-ASN.mmdb` | GeoIP ASN database, downloaded from <https://raw.githubusercontent.com/Loyalsoldier/geoip/release/GeoLite2-ASN.mmdb> |
-| `all.php` (any file name) | IoC library, downloaded from <https://cybercrime-tracker.net/all.php>; one `host/path` a line, the host and the URL both being indicators |
+| `online-valid.csv` (any file name) | IoC library, downloaded from <https://data.phishtank.com/data/online-valid.csv>; one verified, online phishing record a line, its `url` being the indicator |
 | `allowlist*.txt` | Optional allowlist: one IP, domain, URL, hash or file name a line |
 | `geoip*.csv` | Optional network assignments: one `cidr,country,country_code,asn,org` a line, ahead of the MMDB |
 
 A `.mmdb` file is told a country or an ASN database by what it holds, so it may be renamed. Hidden files, subdirectories and `.md` files are not read.
+
+How indicators match:
+
+- A PhishTank record is matched by its full URL alone (under `http://` and under `https://`, without the port and without the `#` fragment), so it hits only where the capture holds the complete request URL (plain HTTP or decrypted TLS). The host by itself is no indicator: phishing pages sit in great numbers on services anyone publishes on, such as `docs.google.com` or link shorteners, so a domain or an SNI alone proves nothing.
+- A list of `host/path` lines (cybercrime-tracker, for example) works as well; there the host and the URL are both indicators.
 
 Run `make libs` in the source directory to download the first three files of the table:
 

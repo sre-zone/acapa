@@ -1954,14 +1954,17 @@ test('score indicators with the IoC library, allowlist and GeoIP read at start-u
   await expect(mmdbRow).toContainText('AS64512');
   await expect(mmdbRow).toContainText('MMDB Org');
   await expect(card).toContainText('MMDB 库: 2 个数据库');
-  // "example.com/panel/login.php" gives the host as an indicator and the resource as a URL under http and under https.
-  await expect(card).toContainText('本地 IoC 库: 3 条');
+  // The PhishTank record "http://example.com/item/2" gives its URL under http and under https; the host alone is no indicator,
+  // as phishing pages also sit on services anyone publishes on.
+  await expect(card).toContainText('本地 IoC 库: 2 条');
   await expect(rows).toHaveCount(6);
   const geoRow = rows.filter({ hasText: '8.8.8.8' });
   await expect(geoRow).toContainText('United States');
   await expect(geoRow).toContainText('AS15169');
   await expect(geoRow).toContainText('Google LLC');
-  await expect(rows.filter({ hasText: 'example.com' }).first()).toContainText('严重');
+  await expect(rows.filter({ hasText: 'http://example.com/item/2' })).toContainText('严重');
+  await expect(rows.filter({ has: page.getByText('example.com', { exact: true }) })).toContainText('正常');
+  await expect(card.locator('.kpi-grid')).toContainText('本地 IoC 命中1');
   await expect(rows.filter({ hasText: '10.0.0.1' })).toContainText('白名单');
   await expect(card.locator('.kpi-grid')).toContainText('指标总数');
 
@@ -2030,7 +2033,7 @@ test('warn about missing threat intel libraries and say where to get them', asyn
     await expect(warning).toContainText('GeoIP ASN 库（加载失败：');
     await expect(warning).toContainText('https://raw.githubusercontent.com/Loyalsoldier/geoip/release/GeoLite2-Country.mmdb');
     await expect(warning).toContainText('https://raw.githubusercontent.com/Loyalsoldier/geoip/release/GeoLite2-ASN.mmdb');
-    await expect(warning).toContainText('https://cybercrime-tracker.net/all.php');
+    await expect(warning).toContainText('https://data.phishtank.com/data/online-valid.csv');
     await expect(warning).toContainText('文件名不限');
     await expect(card.getByRole('button', { name: /导入|清空/ })).toHaveCount(0);
     await expect(card.locator('.kpi-grid')).toContainText('指标总数');

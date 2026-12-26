@@ -111,8 +111,11 @@ func DetectKind(value string) string {
 
 // ParseList parses a line-based local IoC or allowlist text, accepting CSV/TSV fields and comment lines. A line of the shape
 // cybercrime-tracker lists have, "host/path" or "host:port/path" without a scheme, gives the host as an indicator and the
-// resource as a URL, under http and under https.
+// resource as a URL, under http and under https. A PhishTank CSV is read by parsePhishTank.
 func ParseList(text string) ([]IoCInput, int) {
+	if entries, skipped, ok := parsePhishTank(text); ok {
+		return entries, skipped
+	}
 	var out []IoCInput
 	skipped := 0
 	for _, raw := range strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n") {

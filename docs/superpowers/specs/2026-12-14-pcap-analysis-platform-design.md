@@ -2472,3 +2472,17 @@ TCP 异常以方向流 `(src_ip, src_port, dst_ip, dst_port)` 为状态单位，
 - `make libs` 不挂在 `make build` 上（构建不应依赖网络），也可以用来更新库，更新后同样需要重启 acapa。
 - 文档：两份 README 的“威胁情报库”一节改为 `make libs` 的用法，“构建与运行”的命令里加一行；`config.yaml` 的数据目录注释提到 `make libs`。
 - 验证：经代理真实下载三个文件后启动 acapa，三个库均为 `ready`（国家库构建于 2026-12-22，ASN 库 2026-12-23，IoC 60,851 条）；代理不可达时 `make` 退出码为 2 且已有文件未被改动；用本地文件模拟网页、空文件和截断的 MMDB，均被拒绝且原文件保持不变。
+
+### 17.59 IoC 库改用 PhishTank 的 online-valid.csv
+
+背景：用户要求 IoC 库改为从 `https://data.phishtank.com/data/online-valid.csv` 下载。该文件是 CSV，每行一条钓鱼记录，列为 `phish_id`、`url`、`phish_detail_url`、`submission_time`、`verified`、`verification_time`、`online`、`target`，其中 `url` 是完整钓鱼 URL，也是核心拦截指标。**API 与目录约定不变；`make libs` 的下载地址和 User-Agent 变了**；无鉴权。
+
+- 解析（`internal/intel/phishtank.go`）：`ParseList` 先看文本首行是否为含 `phish_id` 和 `url` 列的表头，是则按 PhishTank CSV 读取（`encoding/csv`，兼容引号内逗号），否则按原有列表读。每条记录只取 `url`：
+  - 归一化为“主机 + 路径 + 查询”：主机小写、去掉端口与用户信息、去掉末尾的点；空路径补 `/`；去掉 `#` 片段；空格和非 ASCII 字节按浏览器做法写成百分号编码；记录里混入的 HTML 实体（`&amp;`）还原为字符。
+  - 每条记录生成 `http://` 和 `https://` 两条 URL 指标，因为抓包一侧的协议是按端口 / TLS 推断的。
+  - 主机、IP 不作为指标，`phish_detail_url`、`target` 等其他列不使用。
+- 为什么不把主机当指标：实测 2026-12-26 的文件有 40,013 条记录，约 58% 落在 90 个公共服务上（`qrco.de` 4,530 条、`q-r.to`、`l.ead.me`、`docs.google.com`、`bit.ly`、`sites.google.com`、Adobe、Dropbox、jotform 等）；而且 `www.surveymonkey.com`、`pay.hotmart.com`、`www.cognitoforms.com`、`t.me` 这类正常服务也各有十条左右的记录，靠“记录数阈值”区分不出专用钓鱼域名。把主机当指标会让任何访问这些服务的抓包被判严重。因此 PhishTank 记录只在抓包里能看到完整请求 URL 时命中（明文 HTTP 或已解密的 TLS）；`主机/路径` 形式的列表（cybercrime-tracker）仍然支持，其主机和 URL 都是指标，可同时放入 `lib/`。
+- 结果（实测）：40,007 条记录有效、6 条因主机含非 ASCII 字符等被跳过，去重后 78,882 条 URL 指标，解析约 70 ms。
+- 下载：`make libs` 的 `IOC_LIST` 改为该地址，文件名 `online-valid.csv`。PhishTank 对 curl 默认 User-Agent 返回 403，对带应用标识的返回 302 / 200，所以 curl 带 `-A "$(USER_AGENT)"`（默认 `acapa/1.0`，可覆盖）；这台机器直连被 Cloudflare 拒绝，经代理可用。
+- 前端：库为空时提示的 IoC 库下载地址改为该 CSV，仍注明文件名不限。
+- 测试：`internal/intel` 覆盖 PhishTank 记录的读取（端口、片段、空路径、引号内逗号、HTML 实体、用户信息、IP 主机、空格、非 ASCII 主机被跳过、其他 CSV 按列表读）以及目录加载时与其他 IoC 文件合并去重；Vitest 覆盖新的下载地址；Playwright 的库夹具改为含一条 PhishTank 记录的 `online-valid.csv`，断言 URL 行判严重、主机行保持正常、缺库提示给出新地址。

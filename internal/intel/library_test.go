@@ -75,6 +75,56 @@ func TestParseListReadsHostAndPathLines(t *testing.T) {
 	}
 }
 
+// phishTank is the shape of online-valid.csv: one verified, online phishing URL a record among other columns.
+const phishTank = `phish_id,url,phish_detail_url,submission_time,verified,verification_time,online,target
+1,http://Example.COM:8080/panel/login.php?next=/home#top,http://www.phishtank.com/phish_detail.php?phish_id=1,2026-12-25T13:09:37+00:00,yes,2026-12-25T13:31:37+00:00,yes,Other
+2,"https://evil.example/a,b?x=1&amp;y=2","http://www.phishtank.org/phish_detail.php?phish_id=2",2026-12-25T13:09:37+00:00,yes,2026-12-25T13:31:37+00:00,yes,"PayPal, Inc."
+3,https://btcchange24.sbs,http://www.phishtank.com/phish_detail.php?phish_id=3,2026-12-25T13:09:37+00:00,yes,2026-12-25T13:31:37+00:00,yes,Other
+4,https://docs.google.com/document/d/1AbC/edit,http://www.phishtank.com/phish_detail.php?phish_id=4,2026-12-25T13:09:37+00:00,yes,2026-12-25T13:31:37+00:00,yes,Google
+5,https://someone@185.199.110.153/site/index.html,http://www.phishtank.com/phish_detail.php?phish_id=5,2026-12-25T13:09:37+00:00,yes,2026-12-25T13:31:37+00:00,yes,Apple
+6,https://certificadodigitaldnielectrónico.com/x,http://www.phishtank.com/phish_detail.php?phish_id=6,2026-12-25T13:09:37+00:00,yes,2026-12-25T13:31:37+00:00,yes,Other
+7,https://spaces.example/my page?q=a b,http://www.phishtank.com/phish_detail.php?phish_id=7,2026-12-25T13:09:37+00:00,yes,2026-12-25T13:31:37+00:00,yes,Other
+8,not a url,http://www.phishtank.com/phish_detail.php?phish_id=8,2026-12-25T13:09:37+00:00,yes,2026-12-25T13:31:37+00:00,yes,Other
+`
+
+func TestParseListReadsPhishTankRecords(t *testing.T) {
+	entries, skipped := ParseList(phishTank)
+	got := map[string]bool{}
+	for _, e := range entries {
+		got[e.Kind+"="+e.Value] = true
+	}
+	want := []string{
+		"url=http://example.com/panel/login.php?next=/home", "url=https://example.com/panel/login.php?next=/home",
+		"url=http://evil.example/a,b?x=1&y=2", "url=https://evil.example/a,b?x=1&y=2",
+		"url=http://btcchange24.sbs/", "url=https://btcchange24.sbs/",
+		"url=http://docs.google.com/document/d/1AbC/edit", "url=https://docs.google.com/document/d/1AbC/edit",
+		"url=http://185.199.110.153/site/index.html", "url=https://185.199.110.153/site/index.html",
+		"url=http://spaces.example/my%20page?q=a%20b", "url=https://spaces.example/my%20page?q=a%20b",
+	}
+	for _, w := range want {
+		if !got[w] {
+			t.Errorf("indicator %q is missing from %+v", w, entries)
+		}
+	}
+	if len(entries) != len(want) || skipped != 2 {
+		t.Errorf("ParseList = %d indicators, %d records skipped; want the %d URLs under http and https and 2 records skipped", len(entries), skipped, len(want))
+	}
+	// The host alone is no indicator: phishing also lives on services anyone publishes on.
+	for value := range got {
+		if !strings.HasPrefix(value, "url=") {
+			t.Errorf("indicator %s is not a URL", value)
+		}
+	}
+	if matched, _ := NewMatcher(entries).Match(KindDomain, "docs.google.com"); matched {
+		t.Error("the host of a phishing URL on a document service matched")
+	}
+	// A CSV without the PhishTank columns is read as any other list.
+	entries, _ = ParseList("name,url\nExample,https://evil.example/x\n")
+	if len(entries) != 1 || entries[0].Value != "https://evil.example/x" {
+		t.Errorf("ParseList of another CSV = %+v; want the one URL in it read as a list line", entries)
+	}
+}
+
 func TestLoadDirReadsTheLibrariesOfTheDirectory(t *testing.T) {
 	dir := t.TempDir()
 	for name, state := range statesByName(LoadDir(filepath.Join(dir, "lib"))) {
@@ -93,6 +143,8 @@ func TestLoadDirReadsTheLibrariesOfTheDirectory(t *testing.T) {
 	writeLibrary(t, dir, "GeoLite2-ASN.mmdb", asn)
 	writeLibrary(t, dir, "all.php", []byte(c2List))
 	writeLibrary(t, dir, "extra-iocs.txt", []byte("evil.example\nachillharpfestival.ie\n"))
+	writeLibrary(t, dir, "online-valid.csv", []byte("phish_id,url,phish_detail_url,submission_time,verified,verification_time,online,target\n"+
+		"1,http://achillharpfestival.ie/panel/login.php,http://www.phishtank.com/phish_detail.php?phish_id=1,2026-12-25T13:09:37+00:00,yes,2026-12-25T13:31:37+00:00,yes,Other\n"))
 	writeLibrary(t, dir, "allowlist.txt", []byte("10.0.0.1\n"))
 	writeLibrary(t, dir, "geoip.csv", []byte("cidr,country,country_code,asn,org\n8.8.8.0/24,United States,US,AS15169,Google LLC\n"))
 	// Notes, hidden files and directories are no library.
@@ -108,7 +160,7 @@ func TestLoadDirReadsTheLibrariesOfTheDirectory(t *testing.T) {
 	for name, want := range map[string]LibraryState{
 		LibraryCountry:   {State: LibraryReady, Files: []string{"GeoLite2-Country.mmdb"}, BuiltAt: built},
 		LibraryASN:       {State: LibraryReady, Files: []string{"GeoLite2-ASN.mmdb"}, BuiltAt: built},
-		LibraryIoC:       {State: LibraryReady, Files: []string{"all.php", "extra-iocs.txt"}, Entries: 11},
+		LibraryIoC:       {State: LibraryReady, Files: []string{"all.php", "extra-iocs.txt", "online-valid.csv"}, Entries: 13},
 		LibraryAllowlist: {State: LibraryReady, Files: []string{"allowlist.txt"}, Entries: 1},
 		LibraryGeoIP:     {State: LibraryReady, Files: []string{"geoip.csv"}, Entries: 1},
 	} {
@@ -117,8 +169,8 @@ func TestLoadDirReadsTheLibrariesOfTheDirectory(t *testing.T) {
 			t.Errorf("library %s = %+v; want state %q, files %v, %d entries, built %v", name, got, want.State, want.Files, want.Entries, want.BuiltAt)
 		}
 	}
-	if libs.Dir != dir || libs.Counts != (LibraryCounts{IoCs: 11, Allowlist: 1, GeoIP: 1, MMDB: 2}) {
-		t.Errorf("libraries = dir %q counts %+v; want dir %q and 11 IoCs, 1 allowlist entry, 1 GeoIP entry, 2 MMDBs", libs.Dir, libs.Counts, dir)
+	if libs.Dir != dir || libs.Counts != (LibraryCounts{IoCs: 13, Allowlist: 1, GeoIP: 1, MMDB: 2}) {
+		t.Errorf("libraries = dir %q counts %+v; want dir %q and 13 IoCs, 1 allowlist entry, 1 GeoIP entry, 2 MMDBs", libs.Dir, libs.Counts, dir)
 	}
 
 	for _, c := range []struct{ kind, value string }{

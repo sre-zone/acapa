@@ -157,11 +157,16 @@ HTTP 事务按 TCP 连接还原：同一连接上的请求与响应按先后顺�
 |---|---|
 | `GeoLite2-Country.mmdb` | GeoIP 国家库，从 <https://raw.githubusercontent.com/Loyalsoldier/geoip/release/GeoLite2-Country.mmdb> 下载 |
 | `GeoLite2-ASN.mmdb` | GeoIP ASN 库，从 <https://raw.githubusercontent.com/Loyalsoldier/geoip/release/GeoLite2-ASN.mmdb> 下载 |
-| `all.php`（文件名不限） | IoC 库，从 <https://cybercrime-tracker.net/all.php> 下载；每行一个 `主机/路径`，主机和 URL 都作为指标 |
+| `online-valid.csv`（文件名不限） | IoC 库，从 <https://data.phishtank.com/data/online-valid.csv> 下载；每行一条已核验且在线的钓鱼记录，取其中的 `url` 作为指标 |
 | `allowlist*.txt` | 可选，白名单：每行一条 IP / 域名 / URL / 哈希 / 文件名 |
 | `geoip*.csv` | 可选，自定义网段归属：每行 `cidr,国家,国家代码,ASN,组织`，优先于 MMDB |
 
 `.mmdb` 文件按内容区分国家库和 ASN 库，改名也可以。隐藏文件、子目录和 `.md` 文件不读取。
+
+IoC 的匹配方式：
+
+- PhishTank 记录只以完整 URL 作为指标（`http://` 和 `https://` 两种形式，去掉端口和 `#` 片段），抓包里能看到完整请求 URL（明文 HTTP 或已解密的 TLS）时才命中。主机本身不算指标：钓鱼页面大量存在于 `docs.google.com`、短链服务等公共平台上，只看到域名或 SNI 时无法据此判定。
+- 每行一个 `主机/路径` 的列表（如 cybercrime-tracker）同样可用，这种列表的主机和 URL 都是指标。
 
 在源码目录执行 `make libs` 即可下载上表的前三个文件：
 
