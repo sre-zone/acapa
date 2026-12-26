@@ -58,16 +58,6 @@ export function apiPatch<T>(path: string, body: unknown): Promise<T> {
   return apiJSON<T>('PATCH', path, body);
 }
 
-export async function apiUploadFile<T>(path: string, file: File): Promise<T> {
-  const res = await fetch(path, {
-    method: 'POST',
-    headers: { Accept: 'application/json', 'Content-Type': 'application/octet-stream' },
-    body: file,
-  });
-  if (!res.ok) throw await parseError(res);
-  return (await res.json()) as T;
-}
-
 export function errorMessage(err: unknown): string {
   if (err instanceof Error) return err.message;
   return String(err);

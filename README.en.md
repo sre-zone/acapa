@@ -16,7 +16,7 @@ PacketLens parses entirely in the browser. acapa moves parsing to the server and
 - **Application layer**: DNS transactions, HTTP transactions (HTTP/1.1 and HTTP/2), TLS handshakes (SNI, version, cipher suite, ALPN, JA3/JA4/JA3S, post-quantum and ShangMi suites), X.509 certificates (DER download), plaintext credentials, and files extracted from HTTP, TFTP and SMB.
 - **TLS decryption**: import an SSLKEYLOGFILE or read Decryption Secrets Blocks (DSB) embedded in a pcapng automatically. TLS 1.2 and 1.3 with AES-GCM and ChaCha20-Poly1305 are supported, and the decrypted plaintext feeds back into HTTP transactions, credentials, files and alerts.
 - **Security diagnosis**: 45 built-in rules (port scan, SYN flood, DNS tunneling, DGA domains, plaintext credentials, SQL injection and XSS, suspicious certificates, weak TLS, and more) plus beaconing and long-connection behavior analysis, with alert triage, an asset risk ranking, IoC indicators, suppression rules, cases with evidence export, and an audit log.
-- **Threat intelligence**: local IoC library and allowlist, GeoIP / ASN (CSV or MMDB), offline scoring and analyst verdicts.
+- **Threat intelligence**: IoC library, allowlist and GeoIP / ASN databases (MMDB or CSV) read from `data/lib/` at start-up, offline scoring and analyst verdicts; the page gives the download links for an empty library.
 - **Host forensics and reporting**: host inventory (MACs, OUI vendors, OS guesses, ARP bindings, DHCP events); reports export as Markdown, HTML, JSON, CSV, pcap, IoC list, asset list or evidence manifest.
 - **Tools and UI**: a visual tcpdump command generator; Chinese and English interfaces; dark and light themes; responsive layout.
 - **REST API**: everything the UI shows is also available as JSON, and the packet endpoints accept the same display filter expressions.
@@ -72,7 +72,7 @@ Running `./acapa serve` without arguments uses the built-in defaults and listens
 | Key | Flag | Environment variable | Default | Description |
 |---|---|---|---|---|
 | `server.addr` | `--addr` | `ACAPA_SERVER_ADDR` | `127.0.0.1:8080` | HTTP listen address |
-| `data.dir` | `--data-dir` | `ACAPA_DATA_DIR` | `data` | Data directory holding the database, uploads and temporary files |
+| `data.dir` | `--data-dir` | `ACAPA_DATA_DIR` | `data` | Data directory holding the database, uploads, temporary files and the threat intel libraries (`lib/`) |
 | `upload.max_size` | `--max-upload-size` | `ACAPA_UPLOAD_MAX_SIZE` | `2GiB` | Size limit for one uploaded file; accepts forms such as `500MiB` or `2GiB`, a bare number is bytes |
 
 ```yaml
@@ -148,6 +148,29 @@ HTTP transactions are reconstructed per TCP connection: requests and responses o
 
 When the capture was sampled, lost packets or ended before a transfer completed, response bodies are incomplete: the Response Body column shows the captured size and the declared length and marks the row as incomplete (`response_truncated` in the API). The preview always covers what the capture actually kept: an incomplete body whose captured bytes are binary is shown with `\xNN` escapes, and a body of which not one byte was captured is previewed by its response head, shown in full on hover. Complete binary content gets no preview (`response_binary` is `true`).
 
+### Threat intel libraries
+
+The threat intel libraries live in `lib/` under the data directory (`bin/data/lib/` with the start-up shown above). acapa reads them once when it starts and every capture shares them; restart it after adding, replacing or removing a file. The directory is created when missing, and the Threat Intel page lists the download links for a library that is missing.
+
+| File | What it is |
+|---|---|
+| `GeoLite2-Country.mmdb` | GeoIP country database, downloaded from <https://raw.githubusercontent.com/Loyalsoldier/geoip/release/GeoLite2-Country.mmdb> |
+| `GeoLite2-ASN.mmdb` | GeoIP ASN database, downloaded from <https://raw.githubusercontent.com/Loyalsoldier/geoip/release/GeoLite2-ASN.mmdb> |
+| `all.php` (any file name) | IoC library, downloaded from <https://cybercrime-tracker.net/all.php>; one `host/path` a line, the host and the URL both being indicators |
+| `allowlist*.txt` | Optional allowlist: one IP, domain, URL, hash or file name a line |
+| `geoip*.csv` | Optional network assignments: one `cidr,country,country_code,asn,org` a line, ahead of the MMDB |
+
+A `.mmdb` file is told a country or an ASN database by what it holds, so it may be renamed. Hidden files, subdirectories and `.md` files are not read.
+
+```bash
+mkdir -p bin/data/lib
+curl -o bin/data/lib/GeoLite2-Country.mmdb https://raw.githubusercontent.com/Loyalsoldier/geoip/release/GeoLite2-Country.mmdb
+curl -o bin/data/lib/GeoLite2-ASN.mmdb https://raw.githubusercontent.com/Loyalsoldier/geoip/release/GeoLite2-ASN.mmdb
+curl -o bin/data/lib/all.php https://cybercrime-tracker.net/all.php
+```
+
+`GET /api/v1/intel/libraries` returns the library directory and, for each library, its state (`ready`, `missing`, `empty` or `invalid`), its number of entries and, for an MMDB, when it was built.
+
 ### TLS decryption
 
 Import an SSLKEYLOGFILE on the TLS / Certificates page (TLS 1.2 CLIENT_RANDOM secrets and TLS 1.3 traffic secrets are supported). Keys are stored for the current capture only. Decryption Secrets Blocks (DSB) embedded in a pcapng are read automatically.
@@ -208,7 +231,7 @@ curl -o http.pcap "http://127.0.0.1:8080/api/v1/captures/1/packets/export?format
 | Hosts | `GET /hosts`; `GET /hosts/arp`; `GET /hosts/dhcp` |
 | Security | `GET /security`; `PATCH /security/alerts/{alert_id}`; `GET`, `POST /security/suppressions`; `DELETE /security/suppressions/{sid}`; `GET`, `POST /security/cases`; `GET`, `DELETE /security/cases/{case_id}`; `GET /security/cases/{case_id}/export`; `GET /security/audit` |
 | Report | `GET /report`; `GET /report/export` with `format` set to `markdown`, `html`, `json`, `csv`, `ioc`, `ioccsv`, `assets`, `pcap`, `manifest` or `manifestmd` |
-| Intel | `GET /intel`; `PATCH /intel/verdicts`; the following are not scoped to a capture: `POST`, `DELETE /api/v1/intel/iocs`; `POST`, `DELETE /api/v1/intel/allowlist`; `POST /api/v1/intel/geoip`; `POST /api/v1/intel/mmdb`; `DELETE /api/v1/intel/geoip` |
+| Intel | `GET /intel`; `PATCH /intel/verdicts`; the library status `GET /api/v1/intel/libraries` is not scoped to a capture |
 
 The handlers in `internal/api` are the authoritative reference for query parameters.
 

@@ -64,6 +64,9 @@ func TestLoadReturnsDefaults(t *testing.T) {
 	if want := filepath.Join("data", "tmp"); cfg.TmpDir() != want {
 		t.Errorf("TmpDir() = %q, want %q", cfg.TmpDir(), want)
 	}
+	if want := filepath.Join("data", "lib"); cfg.LibDir() != want {
+		t.Errorf("LibDir() = %q, want %q", cfg.LibDir(), want)
+	}
 }
 
 func TestLoadReadsConfigFileAndEnvOverridesIt(t *testing.T) {

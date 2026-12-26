@@ -24,6 +24,7 @@ package cmd
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"os"
 	"sync"
@@ -35,6 +36,7 @@ import (
 	"github.com/sre-zone/acapa/internal/api"
 	"github.com/sre-zone/acapa/internal/config"
 	"github.com/sre-zone/acapa/internal/ingest"
+	"github.com/sre-zone/acapa/internal/intel"
 	"github.com/sre-zone/acapa/internal/server"
 	"github.com/sre-zone/acapa/internal/store"
 	"github.com/sre-zone/acapa/internal/webui"
@@ -80,7 +82,7 @@ func runServe(ctx context.Context, v *viper.Viper, flags *pflag.FlagSet, configF
 	if err != nil {
 		return err
 	}
-	for _, dir := range []string{cfg.Data.Dir, cfg.UploadsDir(), cfg.TmpDir()} {
+	for _, dir := range []string{cfg.Data.Dir, cfg.UploadsDir(), cfg.TmpDir(), cfg.LibDir()} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return fmt.Errorf("create directory %s: %w", dir, err)
 		}
@@ -90,6 +92,17 @@ func runServe(ctx context.Context, v *viper.Viper, flags *pflag.FlagSet, configF
 		return err
 	}
 	defer st.Close()
+	for _, state := range st.LoadIntelLibraries(cfg.LibDir()) {
+		switch {
+		case state.State == intel.LibraryReady:
+			slog.InfoContext(ctx, "intel: library read", "library", state.Name, "files", state.Files, "dir", cfg.LibDir())
+		case state.Name == intel.LibraryAllowlist || state.Name == intel.LibraryGeoIP:
+			slog.InfoContext(ctx, "intel: optional library not in use", "library", state.Name)
+		default:
+			slog.WarnContext(ctx, "intel: library not available; the threat intel page says how to add it",
+				"library", state.Name, "state", state.State, "err", state.Error, "dir", cfg.LibDir())
+		}
+	}
 	svc := ingest.New(st, cfg.UploadsDir(), cfg.TmpDir(), cfg.Upload.MaxSize)
 	if err := svc.Recover(ctx); err != nil {
 		return err

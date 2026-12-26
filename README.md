@@ -16,7 +16,7 @@ PacketLens 完全在浏览器内解析；acapa 把解析放到服务端并持久
 - **应用层分析**：DNS 事务、HTTP 事务（HTTP/1.1 与 HTTP/2）、TLS 握手（SNI、版本、密码套件、ALPN、JA3/JA4/JA3S、后量子与国密套件）、X.509 证书（可下载 DER）、明文凭据，以及从 HTTP、TFTP、SMB 中提取的文件。
 - **TLS 解密**：导入 SSLKEYLOGFILE，或自动读取 pcapng 中的解密密钥块（DSB）；支持 TLS 1.2 / 1.3 的 AES-GCM 与 ChaCha20-Poly1305。解密后的明文会回灌到 HTTP 事务、凭据、文件和告警。
 - **安全诊断**：45 条内置规则（端口扫描、SYN Flood、DNS 隧道、DGA 域名、明文凭据、SQL 注入 / XSS、可疑证书、弱 TLS 等），以及信标回连与长连接行为分析；提供告警研判、资产风险榜、IoC 指标、抑制规则、案件与证据导出、审计日志。
-- **威胁情报**：本地 IoC 库与白名单、GeoIP / ASN（CSV 或 MMDB）、离线评分和人工裁决。
+- **威胁情报**：启动时从 `data/lib/` 读取的 IoC 库、白名单和 GeoIP / ASN 库（MMDB 或 CSV），离线评分和人工裁决；库为空时页面给出下载地址。
 - **主机取证与报告**：主机清单（MAC、OUI 厂商、操作系统猜测、ARP 绑定、DHCP 事件）；报告可导出为 Markdown、HTML、JSON、CSV、pcap、IoC 清单、资产清单或证据清单。
 - **工具与界面**：TCPDUMP 命令可视化生成器；中文 / 英文切换；暗色 / 亮色主题；自适应布局。
 - **REST API**：界面用到的全部数据都可以通过 JSON API 获取，数据包接口支持与界面相同的显示过滤器表达式。
@@ -72,7 +72,7 @@ cd bin
 | 配置项 | Flag | 环境变量 | 默认值 | 说明 |
 |---|---|---|---|---|
 | `server.addr` | `--addr` | `ACAPA_SERVER_ADDR` | `127.0.0.1:8080` | HTTP 监听地址 |
-| `data.dir` | `--data-dir` | `ACAPA_DATA_DIR` | `data` | 数据目录，数据库、上传文件和临时文件都在这里 |
+| `data.dir` | `--data-dir` | `ACAPA_DATA_DIR` | `data` | 数据目录，数据库、上传文件、临时文件和威胁情报库（`lib/`）都在这里 |
 | `upload.max_size` | `--max-upload-size` | `ACAPA_UPLOAD_MAX_SIZE` | `2GiB` | 单个上传文件上限，支持 `500MiB`、`2GiB` 等写法，纯数字按字节计 |
 
 ```yaml
@@ -148,6 +148,29 @@ HTTP 事务按 TCP 连接还原：同一连接上的请求与响应按先后顺�
 
 抓包经过采样、丢包或在传输完成前结束时，响应体不完整：“响应体”一列显示“已捕获大小 / 声明长度”并标记“不完整”（API 字段 `response_truncated`）。预览始终针对抓包实际保留的内容：不完整的响应体如果抓到了二进制字节，按 `\xNN` 转义显示；一个字节都没抓到时，预览显示响应头，悬停可看完整内容。完整的二进制内容不生成预览（`response_binary` 为 `true`）。
 
+### 威胁情报库
+
+威胁情报库是数据目录下的 `lib/`（按上面的启动方式即 `bin/data/lib/`）。acapa 启动时读取一次，所有抓包共用；增删或替换文件后需要重启。目录不存在时会自动创建，缺少某个库时“威胁情报”页会列出下载地址。
+
+| 文件 | 说明 |
+|---|---|
+| `GeoLite2-Country.mmdb` | GeoIP 国家库，从 <https://raw.githubusercontent.com/Loyalsoldier/geoip/release/GeoLite2-Country.mmdb> 下载 |
+| `GeoLite2-ASN.mmdb` | GeoIP ASN 库，从 <https://raw.githubusercontent.com/Loyalsoldier/geoip/release/GeoLite2-ASN.mmdb> 下载 |
+| `all.php`（文件名不限） | IoC 库，从 <https://cybercrime-tracker.net/all.php> 下载；每行一个 `主机/路径`，主机和 URL 都作为指标 |
+| `allowlist*.txt` | 可选，白名单：每行一条 IP / 域名 / URL / 哈希 / 文件名 |
+| `geoip*.csv` | 可选，自定义网段归属：每行 `cidr,国家,国家代码,ASN,组织`，优先于 MMDB |
+
+`.mmdb` 文件按内容区分国家库和 ASN 库，改名也可以。隐藏文件、子目录和 `.md` 文件不读取。
+
+```bash
+mkdir -p bin/data/lib
+curl -o bin/data/lib/GeoLite2-Country.mmdb https://raw.githubusercontent.com/Loyalsoldier/geoip/release/GeoLite2-Country.mmdb
+curl -o bin/data/lib/GeoLite2-ASN.mmdb https://raw.githubusercontent.com/Loyalsoldier/geoip/release/GeoLite2-ASN.mmdb
+curl -o bin/data/lib/all.php https://cybercrime-tracker.net/all.php
+```
+
+`GET /api/v1/intel/libraries` 返回库目录和每个库的状态（`ready`、`missing`、`empty` 或 `invalid`）、条目数，以及 MMDB 的构建日期。
+
 ### TLS 解密
 
 在“TLS / 证书”页导入 SSLKEYLOGFILE（支持 TLS 1.2 的 CLIENT_RANDOM 和 TLS 1.3 的流量密钥），密钥只保存在当前抓包中。pcapng 文件内嵌解密密钥块（DSB）时会自动读取。
@@ -207,7 +230,7 @@ curl -o http.pcap "http://127.0.0.1:8080/api/v1/captures/1/packets/export?format
 | 主机 | `GET /hosts`；`GET /hosts/arp`；`GET /hosts/dhcp` |
 | 安全 | `GET /security`；`PATCH /security/alerts/{alert_id}`；`GET`、`POST /security/suppressions`；`DELETE /security/suppressions/{sid}`；`GET`、`POST /security/cases`；`GET`、`DELETE /security/cases/{case_id}`；`GET /security/cases/{case_id}/export`；`GET /security/audit` |
 | 报告 | `GET /report`；`GET /report/export`（`format` 取 `markdown`、`html`、`json`、`csv`、`ioc`、`ioccsv`、`assets`、`pcap`、`manifest`、`manifestmd`） |
-| 威胁情报 | `GET /intel`；`PATCH /intel/verdicts`；以下接口不以 `/api/v1/captures/{id}` 开头：`POST`、`DELETE /api/v1/intel/iocs`；`POST`、`DELETE /api/v1/intel/allowlist`；`POST /api/v1/intel/geoip`；`POST /api/v1/intel/mmdb`；`DELETE /api/v1/intel/geoip` |
+| 威胁情报 | `GET /intel`；`PATCH /intel/verdicts`；库状态 `GET /api/v1/intel/libraries` 不以 `/api/v1/captures/{id}` 开头 |
 
 各接口的查询参数以 `internal/api` 中的 handler 为准。
 

@@ -1,10 +1,8 @@
-import { apiDelete, apiGet, apiPatch, apiPost, apiUploadFile } from './client';
-import type { IntelImportResult, IntelReport, IntelVerdict } from './types';
+import { apiGet, apiPatch } from './client';
+import type { IntelLibraryStatus, IntelReport, IntelVerdict } from './types';
 
 export type IntelKindFilter = 'all' | 'ip' | 'domain' | 'url' | 'hash' | 'ja3' | 'ja4' | 'file' | 'cert';
 export type IntelLevelFilter = 'all' | 'critical' | 'high' | 'medium' | 'low' | 'info' | 'internal' | 'clean' | 'allow' | 'benign';
-export type IntelLibraryKind = 'iocs' | 'allowlist' | 'geoip';
-export type IntelImportMode = 'append' | 'replace';
 export type IntelVerdictValue = '' | 'benign' | 'suspicious' | 'malicious';
 
 export function getIntelReport(
@@ -27,20 +25,9 @@ export function getIntelReport(
   return apiGet<IntelReport>(`/api/v1/captures/${captureId}/intel?${qs.toString()}`);
 }
 
-export function importIntelLibrary(
-  which: IntelLibraryKind,
-  options: { text: string; mode: IntelImportMode },
-): Promise<IntelImportResult> {
-  return apiPost<IntelImportResult>(`/api/v1/intel/${which}`, options);
-}
-
-export function uploadIntelMMDB(file: File): Promise<IntelImportResult> {
-  const qs = new URLSearchParams({ filename: file.name });
-  return apiUploadFile<IntelImportResult>(`/api/v1/intel/mmdb?${qs.toString()}`, file);
-}
-
-export function clearIntelLibrary(which: IntelLibraryKind): Promise<IntelImportResult> {
-  return apiDelete(`/api/v1/intel/${which}`).then(() => ({ imported: 0, skipped: 0, total: 0 }));
+// getIntelLibraries says what became of each threat intel library when acapa read its library directory.
+export function getIntelLibraries(): Promise<IntelLibraryStatus> {
+  return apiGet<IntelLibraryStatus>('/api/v1/intel/libraries');
 }
 
 export function setIntelVerdict(

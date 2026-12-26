@@ -24,6 +24,7 @@ package store
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -50,7 +51,7 @@ func mmdbASNEntry(prefix string, asn uint64, org string) testpackets.MMDBEntry {
 	}
 }
 
-func TestImportMMDBAndGeoEnrichment(t *testing.T) {
+func TestMMDBLibrariesAndGeoEnrichment(t *testing.T) {
 	s := newTestStore(t)
 	ctx := context.Background()
 	country := testpackets.BuildMMDB(4, "GeoLite2-Country", []testpackets.MMDBEntry{
@@ -59,23 +60,28 @@ func TestImportMMDBAndGeoEnrichment(t *testing.T) {
 	asn := testpackets.BuildMMDB(4, "GeoLite2-ASN", []testpackets.MMDBEntry{
 		mmdbASNEntry("203.0.113.0/24", 15169, "Google LLC"),
 	})
-	res, err := s.ImportMMDB(ctx, "GeoLite2-Country.mmdb", country)
-	if err != nil || res.Imported != 1 || res.Total != 1 {
-		t.Fatalf("import country = %+v, %v", res, err)
-	}
-	res, err = s.ImportMMDB(ctx, "GeoLite2-ASN.mmdb", asn)
-	if err != nil || res.Imported != 1 || res.Total != 2 {
-		t.Fatalf("import asn = %+v, %v", res, err)
-	}
 	updated := testpackets.BuildMMDB(4, "GeoLite2-Country", []testpackets.MMDBEntry{
 		mmdbCountryEntry("203.0.113.0/24", "CA", "Canada"),
 	})
-	res, err = s.ImportMMDB(ctx, "GeoLite2-Country-v2.mmdb", updated)
-	if err != nil || res.Total != 2 {
-		t.Fatalf("replace country = %+v, %v", res, err)
+	// Of two databases of one kind the first by name is read; a file that is no database says so.
+	databases := map[string][]byte{
+		"GeoLite2-Country.mmdb": country, "GeoLite2-Country-v2.mmdb": updated, "GeoLite2-ASN.mmdb": asn,
 	}
-	if _, err := s.ImportMMDB(ctx, "bad.mmdb", []byte("not mmdb")); err == nil {
-		t.Errorf("invalid MMDB import succeeded")
+	loadIntelLib(t, s, databases)
+	status := s.IntelLibraryStatus()
+	for name, want := range map[string]model.IntelLibraryState{
+		"country": {State: "ready", Files: []string{"GeoLite2-Country-v2.mmdb"}, Error: ""},
+		"asn":     {State: "ready", Files: []string{"GeoLite2-ASN.mmdb"}, Error: ""},
+	} {
+		var got model.IntelLibraryState
+		for _, state := range status.Libraries {
+			if state.Name == name {
+				got = state
+			}
+		}
+		if got.State != want.State || strings.Join(got.Files, ",") != strings.Join(want.Files, ",") || got.BuiltAt == nil {
+			t.Errorf("library %s = %+v; want state %q read from %v", name, got, want.State, want.Files)
+		}
 	}
 
 	c := createCapture(t, s, "mmdb")
@@ -116,9 +122,8 @@ func TestImportMMDBAndGeoEnrichment(t *testing.T) {
 		}
 	}
 
-	if _, err := s.ImportGeoIP(ctx, "203.0.113.0/24,Customland,CX,AS999,Custom Org", "append"); err != nil {
-		t.Fatal(err)
-	}
+	// A line of the GeoIP list stands over the databases.
+	loadIntelLib(t, s, databases, "geoip.txt", "203.0.113.0/24,Customland,CX,AS999,Custom Org")
 	hosts, err = s.HostStats(ctx, c.ID, 10)
 	if err != nil {
 		t.Fatal(err)
@@ -127,21 +132,24 @@ func TestImportMMDBAndGeoEnrichment(t *testing.T) {
 		t.Errorf("CSV should override MMDB = %+v", hosts.Items[0])
 	}
 
-	if err := s.ClearGeoIP(ctx); err != nil {
-		t.Fatal(err)
-	}
+	// A damaged database is reported and leaves its kind to the other file.
+	loadIntelLib(t, s, nil, "GeoLite2-ASN.mmdb", "not mmdb")
 	report, err = s.IntelReport(ctx, c.ID, "", "", "", 100, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if report.Libraries.GeoIP != 0 || report.Libraries.MMDB != 0 {
-		t.Errorf("libraries after clear = %+v", report.Libraries)
+		t.Errorf("libraries without a readable database = %+v", report.Libraries)
 	}
 	hosts, err = s.HostStats(ctx, c.ID, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if hosts.Items[0].CountryCode != "" || hosts.Items[0].ASN != "" {
-		t.Errorf("host still enriched after clear: %+v", hosts.Items[0])
+		t.Errorf("host still enriched without libraries: %+v", hosts.Items[0])
+	}
+	status = s.IntelLibraryStatus()
+	if len(status.Libraries) != 5 || status.Libraries[1].State != "invalid" || status.Libraries[1].Error == "" || status.Dir == "" {
+		t.Errorf("library status = %+v; want the ASN library invalid with an error", status)
 	}
 }

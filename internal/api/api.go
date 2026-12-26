@@ -96,13 +96,7 @@ func (a *API) Routes() http.Handler {
 	mux.HandleFunc("GET /api/v1/captures/{id}/report/export", a.exportReport)
 	mux.HandleFunc("GET /api/v1/captures/{id}/intel", a.intelReport)
 	mux.HandleFunc("PATCH /api/v1/captures/{id}/intel/verdicts", a.setIntelVerdict)
-	mux.HandleFunc("POST /api/v1/intel/iocs", a.importIntelIocs)
-	mux.HandleFunc("DELETE /api/v1/intel/iocs", a.clearIntelIocs)
-	mux.HandleFunc("POST /api/v1/intel/allowlist", a.importIntelAllowlist)
-	mux.HandleFunc("DELETE /api/v1/intel/allowlist", a.clearIntelAllowlist)
-	mux.HandleFunc("POST /api/v1/intel/geoip", a.importIntelGeoIP)
-	mux.HandleFunc("POST /api/v1/intel/mmdb", a.importIntelMMDB)
-	mux.HandleFunc("DELETE /api/v1/intel/geoip", a.clearIntelGeoIP)
+	mux.HandleFunc("GET /api/v1/intel/libraries", a.intelLibraries)
 
 	// Without a method-less twin, a wrong-method request would fall through to the catch-all 404.
 	for path, allow := range map[string]string{
@@ -153,10 +147,7 @@ func (a *API) Routes() http.Handler {
 		"/api/v1/captures/{id}/report/export":                   "GET",
 		"/api/v1/captures/{id}/intel":                           "GET",
 		"/api/v1/captures/{id}/intel/verdicts":                  "PATCH",
-		"/api/v1/intel/iocs":                                    "POST, DELETE",
-		"/api/v1/intel/allowlist":                               "POST, DELETE",
-		"/api/v1/intel/geoip":                                   "POST, DELETE",
-		"/api/v1/intel/mmdb":                                    "POST",
+		"/api/v1/intel/libraries":                               "GET",
 	} {
 		mux.HandleFunc(path, methodNotAllowed(allow))
 	}

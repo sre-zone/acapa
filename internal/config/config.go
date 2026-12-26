@@ -68,6 +68,11 @@ func (c *Config) TmpDir() string {
 	return filepath.Join(c.Data.Dir, "tmp")
 }
 
+// LibDir holds the threat intel libraries: MaxMind databases and indicator lists, read when the service starts.
+func (c *Config) LibDir() string {
+	return filepath.Join(c.Data.Dir, "lib")
+}
+
 // New returns a viper instance with environment binding and defaults applied.
 // Precedence when reading values: Set, changed flags, environment, config file, defaults.
 func New() *viper.Viper {

@@ -23,11 +23,9 @@ THE SOFTWARE.
 package api
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"net/http"
-	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -36,20 +34,7 @@ import (
 	"github.com/sre-zone/acapa/internal/testpackets"
 )
 
-func postMMDB(t *testing.T, h http.Handler, target string, body []byte) response {
-	t.Helper()
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, target, bytes.NewReader(body)))
-	res := response{status: rec.Code, header: rec.Header()}
-	if rec.Body.Len() > 0 {
-		if err := json.Unmarshal(rec.Body.Bytes(), &res.body); err != nil {
-			t.Fatalf("POST %s: body is not JSON: %q", target, rec.Body.String())
-		}
-	}
-	return res
-}
-
-func TestIntelMMDBEndpoint(t *testing.T) {
+func TestIntelLibrariesEndpoint(t *testing.T) {
 	api, st := newTestAPI(t)
 	ctx := context.Background()
 	c, err := st.CreateCapture(ctx, store.NewCapture{Name: "mmdb.pcap", Filename: "mmdb.pcap", Size: 1000, SHA256: "mmdb", Format: "pcap"})
@@ -74,23 +59,25 @@ func TestIntelMMDBEndpoint(t *testing.T) {
 		Prefix: "203.0.113.0/24",
 		Value:  map[string]any{"autonomous_system_number": uint64(15169), "autonomous_system_organization": "Google LLC"},
 	}})
+	loadIntelLib(t, st, map[string][]byte{"GeoLite2-Country.mmdb": country, "GeoLite2-ASN.mmdb": asn})
 	h := api.Routes()
-	res := postMMDB(t, h, "/api/v1/intel/mmdb?filename=GeoLite2-Country.mmdb", country)
+
+	res := call(t, h, http.MethodGet, "/api/v1/intel/libraries")
 	if res.status != http.StatusOK {
-		t.Fatalf("import country status = %d body=%v", res.status, res.body)
+		t.Fatalf("intel libraries status = %d body=%v", res.status, res.body)
 	}
-	var imported model.IntelImportResult
-	decode(t, res, &imported)
-	if imported.Imported != 1 || imported.Total != 1 {
-		t.Errorf("import country = %+v", imported)
-	}
-	res = postMMDB(t, h, "/api/v1/intel/mmdb?filename=GeoLite2-ASN.mmdb", asn)
-	if res.status != http.StatusOK {
-		t.Fatalf("import asn status = %d body=%v", res.status, res.body)
-	}
-	decode(t, res, &imported)
-	if imported.Imported != 1 || imported.Total != 2 {
-		t.Errorf("import asn = %+v", imported)
+	var status model.IntelLibraryStatus
+	decode(t, res, &status)
+	built := model.NewNanoTime(time.Unix(1700000000, 0).UTC())
+	for i, want := range []model.IntelLibraryState{
+		{Name: "country", State: "ready", Files: []string{"GeoLite2-Country.mmdb"}, BuiltAt: &built},
+		{Name: "asn", State: "ready", Files: []string{"GeoLite2-ASN.mmdb"}, BuiltAt: &built},
+	} {
+		got := status.Libraries[i]
+		if got.Name != want.Name || got.State != want.State || strings.Join(got.Files, ",") != strings.Join(want.Files, ",") || got.Entries != 0 ||
+			got.Error != "" || got.BuiltAt == nil || !got.BuiltAt.Time.Equal(want.BuiltAt.Time) {
+			t.Errorf("library %d = %+v; want %+v", i, got, want)
+		}
 	}
 
 	base := "/api/v1/captures/" + id(c.ID) + "/intel"
@@ -114,19 +101,5 @@ func TestIntelMMDBEndpoint(t *testing.T) {
 	}
 	if !found {
 		t.Errorf("indicator 203.0.113.5 missing: %+v", report.Items)
-	}
-
-	wantError(t, postMMDB(t, h, "/api/v1/intel/mmdb", nil), http.StatusBadRequest, "bad_request")
-	wantError(t, postMMDB(t, h, "/api/v1/intel/mmdb", []byte("not mmdb")), http.StatusBadRequest, "bad_request")
-	wantError(t, postMMDB(t, h, "/api/v1/intel/mmdb?filename=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.mmdb", country), http.StatusBadRequest, "bad_request")
-	wantError(t, call(t, h, http.MethodGet, "/api/v1/intel/mmdb"), http.StatusMethodNotAllowed, "method_not_allowed")
-
-	if res := callJSON(t, h, http.MethodDelete, "/api/v1/intel/geoip", ""); res.status != http.StatusOK {
-		t.Fatalf("clear geoip status = %d body=%v", res.status, res.body)
-	}
-	res = call(t, h, http.MethodGet, base)
-	decode(t, res, &report)
-	if report.Libraries.MMDB != 0 || report.Libraries.GeoIP != 0 {
-		t.Errorf("libraries after clear = %+v", report.Libraries)
 	}
 }

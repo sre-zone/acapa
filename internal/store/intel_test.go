@@ -24,6 +24,8 @@ package store
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -31,7 +33,25 @@ import (
 	"github.com/sre-zone/acapa/internal/model"
 )
 
-func TestImportAndIntelReport(t *testing.T) {
+// loadIntelLib writes the files given into a fresh library directory and has the store read it. A name and a content given
+// in pairs after the map add a text file.
+func loadIntelLib(t *testing.T, s *Store, files map[string][]byte, text ...string) {
+	t.Helper()
+	dir := t.TempDir()
+	for name, data := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := 0; i+1 < len(text); i += 2 {
+		if err := os.WriteFile(filepath.Join(dir, text[i]), []byte(text[i+1]), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s.LoadIntelLibraries(dir)
+}
+
+func TestLibrariesAndIntelReport(t *testing.T) {
 	s := newTestStore(t)
 	ctx := context.Background()
 	c := createCapture(t, s, "intel")
@@ -60,24 +80,11 @@ func TestImportAndIntelReport(t *testing.T) {
 	if err := s.InsertBatch(ctx, c.ID, nil, nil, facts); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.ImportGeoIP(ctx, "cidr,country,country_code,asn,org\n8.8.8.0/24,United States,US,AS15169,Google LLC\n", "replace"); err != nil {
-		t.Fatal(err)
-	}
-	if res, err := s.ImportIocs(ctx, "evil.example\n8.8.8.8\n", "replace"); err != nil || res.Imported != 2 || res.Total != 2 || res.Skipped != 0 {
-		t.Fatalf("ImportIocs = %+v, %v", res, err)
-	}
-	if res, err := s.ImportAllowlist(ctx, "10.0.0.1\n", "replace"); err != nil || res.Imported != 1 || res.Total != 1 {
-		t.Fatalf("ImportAllowlist = %+v, %v", res, err)
-	}
-	if _, err := s.ImportIocs(ctx, "1.1.1.1\n", "append"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := s.ImportIocs(ctx, "nope !!\n", "replace"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := s.ImportIocs(ctx, "evil.example\n8.8.8.8\n", "replace"); err != nil {
-		t.Fatal(err)
-	}
+	loadIntelLib(t, s, map[string][]byte{
+		"geoip.txt":     []byte("cidr,country,country_code,asn,org\n8.8.8.0/24,United States,US,AS15169,Google LLC\n"),
+		"all.php":       []byte("evil.example\n8.8.8.8\n"),
+		"allowlist.txt": []byte("10.0.0.1\n"),
+	})
 
 	report, err := s.IntelReport(ctx, c.ID, "", "", "", 50, 0)
 	if err != nil {
@@ -155,14 +162,18 @@ func TestImportAndIntelReport(t *testing.T) {
 		}
 	}
 
-	if err := s.ClearIocs(ctx); err != nil {
+	// Reading a directory without library files leaves nothing to match or enrich with.
+	loadIntelLib(t, s, nil)
+	cleared, err := s.IntelReport(ctx, c.ID, "", "", "", 50, 0)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.ClearAllowlist(ctx); err != nil {
-		t.Fatal(err)
+	if cleared.Libraries != (model.IntelLibraries{}) || cleared.Summary.LocalMatches != 0 || cleared.Summary.Allowlisted != 0 ||
+		cleared.Summary.Internal != 1 || cleared.Summary.Public != 1 {
+		t.Errorf("report without libraries = libraries %+v summary %+v", cleared.Libraries, cleared.Summary)
 	}
-	if err := s.ClearGeoIP(ctx); err != nil {
-		t.Fatal(err)
+	if ind := cleared.Items[0]; ind.Country != "" && ind.Kind == "domain" {
+		t.Errorf("indicator still enriched without libraries: %+v", ind)
 	}
 	if _, err := s.IntelReport(ctx, 999, "", "", "", 10, 0); err == nil {
 		t.Error("IntelReport on missing capture succeeded")

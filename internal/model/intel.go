@@ -103,9 +103,19 @@ type IntelReport struct {
 	Items     []IntelIndicator `json:"items"`
 }
 
-// IntelImportResult reports how many entries an import parsed and now exist in the library.
-type IntelImportResult struct {
-	Imported int64 `json:"imported"`
-	Skipped  int64 `json:"skipped"`
-	Total    int64 `json:"total"`
+// IntelLibraryState is what became of one threat intel library when the library directory was read at start-up: ready,
+// missing, empty or invalid.
+type IntelLibraryState struct {
+	Name    string    `json:"name"`
+	State   string    `json:"state"`
+	Files   []string  `json:"files"`
+	Entries int64     `json:"entries"`
+	Error   string    `json:"error"`
+	BuiltAt *NanoTime `json:"built_at"`
+}
+
+// IntelLibraryStatus says where the threat intel libraries were read from and what became of each.
+type IntelLibraryStatus struct {
+	Dir       string              `json:"dir"`
+	Libraries []IntelLibraryState `json:"libraries"`
 }

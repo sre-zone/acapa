@@ -48,9 +48,7 @@ func TestIntelVerdicts(t *testing.T) {
 	if err := s.InsertBatch(ctx, c.ID, nil, nil, facts); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.ImportAllowlist(ctx, "10.0.0.1\n", "replace"); err != nil {
-		t.Fatal(err)
-	}
+	loadIntelLib(t, s, nil, "allowlist.txt", "10.0.0.1\n")
 	if v, err := s.SetIntelVerdict(ctx, c.ID, "IP", "10.0.0.1", "malicious", "  manual review  "); err != nil {
 		t.Fatal(err)
 	} else if v.Kind != "ip" || v.Value != "10.0.0.1" || v.Verdict != "malicious" || v.Note != "manual review" || v.UpdatedAt.IsZero() {

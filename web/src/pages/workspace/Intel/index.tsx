@@ -1,27 +1,25 @@
-import { useEffect, useRef, useState } from 'react';
-import type { ChangeEvent } from 'react';
-import { Alert, App, Button, Card, Empty, Input, Modal, Popconfirm, Select, Spin, Table, Tag } from 'antd';
+import { useEffect, useState } from 'react';
+import { Alert, App, Button, Card, Empty, Input, Modal, Select, Spin, Table, Tag } from 'antd';
 import type { TableProps } from 'antd';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useOutletContext } from 'react-router';
 import { errorMessage } from '../../../api/client';
 import { isActiveStatus } from '../../../api/hooks';
 import {
-  clearIntelLibrary,
+  getIntelLibraries,
   getIntelReport,
-  importIntelLibrary,
   setIntelVerdict,
-  uploadIntelMMDB,
   type IntelKindFilter,
   type IntelLevelFilter,
-  type IntelLibraryKind,
-  type IntelImportMode,
   type IntelVerdictValue,
 } from '../../../api/intel';
 import type { Capture, IntelIndicator } from '../../../api/types';
 import { formatCount } from '../../../lib/format';
 import {
+  INTEL_LIBRARY_DOWNLOADS,
   indicatorGeoText,
+  intelLibraryIssues,
+  intelLibraryLabel,
   intelKindColor,
   intelKindLabel,
   intelKindOptions,
@@ -33,25 +31,6 @@ import {
   intelVerdictOptions,
 } from '../../../lib/intel';
 import { useI18n } from '../../../i18n';
-import type { MessageKey } from '../../../i18n';
-
-const IMPORT_TITLE_KEYS: Record<IntelLibraryKind, MessageKey> = {
-  iocs: 'intel.import.title.iocs',
-  allowlist: 'intel.import.title.allowlist',
-  geoip: 'intel.import.title.geoip',
-};
-
-const IMPORT_PLACEHOLDER_KEYS: Record<IntelLibraryKind, MessageKey> = {
-  iocs: 'intel.import.placeholder.iocs',
-  allowlist: 'intel.import.placeholder.allowlist',
-  geoip: 'intel.import.placeholder.geoip',
-};
-
-const CLEAR_LABEL_KEYS: Record<IntelLibraryKind, MessageKey> = {
-  iocs: 'intel.clear.iocs',
-  allowlist: 'intel.clear.allowlist',
-  geoip: 'intel.clear.geoip',
-};
 
 export default function Intel() {
   const capture = useOutletContext<Capture>();
@@ -64,16 +43,10 @@ export default function Intel() {
   const [debouncedQ, setDebouncedQ] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(100);
-  const [importKind, setImportKind] = useState<IntelLibraryKind | null>(null);
-  const [importText, setImportText] = useState('');
-  const [importMode, setImportMode] = useState<IntelImportMode>('append');
-  const [submitting, setSubmitting] = useState(false);
   const [verdictTarget, setVerdictTarget] = useState<IntelIndicator | null>(null);
   const [verdictValue, setVerdictValue] = useState<IntelVerdictValue>('');
   const [verdictNote, setVerdictNote] = useState('');
   const [verdictSaving, setVerdictSaving] = useState(false);
-  const [uploadingMMDB, setUploadingMMDB] = useState(false);
-  const mmdbInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedQ(q.trim()), 250);
@@ -86,44 +59,13 @@ export default function Intel() {
     refetchInterval: isActiveStatus(capture.status) ? 1000 : false,
   });
   const data = query.data;
+  // The libraries are read from the server's library directory when it starts; the page says which are missing.
+  const libraries = useQuery({ queryKey: ['intel-libraries'], queryFn: getIntelLibraries });
+  const issues = intelLibraryIssues(libraries.data);
 
-  const openImport = (which: IntelLibraryKind) => {
-    setImportKind(which);
-    setImportText('');
-    setImportMode('append');
-  };
-
-  const submitImport = async () => {
-    if (!importKind) return;
-    setSubmitting(true);
-    try {
-      const res = await importIntelLibrary(importKind, { text: importText, mode: importMode });
-      message.success(t('intel.import.success', { imported: res.imported, skipped: res.skipped, total: res.total }));
-      setImportKind(null);
-      await queryClient.invalidateQueries({ queryKey: ['intel', capture.id] });
-      await queryClient.invalidateQueries({ queryKey: ['hosts', capture.id] });
-    } catch (err) {
-      message.error(`${t('intel.import.error')}: ${errorMessage(err)}`);
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const handleMMDBFile = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    event.target.value = '';
-    if (!file) return;
-    setUploadingMMDB(true);
-    try {
-      const res = await uploadIntelMMDB(file);
-      message.success(t('intel.import.success', { imported: res.imported, skipped: res.skipped, total: res.total }));
-      await queryClient.invalidateQueries({ queryKey: ['intel', capture.id] });
-      await queryClient.invalidateQueries({ queryKey: ['hosts', capture.id] });
-    } catch (err) {
-      message.error(`${t('intel.import.error')}: ${errorMessage(err)}`);
-    } finally {
-      setUploadingMMDB(false);
-    }
+  const refresh = () => {
+    query.refetch();
+    libraries.refetch();
   };
 
   const openVerdict = (item: IntelIndicator) => {
@@ -152,16 +94,48 @@ export default function Intel() {
     }
   };
 
-  const clearLibrary = async (which: IntelLibraryKind) => {
-    try {
-      await clearIntelLibrary(which);
-      message.success(t('intel.clear.success'));
-      await queryClient.invalidateQueries({ queryKey: ['intel', capture.id] });
-      await queryClient.invalidateQueries({ queryKey: ['hosts', capture.id] });
-    } catch (err) {
-      message.error(`${t('intel.clear.error')}: ${errorMessage(err)}`);
-    }
-  };
+  let libraryAlert;
+  if (libraries.isError) {
+    libraryAlert = (
+      <Alert
+        type="error"
+        showIcon
+        message={t('intel.lib.loadError')}
+        description={errorMessage(libraries.error)}
+        style={{ marginBottom: 12 }}
+      />
+    );
+  } else if (issues.length > 0 && libraries.data) {
+    libraryAlert = (
+      <Alert
+        type="warning"
+        showIcon
+        message={t('intel.lib.title', {
+          names: issues.map((library) => intelLibraryLabel(library.name, lang)).join(lang === 'zh' ? '、' : ', '),
+        })}
+        description={
+          <div>
+            <div>{t('intel.lib.dir', { dir: libraries.data.dir })}</div>
+            <ul style={{ margin: '8px 0 0', paddingInlineStart: 20 }}>
+              {issues.map((library) => {
+                const download = INTEL_LIBRARY_DOWNLOADS[library.name];
+                return (
+                  <li key={library.name}>
+                    {intelLibraryLabel(library.name, lang)}
+                    {library.state === 'invalid' && library.error ? `（${t('intel.lib.failed', { error: library.error })}）` : ''}
+                    {'：'}
+                    <a href={download.url} target="_blank" rel="noreferrer" className="mono">{download.url}</a>
+                    {library.name === 'ioc' && `（${t('intel.lib.anyName')}）`}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        }
+        style={{ marginBottom: 12 }}
+      />
+    );
+  }
 
   const columns: TableProps<IntelIndicator>['columns'] = [
     {
@@ -296,29 +270,7 @@ export default function Intel() {
             placeholder={t('intel.filter.search')}
             style={{ width: 280 }}
           />
-          <Button onClick={() => query.refetch()} loading={query.isFetching}>{t('intel.refresh')}</Button>
-          <span style={{ flex: 1 }} />
-          <Button type="primary" onClick={() => openImport('iocs')}>{t('intel.import.iocs')}</Button>
-          <Button onClick={() => openImport('allowlist')}>{t('intel.import.allowlist')}</Button>
-          <Button onClick={() => openImport('geoip')}>{t('intel.import.geoip')}</Button>
-          <Button loading={uploadingMMDB} onClick={() => mmdbInputRef.current?.click()}>{t('intel.import.mmdb')}</Button>
-          <input
-            ref={mmdbInputRef}
-            type="file"
-            accept=".mmdb,application/octet-stream"
-            aria-label={t('intel.import.mmdb')}
-            style={{ display: 'none' }}
-            onChange={handleMMDBFile}
-          />
-          {(['iocs', 'allowlist', 'geoip'] as IntelLibraryKind[]).map((which) => (
-            <Popconfirm
-              key={which}
-              title={t(CLEAR_LABEL_KEYS[which])}
-              onConfirm={() => clearLibrary(which)}
-            >
-              <Button danger size="small">{t(CLEAR_LABEL_KEYS[which])}</Button>
-            </Popconfirm>
-          ))}
+          <Button onClick={refresh} loading={query.isFetching}>{t('intel.refresh')}</Button>
         </div>
         <div className="page-subtitle" style={{ marginBottom: 12 }}>
           {t('intel.libraries.iocs')}: {t('intel.libraries.count', { count: formatCount(data.libraries.iocs) })} · {t('intel.libraries.allowlist')}: {t('intel.libraries.count', { count: formatCount(data.libraries.allowlist) })} · {t('intel.libraries.geoip')}: {t('intel.libraries.count', { count: formatCount(data.libraries.geoip) })} · {t('intel.libraries.mmdb')}: {t('intel.libraries.mmdbCount', { count: formatCount(data.libraries.mmdb) })}
@@ -366,39 +318,9 @@ export default function Intel() {
   return (
     <>
       <Card title={t('intel.title')} extra={<span className="page-subtitle">{t('intel.subtitle')}</span>}>
+        {libraryAlert}
         {body}
       </Card>
-      <Modal
-        open={importKind !== null}
-        title={importKind ? t(IMPORT_TITLE_KEYS[importKind]) : ''}
-        onCancel={() => setImportKind(null)}
-        onOk={submitImport}
-        confirmLoading={submitting}
-        okText={t('intel.import.submit')}
-        cancelText={t('intel.import.cancel')}
-        width={640}
-      >
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8 }}>
-          <span>{t('intel.import.mode')}</span>
-          <Select
-            value={importMode}
-            onChange={(value) => setImportMode(value as IntelImportMode)}
-            options={[
-              { value: 'append', label: t('intel.import.mode.append') },
-              { value: 'replace', label: t('intel.import.mode.replace') },
-            ]}
-            style={{ width: 140 }}
-            aria-label={t('intel.import.mode')}
-          />
-        </div>
-        <Input.TextArea
-          value={importText}
-          onChange={(event) => setImportText(event.target.value)}
-          rows={10}
-          placeholder={importKind ? t(IMPORT_PLACEHOLDER_KEYS[importKind]) : ''}
-          aria-label={importKind ? t(IMPORT_TITLE_KEYS[importKind]) : ''}
-        />
-      </Modal>
       <Modal
         open={verdictTarget !== null}
         title={t('intel.verdict.title')}

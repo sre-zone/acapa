@@ -34,11 +34,6 @@ import (
 	"github.com/sre-zone/acapa/internal/store"
 )
 
-type intelImportRequest struct {
-	Text string `json:"text"`
-	Mode string `json:"mode"`
-}
-
 type intelVerdictRequest struct {
 	Kind    string `json:"kind"`
 	Value   string `json:"value"`
@@ -87,136 +82,9 @@ func (a *API) intelReport(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, report)
 }
 
-func (a *API) importIntel(w http.ResponseWriter, r *http.Request, which string) {
-	var req intelImportRequest
-	if apiErr := decodeIntelBody(w, r, &req); apiErr != nil {
-		writeError(w, r, apiErr)
-		return
-	}
-	text := strings.TrimSpace(req.Text)
-	if text == "" {
-		writeError(w, r, badRequest("text is required"))
-		return
-	}
-	mode := strings.ToLower(strings.TrimSpace(req.Mode))
-	if mode == "" {
-		mode = "append"
-	}
-	if mode != "append" && mode != "replace" {
-		writeError(w, r, badRequest("invalid mode %q: want append or replace", req.Mode))
-		return
-	}
-	var (
-		res model.IntelImportResult
-		err error
-	)
-	switch which {
-	case "iocs":
-		entries, skipped := intel.ParseList(text)
-		if len(entries) == 0 {
-			writeError(w, r, badRequest("no valid indicators found (skipped %d lines)", skipped))
-			return
-		}
-		res, err = a.store.ImportIocs(r.Context(), text, mode)
-	case "allowlist":
-		entries, skipped := intel.ParseList(text)
-		if len(entries) == 0 {
-			writeError(w, r, badRequest("no valid allowlist entries found (skipped %d lines)", skipped))
-			return
-		}
-		res, err = a.store.ImportAllowlist(r.Context(), text, mode)
-	case "geoip":
-		entries, skipped := intel.ParseGeoIP(text)
-		if len(entries) == 0 {
-			writeError(w, r, badRequest("no valid geoip entries found (skipped %d lines)", skipped))
-			return
-		}
-		res, err = a.store.ImportGeoIP(r.Context(), text, mode)
-	}
-	if err != nil {
-		writeError(w, r, internal(err))
-		return
-	}
-	writeJSON(w, http.StatusOK, res)
-}
-
-func (a *API) importIntelIocs(w http.ResponseWriter, r *http.Request) {
-	a.importIntel(w, r, "iocs")
-}
-
-func (a *API) importIntelAllowlist(w http.ResponseWriter, r *http.Request) {
-	a.importIntel(w, r, "allowlist")
-}
-
-func (a *API) importIntelGeoIP(w http.ResponseWriter, r *http.Request) {
-	a.importIntel(w, r, "geoip")
-}
-
-const maxMMDBUploadBytes = 32 << 20
-
-func (a *API) importIntelMMDB(w http.ResponseWriter, r *http.Request) {
-	r.Body = http.MaxBytesReader(w, r.Body, maxMMDBUploadBytes)
-	data, err := io.ReadAll(r.Body)
-	if err != nil {
-		var maxErr *http.MaxBytesError
-		if errors.As(err, &maxErr) {
-			writeError(w, r, &Error{Status: http.StatusRequestEntityTooLarge, Code: "payload_too_large", Message: "MMDB file exceeds 32 MiB"})
-			return
-		}
-		writeError(w, r, badRequest("read MMDB file: %v", err))
-		return
-	}
-	if len(data) == 0 {
-		writeError(w, r, badRequest("MMDB file is required"))
-		return
-	}
-	filename := strings.TrimSpace(queryText(r, "filename"))
-	if filename == "" {
-		filename = "import.mmdb"
-	}
-	if len(filename) > 255 {
-		writeError(w, r, badRequest("filename is longer than 255 bytes"))
-		return
-	}
-	if _, err := intel.ParseMMDB(data); err != nil {
-		writeError(w, r, badRequest("invalid MMDB file: %v", err))
-		return
-	}
-	res, err := a.store.ImportMMDB(r.Context(), filename, data)
-	if err != nil {
-		writeError(w, r, internal(err))
-		return
-	}
-	writeJSON(w, http.StatusOK, res)
-}
-
-func (a *API) clearIntel(w http.ResponseWriter, r *http.Request, which string) {
-	var err error
-	switch which {
-	case "iocs":
-		err = a.store.ClearIocs(r.Context())
-	case "allowlist":
-		err = a.store.ClearAllowlist(r.Context())
-	case "geoip":
-		err = a.store.ClearGeoIP(r.Context())
-	}
-	if err != nil {
-		writeError(w, r, internal(err))
-		return
-	}
-	writeJSON(w, http.StatusOK, model.IntelImportResult{})
-}
-
-func (a *API) clearIntelIocs(w http.ResponseWriter, r *http.Request) {
-	a.clearIntel(w, r, "iocs")
-}
-
-func (a *API) clearIntelAllowlist(w http.ResponseWriter, r *http.Request) {
-	a.clearIntel(w, r, "allowlist")
-}
-
-func (a *API) clearIntelGeoIP(w http.ResponseWriter, r *http.Request) {
-	a.clearIntel(w, r, "geoip")
+// intelLibraries says where the threat intel libraries were read from at start-up and what became of each.
+func (a *API) intelLibraries(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, a.store.IntelLibraryStatus())
 }
 
 func (a *API) setIntelVerdict(w http.ResponseWriter, r *http.Request) {

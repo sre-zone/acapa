@@ -354,10 +354,7 @@ func (s *Store) HostStats(ctx context.Context, captureID int64, limit int) (mode
 	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM capture_hosts WHERE capture_id = ?`, captureID).Scan(&out.Total); err != nil {
 		return out, fmt.Errorf("count hosts of capture %d: %w", captureID, err)
 	}
-	geo, err := s.geoDB(ctx)
-	if err != nil {
-		return out, err
-	}
+	geo := s.libraries().Geo
 	rows, err := s.db.QueryContext(ctx, `SELECT ip, packets, bytes, packets_tx, bytes_tx, packets_rx, bytes_rx, ttl, first_ts_ns, last_ts_ns
 		FROM capture_hosts WHERE capture_id = ? ORDER BY bytes DESC, ip ASC LIMIT ?`, captureID, limit)
 	if err != nil {

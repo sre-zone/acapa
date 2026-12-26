@@ -37,6 +37,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/sre-zone/acapa/internal/intel"
 	"modernc.org/sqlite"
 )
 
@@ -141,6 +142,9 @@ var ErrNotFound = errors.New("not found")
 
 type Store struct {
 	db *sql.DB
+	// The threat intel libraries, read once from the library directory and shared by every capture's reports.
+	intelMu sync.RWMutex
+	intel   intel.Libraries
 }
 
 // Open opens the SQLite database at path, creating the file and its parent directory when missing, then applies migrations.

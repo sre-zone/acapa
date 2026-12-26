@@ -2439,3 +2439,20 @@ TCP 异常以方向流 `(src_ip, src_port, dst_ip, dst_port)` 为状态单位，
 - 前端（HTTP 事务页）：响应头形式的预览在一行内以“ · ”分隔显示，悬停用 Tooltip 逐行完整展示（最宽 640 px，等宽字体）。响应体形式的预览不变。
 - 测试：`internal/http1` 覆盖不完整的二进制 / 文本响应体的预览与 `Head`；`internal/store` 覆盖只有响应头的响应以响应头为预览；Vitest 覆盖单行形式与响应头预览的判定；Playwright 的采样抓包用例增加转义预览、响应头预览与悬停内容的断言。
 - 结果：§17.55 那份抓包的 1962 个不完整响应都显示响应头预览，悬停可读到 `Server`、`Date`、`Content-Length`、`ETag`、`x-oss-request-id` 等全部头部。
+
+### 17.57 威胁情报库改为启动时从目录加载
+
+背景：威胁情报页靠“导入 IoC 库 / 白名单 / GeoIP”“导入 MMDB”和三个“清空”按钮维护本地库，库保存在数据库的 `intel_iocs`、`intel_allowlist`、`intel_geo`、`intel_mmdb` 表里，每次出报告都从库里读出并重新解析。用户要求不在前端维护这些库，改为后端启动时全局加载 `bin/data/lib/` 下的库文件；文件不存在、加载失败或为空时，页面提示“xx 库为空”并给出下载地址。**移除 6 个导入 / 清空接口，新增 1 个只读接口；`GET /captures/{id}/intel` 的响应结构不变**；无鉴权。
+
+- 库目录：数据目录下的 `lib/`（`Config.LibDir()`，按 `bin/acapa serve` 的启动方式即 `bin/data/lib/`），启动时自动创建。acapa 启动时读一次，所有抓包的情报报告和主机归属共用；增删或替换文件后需要重启。每个库的结果写一行日志（`intel: library read` / `library not available`）。
+- 文件（`internal/intel/library.go` 的 `LoadDir`）：
+  - `*.mmdb`：MaxMind 库，按内容（`database_type`）区分国家库和 ASN 库，改名也可以；同一种有多个时取文件名序在前的。
+  - `allowlist*`：白名单；`geoip*`：自定义网段归属（`cidr,国家,国家代码,ASN,组织`），优先于 MMDB。两者可选，没有时不提示。
+  - 其余文件都算 IoC 库，多个文件累加、去重。隐藏文件、子目录和 `.md` 不读。
+- IoC 库格式：`https://cybercrime-tracker.net/all.php` 返回纯文本，每行一个 `主机[:端口]/路径`，不带协议。原来的列表解析会把这样的行当成文件名，永远匹配不上，所以 `intel.ParseList` 增加对它的识别：主机（IP 或域名）作为指标，`http://` 和 `https://` 两种形式的目标各作为一条 URL 指标；路径保留大小写。带协议的 URL、同一行多个指标保持原有读法。实测该列表 22,700 行、15,893 个主机，去重后 60,851 条指标。
+- 状态：每个库为 `ready`、`missing`（没有文件）、`empty`（文件里没有条目）或 `invalid`（文件读不了或解析失败，`error` 指明文件和原因，例如把网页或二进制文件存成了库文件、MMDB 损坏）。
+- 存储：`Store` 持有启动时载入的 `intel.Libraries`（IoC / 白名单匹配器、GeoDB 与计数），`IntelReport` 和主机归属直接使用，不再每次从数据库读取和解析 MMDB。库文件不存在不影响启动。旧版本导入到数据库 `intel_*` 表的内容不再读取，表本身保持不动。
+- API：移除 `POST` / `DELETE /api/v1/intel/iocs`、`/intel/allowlist`、`/intel/geoip` 与 `POST /api/v1/intel/mmdb`（现为 404）；新增 `GET /api/v1/intel/libraries`，返回库目录的绝对路径和每个库的 `name`、`state`、`files`、`entries`、`error`、`built_at`（MMDB 构建时间）。
+- 前端（威胁情报页）：去掉导入、上传 MMDB、清空按钮和导入对话框；新增 `GET /api/v1/intel/libraries` 查询，国家库、ASN 库、IoC 库任一不是 `ready` 时，页面顶部给出警告“以下威胁情报库为空：…”，正文列出库目录的绝对路径、每个库的下载地址（国家库与 ASN 库为 Loyalsoldier geoip 的两个 mmdb，IoC 库为 cybercrime-tracker 的 `all.php`，并注明文件名不限），加载失败的库附上原因。库状态加载失败时给出错误提示。“刷新”同时刷新指标和库状态。
+- 测试：`internal/intel` 覆盖 `主机/路径` 行的解析、目录加载（各种库就绪、说明文件被忽略）和不可用库的状态（空文件、损坏的 MMDB、空列表、网页、二进制文件）；`internal/store` 与 `internal/api` 的情报测试改为从目录加载，并覆盖库状态接口与旧接口 404；`cmd` 覆盖启动时读取库、创建 `lib/` 与损坏文件的报告；`internal/config` 覆盖 `LibDir()`；Vitest 覆盖库标签、下载地址和需要提示的库；Playwright 在服务启动前写入库文件，原用例改名为“score indicators with the IoC library, allowlist and GeoIP read at start-up”，新增“warn about missing threat intel libraries and say where to get them”（另起一个库目录里只有损坏文件的服务，核对提示文字、目录路径、三个下载地址与按钮已移除）。
+- 结果：用 Loyalsoldier 的 `GeoLite2-Country.mmdb`（3.4 MB）、`GeoLite2-ASN.mmdb`（9.1 MB）和真实的 `all.php` 启动，三个库共约 107 ms 读入；情报报告与主机清单的归属正确，例如 `183.36.31.73` → China / AS4134 Chinanet，请求耗时与改动前持平。

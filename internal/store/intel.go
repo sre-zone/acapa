@@ -24,12 +24,9 @@ package store
 
 import (
 	"context"
-	"crypto/sha256"
 	"database/sql"
-	"encoding/hex"
 	"fmt"
 	"net"
-	"net/netip"
 	"net/url"
 	"sort"
 	"strings"
@@ -39,284 +36,39 @@ import (
 	"github.com/sre-zone/acapa/internal/model"
 )
 
-func normalizeImportMode(mode string) (string, error) {
-	mode = strings.ToLower(strings.TrimSpace(mode))
-	if mode == "" {
-		mode = "append"
-	}
-	if mode != "append" && mode != "replace" {
-		return "", fmt.Errorf("invalid import mode %q: want append or replace", mode)
-	}
-	return mode, nil
+// LoadIntelLibraries reads the libraries in dir once and keeps them for the reports of every capture.
+func (s *Store) LoadIntelLibraries(dir string) []intel.LibraryState {
+	libs := intel.LoadDir(dir)
+	s.intelMu.Lock()
+	s.intel = libs
+	s.intelMu.Unlock()
+	return libs.States
 }
 
-func (s *Store) importList(ctx context.Context, table string, entries []intel.IoCInput, skipped int, mode string) (model.IntelImportResult, error) {
-	mode, err := normalizeImportMode(mode)
-	if err != nil {
-		return model.IntelImportResult{}, err
-	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return model.IntelImportResult{}, fmt.Errorf("begin import into %s: %w", table, err)
-	}
-	defer tx.Rollback()
-	if mode == "replace" {
-		if _, err := tx.ExecContext(ctx, `DELETE FROM `+table); err != nil {
-			return model.IntelImportResult{}, fmt.Errorf("clear %s: %w", table, err)
+// libraries are the ones read from the library directory.
+func (s *Store) libraries() intel.Libraries {
+	s.intelMu.RLock()
+	defer s.intelMu.RUnlock()
+	return s.intel
+}
+
+// IntelLibraryStatus says where the libraries were read from and what became of each.
+func (s *Store) IntelLibraryStatus() model.IntelLibraryStatus {
+	libs := s.libraries()
+	out := model.IntelLibraryStatus{Dir: libs.Dir, Libraries: make([]model.IntelLibraryState, 0, len(libs.States))}
+	for _, state := range libs.States {
+		item := model.IntelLibraryState{
+			Name: state.Name, State: state.State, Files: state.Files, Entries: state.Entries, Error: state.Error,
 		}
-	}
-	stmt, err := tx.PrepareContext(ctx, `INSERT INTO `+table+` (kind, value, note, created_at) VALUES (?, ?, '', ?)`)
-	if err != nil {
-		return model.IntelImportResult{}, fmt.Errorf("prepare %s insert: %w", table, err)
-	}
-	now := time.Now().UTC().Format(time.RFC3339Nano)
-	for _, entry := range entries {
-		if _, err := stmt.ExecContext(ctx, entry.Kind, entry.Value, now); err != nil {
-			stmt.Close()
-			return model.IntelImportResult{}, fmt.Errorf("insert into %s: %w", table, err)
+		if item.Files == nil {
+			item.Files = []string{}
 		}
-	}
-	stmt.Close()
-	var total int64
-	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM `+table).Scan(&total); err != nil {
-		return model.IntelImportResult{}, fmt.Errorf("count %s: %w", table, err)
-	}
-	if err := tx.Commit(); err != nil {
-		return model.IntelImportResult{}, fmt.Errorf("commit import into %s: %w", table, err)
-	}
-	return model.IntelImportResult{Imported: int64(len(entries)), Skipped: int64(skipped), Total: total}, nil
-}
-
-// ImportIocs imports a local indicator list (append or replace) into the global IoC library.
-func (s *Store) ImportIocs(ctx context.Context, text, mode string) (model.IntelImportResult, error) {
-	entries, skipped := intel.ParseList(text)
-	return s.importList(ctx, "intel_iocs", entries, skipped, mode)
-}
-
-// ImportAllowlist imports a local allowlist (append or replace) into the global allowlist.
-func (s *Store) ImportAllowlist(ctx context.Context, text, mode string) (model.IntelImportResult, error) {
-	entries, skipped := intel.ParseList(text)
-	return s.importList(ctx, "intel_allowlist", entries, skipped, mode)
-}
-
-// ImportGeoIP imports CIDR/ASN geo entries (append or replace) into the global GeoIP table.
-func (s *Store) ImportGeoIP(ctx context.Context, text, mode string) (model.IntelImportResult, error) {
-	entries, skipped := intel.ParseGeoIP(text)
-	mode, err := normalizeImportMode(mode)
-	if err != nil {
-		return model.IntelImportResult{}, err
-	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return model.IntelImportResult{}, fmt.Errorf("begin geo import: %w", err)
-	}
-	defer tx.Rollback()
-	if mode == "replace" {
-		if _, err := tx.ExecContext(ctx, `DELETE FROM intel_geo`); err != nil {
-			return model.IntelImportResult{}, fmt.Errorf("clear intel_geo: %w", err)
+		if !state.BuiltAt.IsZero() {
+			item.BuiltAt = nanoPtr(state.BuiltAt.UnixNano())
 		}
+		out.Libraries = append(out.Libraries, item)
 	}
-	stmt, err := tx.PrepareContext(ctx, `INSERT INTO intel_geo (cidr, country, country_code, asn, org, created_at) VALUES (?, ?, ?, ?, ?, ?)`)
-	if err != nil {
-		return model.IntelImportResult{}, fmt.Errorf("prepare intel_geo insert: %w", err)
-	}
-	now := time.Now().UTC().Format(time.RFC3339Nano)
-	for _, entry := range entries {
-		if _, err := stmt.ExecContext(ctx, entry.Prefix.String(), entry.Country, entry.CountryCode, entry.ASN, entry.Org, now); err != nil {
-			stmt.Close()
-			return model.IntelImportResult{}, fmt.Errorf("insert intel_geo: %w", err)
-		}
-	}
-	stmt.Close()
-	var total int64
-	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM intel_geo`).Scan(&total); err != nil {
-		return model.IntelImportResult{}, fmt.Errorf("count intel_geo: %w", err)
-	}
-	if err := tx.Commit(); err != nil {
-		return model.IntelImportResult{}, fmt.Errorf("commit geo import: %w", err)
-	}
-	return model.IntelImportResult{Imported: int64(len(entries)), Skipped: int64(skipped), Total: total}, nil
-}
-
-// ImportMMDB validates and stores a MaxMind DB (country or ASN) binary, replacing the same database kind.
-func (s *Store) ImportMMDB(ctx context.Context, filename string, data []byte) (model.IntelImportResult, error) {
-	db, err := intel.ParseMMDB(data)
-	if err != nil {
-		return model.IntelImportResult{}, fmt.Errorf("invalid MMDB: %w", err)
-	}
-	filename = strings.TrimSpace(filename)
-	if filename == "" {
-		filename = "import.mmdb"
-	}
-	if len(filename) > 255 {
-		return model.IntelImportResult{}, fmt.Errorf("MMDB filename is longer than 255 bytes")
-	}
-	meta := db.Metadata()
-	sum := sha256.Sum256(data)
-	now := time.Now().UTC().Format(time.RFC3339Nano)
-	if _, err := s.db.ExecContext(ctx, `INSERT INTO intel_mmdb (kind, filename, sha256, database_type, build_epoch, imported_at, data)
-		VALUES (?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT(kind) DO UPDATE SET
-			filename = excluded.filename, sha256 = excluded.sha256, database_type = excluded.database_type,
-			build_epoch = excluded.build_epoch, imported_at = excluded.imported_at, data = excluded.data`,
-		db.Kind(), filename, hex.EncodeToString(sum[:]), meta.DatabaseType, int64(meta.BuildEpoch), now, data); err != nil {
-		return model.IntelImportResult{}, fmt.Errorf("save intel mmdb: %w", err)
-	}
-	var total int64
-	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM intel_mmdb`).Scan(&total); err != nil {
-		return model.IntelImportResult{}, fmt.Errorf("count intel_mmdb: %w", err)
-	}
-	return model.IntelImportResult{Imported: 1, Skipped: 0, Total: total}, nil
-}
-
-// ClearIocs removes all entries from the global IoC library.
-func (s *Store) ClearIocs(ctx context.Context) error {
-	if _, err := s.db.ExecContext(ctx, `DELETE FROM intel_iocs`); err != nil {
-		return fmt.Errorf("clear intel_iocs: %w", err)
-	}
-	return nil
-}
-
-// ClearAllowlist removes all entries from the global allowlist.
-func (s *Store) ClearAllowlist(ctx context.Context) error {
-	if _, err := s.db.ExecContext(ctx, `DELETE FROM intel_allowlist`); err != nil {
-		return fmt.Errorf("clear intel_allowlist: %w", err)
-	}
-	return nil
-}
-
-// ClearGeoIP removes all CSV GeoIP entries and imported MMDB databases.
-func (s *Store) ClearGeoIP(ctx context.Context) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("begin clear geoip: %w", err)
-	}
-	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, `DELETE FROM intel_geo`); err != nil {
-		return fmt.Errorf("clear intel_geo: %w", err)
-	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM intel_mmdb`); err != nil {
-		return fmt.Errorf("clear intel_mmdb: %w", err)
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit clear geoip: %w", err)
-	}
-	return nil
-}
-
-func (s *Store) loadIoCList(ctx context.Context, table string) ([]intel.IoCInput, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT kind, value FROM `+table+` ORDER BY id`)
-	if err != nil {
-		return nil, fmt.Errorf("query %s: %w", table, err)
-	}
-	defer rows.Close()
-	var out []intel.IoCInput
-	for rows.Next() {
-		var e intel.IoCInput
-		if err := rows.Scan(&e.Kind, &e.Value); err != nil {
-			return nil, fmt.Errorf("scan %s: %w", table, err)
-		}
-		out = append(out, e)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("query %s: %w", table, err)
-	}
-	return out, nil
-}
-
-func (s *Store) loadGeoEntries(ctx context.Context) ([]intel.GeoEntry, error) {
-	geoRows, err := s.db.QueryContext(ctx, `SELECT cidr, country, country_code, asn, org FROM intel_geo ORDER BY id`)
-	if err != nil {
-		return nil, fmt.Errorf("query intel_geo: %w", err)
-	}
-	defer geoRows.Close()
-	var geoEntries []intel.GeoEntry
-	for geoRows.Next() {
-		var cidr, country, code, asn, org string
-		if err := geoRows.Scan(&cidr, &country, &code, &asn, &org); err != nil {
-			return nil, fmt.Errorf("scan intel_geo: %w", err)
-		}
-		prefix, err := parsePrefixText(cidr)
-		if err != nil {
-			continue
-		}
-		geoEntries = append(geoEntries, intel.GeoEntry{Prefix: prefix, Country: country, CountryCode: code, ASN: asn, Org: org})
-	}
-	if err := geoRows.Err(); err != nil {
-		return nil, fmt.Errorf("query intel_geo: %w", err)
-	}
-	return geoEntries, nil
-}
-
-func (s *Store) loadMMDBs(ctx context.Context) (*intel.MMDB, *intel.MMDB, int64, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT kind, data FROM intel_mmdb ORDER BY kind`)
-	if err != nil {
-		return nil, nil, 0, fmt.Errorf("query intel_mmdb: %w", err)
-	}
-	defer rows.Close()
-	var country, asn *intel.MMDB
-	var count int64
-	for rows.Next() {
-		var kind string
-		var data []byte
-		if err := rows.Scan(&kind, &data); err != nil {
-			return nil, nil, 0, fmt.Errorf("scan intel_mmdb: %w", err)
-		}
-		db, err := intel.ParseMMDB(data)
-		if err != nil {
-			return nil, nil, 0, fmt.Errorf("parse stored intel_mmdb %s: %w", kind, err)
-		}
-		switch kind {
-		case "asn":
-			asn = db
-		default:
-			country = db
-		}
-		count++
-	}
-	if err := rows.Err(); err != nil {
-		return nil, nil, 0, fmt.Errorf("query intel_mmdb: %w", err)
-	}
-	return country, asn, count, nil
-}
-
-func (s *Store) loadGeoDB(ctx context.Context) (intel.GeoDB, int64, int64, error) {
-	geoEntries, err := s.loadGeoEntries(ctx)
-	if err != nil {
-		return intel.GeoDB{}, 0, 0, err
-	}
-	country, asn, count, err := s.loadMMDBs(ctx)
-	if err != nil {
-		return intel.GeoDB{}, 0, 0, err
-	}
-	return intel.NewGeoDB(geoEntries).WithMMDB(country, asn), int64(len(geoEntries)), count, nil
-}
-
-func (s *Store) loadIntelLists(ctx context.Context) ([]intel.IoCInput, []intel.IoCInput, intel.GeoDB, model.IntelLibraries, error) {
-	var libs model.IntelLibraries
-	iocs, err := s.loadIoCList(ctx, "intel_iocs")
-	if err != nil {
-		return nil, nil, intel.GeoDB{}, libs, err
-	}
-	allow, err := s.loadIoCList(ctx, "intel_allowlist")
-	if err != nil {
-		return nil, nil, intel.GeoDB{}, libs, err
-	}
-	geo, geoCount, mmdbCount, err := s.loadGeoDB(ctx)
-	if err != nil {
-		return nil, nil, intel.GeoDB{}, libs, err
-	}
-	libs = model.IntelLibraries{IoCs: int64(len(iocs)), Allowlist: int64(len(allow)), GeoIP: geoCount, MMDB: mmdbCount}
-	return iocs, allow, geo, libs, nil
-}
-
-func (s *Store) geoDB(ctx context.Context) (intel.GeoDB, error) {
-	geo, _, _, err := s.loadGeoDB(ctx)
-	return geo, err
-}
-
-func parsePrefixText(raw string) (netip.Prefix, error) {
-	return netip.ParsePrefix(strings.TrimSpace(raw))
+	return out
 }
 
 type intelEntry struct {
@@ -498,17 +250,13 @@ func (s *Store) IntelReport(ctx context.Context, captureID int64, kind, level, q
 	if _, err := s.GetCapture(ctx, captureID); err != nil {
 		return out, err
 	}
-	iocs, allow, geo, libs, err := s.loadIntelLists(ctx)
-	if err != nil {
-		return out, err
-	}
-	out.Libraries = libs
+	libs := s.libraries()
+	out.Libraries = model.IntelLibraries{IoCs: libs.Counts.IoCs, Allowlist: libs.Counts.Allowlist, GeoIP: libs.Counts.GeoIP, MMDB: libs.Counts.MMDB}
+	iocMatcher, allowMatcher, geo := libs.IoCs, libs.Allowlist, libs.Geo
 	verdicts, err := s.loadIntelVerdicts(ctx, captureID)
 	if err != nil {
 		return out, err
 	}
-	iocMatcher := intel.NewMatcher(iocs)
-	allowMatcher := intel.NewMatcher(allow)
 	dec, err := s.captureAnalysis(ctx, captureID)
 	if err != nil {
 		return out, err

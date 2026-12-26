@@ -57,9 +57,7 @@ func TestIntelReportDecryptedFlowHTTP(t *testing.T) {
 	if err := s.FinishCapture(ctx, c.ID, model.StatusCompleted, ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.ImportIocs(ctx, "https://tls.example/secret\nhttp://abs.example/from-proxy\n", "replace"); err != nil {
-		t.Fatal(err)
-	}
+	loadIntelLib(t, s, nil, "iocs.txt", "https://tls.example/secret\nhttp://abs.example/from-proxy\n")
 	report, err := s.IntelReport(ctx, c.ID, "", "", "", 100, 0)
 	if err != nil {
 		t.Fatal(err)

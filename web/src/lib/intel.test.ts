@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import type { IntelIndicator } from '../api/types';
+import type { IntelIndicator, IntelLibraryState } from '../api/types';
 import {
+  INTEL_LIBRARY_DOWNLOADS,
   indicatorGeoText,
+  intelLibraryIssues,
+  intelLibraryLabel,
   intelKindColor,
   intelKindLabel,
   intelKindOptions,
@@ -65,3 +68,34 @@ describe('intel helpers', () => {
     expect(indicatorGeoText({ ...indicator, country: '', asn: '', org: '' })).toBe('—');
   });
 });
+
+describe('threat intel library prompts', () => {
+  const library = (name: IntelLibraryState['name'], state: IntelLibraryState['state']): IntelLibraryState => ({
+    name, state, files: [], entries: 0, error: '', built_at: null,
+  });
+
+  it('names the libraries the page needs and where their files come from', () => {
+    expect(intelLibraryLabel('country')).toBe('GeoIP 国家库');
+    expect(intelLibraryLabel('asn', 'en')).toBe('GeoIP ASN database');
+    expect(intelLibraryLabel('ioc', 'en')).toBe('IoC library');
+    expect(INTEL_LIBRARY_DOWNLOADS.country).toEqual({
+      url: 'https://raw.githubusercontent.com/Loyalsoldier/geoip/release/GeoLite2-Country.mmdb',
+      filename: 'GeoLite2-Country.mmdb',
+    });
+    expect(INTEL_LIBRARY_DOWNLOADS.asn.url).toBe('https://raw.githubusercontent.com/Loyalsoldier/geoip/release/GeoLite2-ASN.mmdb');
+    expect(INTEL_LIBRARY_DOWNLOADS.ioc).toEqual({ url: 'https://cybercrime-tracker.net/all.php', filename: 'all.php' });
+  });
+
+  it('lists the needed libraries that are missing, empty or invalid, in a fixed order', () => {
+    const status = {
+      dir: '/opt/acapa/data/lib',
+      libraries: [library('ioc', 'ready'), library('country', 'empty'), library('asn', 'invalid'), library('allowlist', 'missing')],
+    };
+    const issues = intelLibraryIssues(status);
+    expect(issues.map((lib) => lib.name)).toEqual(['country', 'asn']);
+    // The allowlist and the GeoIP list are optional: nothing is asked for them.
+    expect(intelLibraryIssues({ dir: '', libraries: [library('allowlist', 'missing'), library('geoip', 'missing')] })).toEqual([]);
+    expect(intelLibraryIssues(undefined)).toEqual([]);
+  });
+});
+

@@ -25,12 +25,33 @@ package api
 import (
 	"context"
 	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/sre-zone/acapa/internal/model"
 	"github.com/sre-zone/acapa/internal/store"
 )
+
+// loadIntelLib writes the files given into a fresh library directory and has the store read it. A name and a content given
+// in pairs after the map add a text file.
+func loadIntelLib(t *testing.T, st *store.Store, files map[string][]byte, text ...string) {
+	t.Helper()
+	dir := t.TempDir()
+	for name, data := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := 0; i+1 < len(text); i += 2 {
+		if err := os.WriteFile(filepath.Join(dir, text[i]), []byte(text[i+1]), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	st.LoadIntelLibraries(dir)
+}
 
 func TestIntelEndpoints(t *testing.T) {
 	api, st := newTestAPI(t)
@@ -53,27 +74,14 @@ func TestIntelEndpoints(t *testing.T) {
 	if err := st.InsertBatch(ctx, c.ID, nil, nil, facts); err != nil {
 		t.Fatal(err)
 	}
+	loadIntelLib(t, st, nil,
+		"all.php", "evil.example\n8.8.8.8\n",
+		"allowlist.txt", "10.0.0.1\n",
+		"geoip.txt", "8.8.8.0/24,United States,US,AS15169,Google LLC\n")
 	h := api.Routes()
-	res := callJSON(t, h, http.MethodPost, "/api/v1/intel/iocs", `{"text":"evil.example\n8.8.8.8\n","mode":"replace"}`)
-	if res.status != http.StatusOK {
-		t.Fatalf("import iocs status = %d body=%v", res.status, res.body)
-	}
-	var imported model.IntelImportResult
-	decode(t, res, &imported)
-	if imported.Imported != 2 || imported.Total != 2 || imported.Skipped != 0 {
-		t.Errorf("import iocs = %+v", imported)
-	}
-	res = callJSON(t, h, http.MethodPost, "/api/v1/intel/allowlist", `{"text":"10.0.0.1\n","mode":"replace"}`)
-	if res.status != http.StatusOK {
-		t.Fatalf("import allowlist status = %d body=%v", res.status, res.body)
-	}
-	res = callJSON(t, h, http.MethodPost, "/api/v1/intel/geoip", `{"text":"8.8.8.0/24,United States,US,AS15169,Google LLC\n","mode":"replace"}`)
-	if res.status != http.StatusOK {
-		t.Fatalf("import geoip status = %d body=%v", res.status, res.body)
-	}
 
 	base := "/api/v1/captures/" + id(c.ID) + "/intel"
-	res = call(t, h, http.MethodGet, base+"?limit=50")
+	res := call(t, h, http.MethodGet, base+"?limit=50")
 	if res.status != http.StatusOK {
 		t.Fatalf("intel report status = %d body=%v", res.status, res.body)
 	}
@@ -101,27 +109,40 @@ func TestIntelEndpoints(t *testing.T) {
 	if report.Total != 1 || len(report.Items) != 1 || report.Items[0].Value != "evil.example" {
 		t.Errorf("filtered report = %+v", report)
 	}
-
 	wantError(t, call(t, h, http.MethodGet, "/api/v1/captures/999/intel"), http.StatusNotFound, "not_found")
-	wantError(t, call(t, h, http.MethodGet, "/api/v1/intel/iocs"), http.StatusMethodNotAllowed, "method_not_allowed")
-	wantError(t, callJSON(t, h, http.MethodPost, "/api/v1/intel/iocs", `{"text":""}`), http.StatusBadRequest, "bad_request")
-	wantError(t, callJSON(t, h, http.MethodPost, "/api/v1/intel/iocs", `{"text":"evil.example","mode":"nope"}`), http.StatusBadRequest, "bad_request")
-	wantError(t, callJSON(t, h, http.MethodPost, "/api/v1/intel/iocs", `{"text":"not valid !!"}`), http.StatusBadRequest, "bad_request")
 	wantError(t, call(t, h, http.MethodGet, base+"?limit=0"), http.StatusBadRequest, "bad_request")
 	wantError(t, call(t, h, http.MethodGet, base+"?kind=ip&limit=10&offset=bad"), http.StatusBadRequest, "bad_request")
 
-	if res := callJSON(t, h, http.MethodDelete, "/api/v1/intel/iocs", ""); res.status != http.StatusOK {
-		t.Fatalf("clear iocs status = %d body=%v", res.status, res.body)
+	res = call(t, h, http.MethodGet, "/api/v1/intel/libraries")
+	if res.status != http.StatusOK {
+		t.Fatalf("intel libraries status = %d body=%v", res.status, res.body)
 	}
-	if res := callJSON(t, h, http.MethodDelete, "/api/v1/intel/allowlist", ""); res.status != http.StatusOK {
-		t.Fatalf("clear allowlist status = %d body=%v", res.status, res.body)
+	var status model.IntelLibraryStatus
+	decode(t, res, &status)
+	if status.Dir == "" || len(status.Libraries) != 5 {
+		t.Fatalf("intel libraries = %+v", status)
 	}
-	if res := callJSON(t, h, http.MethodDelete, "/api/v1/intel/geoip", ""); res.status != http.StatusOK {
-		t.Fatalf("clear geoip status = %d body=%v", res.status, res.body)
+	for i, want := range []model.IntelLibraryState{
+		{Name: "country", State: "missing", Files: []string{}},
+		{Name: "asn", State: "missing", Files: []string{}},
+		{Name: "ioc", State: "ready", Files: []string{"all.php"}, Entries: 2},
+		{Name: "allowlist", State: "ready", Files: []string{"allowlist.txt"}, Entries: 1},
+		{Name: "geoip", State: "ready", Files: []string{"geoip.txt"}, Entries: 1},
+	} {
+		if got := status.Libraries[i]; got.Name != want.Name || got.State != want.State || strings.Join(got.Files, ",") != strings.Join(want.Files, ",") ||
+			got.Entries != want.Entries || got.Error != "" || got.BuiltAt != nil {
+			t.Errorf("library %d = %+v; want %+v", i, got, want)
+		}
 	}
-	res = call(t, h, http.MethodGet, base)
-	decode(t, res, &report)
-	if report.Libraries != (model.IntelLibraries{}) {
-		t.Errorf("libraries after clear = %+v", report.Libraries)
+	wantError(t, call(t, h, http.MethodPost, "/api/v1/intel/libraries"), http.StatusMethodNotAllowed, "method_not_allowed")
+
+	// A library comes from the library directory alone: the import endpoints are gone.
+	for _, req := range [][2]string{
+		{http.MethodPost, "/api/v1/intel/iocs"}, {http.MethodDelete, "/api/v1/intel/iocs"},
+		{http.MethodPost, "/api/v1/intel/allowlist"}, {http.MethodDelete, "/api/v1/intel/allowlist"},
+		{http.MethodPost, "/api/v1/intel/geoip"}, {http.MethodDelete, "/api/v1/intel/geoip"},
+		{http.MethodPost, "/api/v1/intel/mmdb"},
+	} {
+		wantError(t, call(t, h, req[0], req[1]), http.StatusNotFound, "not_found")
 	}
 }

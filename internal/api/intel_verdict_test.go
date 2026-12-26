@@ -53,9 +53,7 @@ func TestIntelVerdictEndpoint(t *testing.T) {
 	if err := st.InsertBatch(ctx, c.ID, nil, nil, facts); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.ImportAllowlist(ctx, "10.0.0.1\n", "replace"); err != nil {
-		t.Fatal(err)
-	}
+	loadIntelLib(t, st, nil, "allowlist.txt", "10.0.0.1\n")
 	h := api.Routes()
 	base := "/api/v1/captures/" + id(c.ID) + "/intel"
 	verdictURL := base + "/verdicts"

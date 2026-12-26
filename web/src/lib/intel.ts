@@ -1,4 +1,4 @@
-import type { IntelIndicator } from '../api/types';
+import type { IntelIndicator, IntelLibraryState, IntelLibraryStatus } from '../api/types';
 import { translate } from '../i18n/messages';
 import type { Lang, MessageKey } from '../i18n/messages';
 
@@ -128,3 +128,43 @@ export function indicatorGeoText(indicator: IntelIndicator): string {
   if (indicator.org) parts.push(indicator.org);
   return parts.filter(Boolean).join(' · ') || '—';
 }
+
+export const INTEL_REQUIRED_LIBRARIES = ['country', 'asn', 'ioc'] as const;
+
+type RequiredLibrary = (typeof INTEL_REQUIRED_LIBRARIES)[number];
+
+const LIBRARY_LABEL_KEYS: Record<RequiredLibrary, MessageKey> = {
+  country: 'intel.lib.country',
+  asn: 'intel.lib.asn',
+  ioc: 'intel.lib.ioc',
+};
+
+// INTEL_LIBRARY_DOWNLOADS is where the file of a library the threat intel page needs is downloaded from.
+export const INTEL_LIBRARY_DOWNLOADS: Record<RequiredLibrary, { url: string; filename: string }> = {
+  country: {
+    url: 'https://raw.githubusercontent.com/Loyalsoldier/geoip/release/GeoLite2-Country.mmdb',
+    filename: 'GeoLite2-Country.mmdb',
+  },
+  asn: {
+    url: 'https://raw.githubusercontent.com/Loyalsoldier/geoip/release/GeoLite2-ASN.mmdb',
+    filename: 'GeoLite2-ASN.mmdb',
+  },
+  ioc: { url: 'https://cybercrime-tracker.net/all.php', filename: 'all.php' },
+};
+
+export function intelLibraryLabel(name: string, lang: Lang = 'zh'): string {
+  const key = LIBRARY_LABEL_KEYS[name as RequiredLibrary];
+  return key ? translate(lang, key) : name;
+}
+
+// IntelLibraryIssue is a library the threat intel page needs and that holds nothing.
+export type IntelLibraryIssue = IntelLibraryState & { name: RequiredLibrary };
+
+// intelLibraryIssues lists, in a fixed order, the libraries the threat intel page needs that hold nothing.
+export function intelLibraryIssues(status: IntelLibraryStatus | undefined): IntelLibraryIssue[] {
+  return INTEL_REQUIRED_LIBRARIES.flatMap((name) => {
+    const library = status?.libraries.find((item) => item.name === name);
+    return library && library.state !== 'ready' ? [library as IntelLibraryIssue] : [];
+  });
+}
+

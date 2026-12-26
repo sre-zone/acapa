@@ -23,6 +23,7 @@ package cmd
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"log/slog"
 	"net"
@@ -37,6 +38,7 @@ import (
 	"github.com/sre-zone/acapa/internal/config"
 	"github.com/sre-zone/acapa/internal/ingest"
 	"github.com/sre-zone/acapa/internal/store"
+	"github.com/sre-zone/acapa/internal/testpackets"
 )
 
 func TestMain(m *testing.M) {
@@ -159,7 +161,7 @@ func TestServeCommandRunsUntilCancelled(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "acapa.db")); err != nil {
 		t.Errorf("database file was not created in the data directory: %v", err)
 	}
-	for _, name := range []string{"uploads", "tmp"} {
+	for _, name := range []string{"uploads", "tmp", "lib"} {
 		if info, err := os.Stat(filepath.Join(dir, name)); err != nil || !info.IsDir() {
 			t.Errorf("directory %s was not created in the data directory: %v", name, err)
 		}
@@ -173,5 +175,80 @@ func TestServeCommandRunsUntilCancelled(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("runServe did not return after cancellation")
+	}
+}
+
+func TestServeLoadsIntelLibrariesOnStartup(t *testing.T) {
+	addr := freeAddr(t)
+	dir := t.TempDir()
+	lib := filepath.Join(dir, "lib")
+	if err := os.MkdirAll(lib, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	country := testpackets.BuildMMDB(4, "GeoLite2-Country", []testpackets.MMDBEntry{{
+		Prefix: "203.0.113.0/24",
+		Value:  map[string]any{"country": map[string]any{"iso_code": "US", "names": map[string]any{"en": "United States"}}},
+	}})
+	for name, data := range map[string][]byte{
+		"GeoLite2-Country.mmdb": country,
+		"all.php":               []byte("achillharpfestival.ie/wp-content/plugins/dbzytgojke/mail.php\n"),
+		"GeoLite2-ASN.mmdb":     []byte("damaged"),
+	} {
+		if err := os.WriteFile(filepath.Join(lib, name), data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := serveCmd.Flags().Set("addr", addr); err != nil {
+		t.Fatal(err)
+	}
+	if err := serveCmd.Flags().Set("data-dir", dir); err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- runServe(ctx, config.New(), serveCmd.Flags(), "") }()
+
+	base := "http://" + addr
+	var resp *http.Response
+	var err error
+	for i := 0; i < 200; i++ {
+		resp, err = http.Get(base + "/api/v1/intel/libraries")
+		if err == nil {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if err != nil {
+		t.Fatalf("acapa serve did not answer at %s: %v", base, err)
+	}
+	var status struct {
+		Dir       string `json:"dir"`
+		Libraries []struct {
+			Name    string   `json:"name"`
+			State   string   `json:"state"`
+			Files   []string `json:"files"`
+			Entries int64    `json:"entries"`
+			Error   string   `json:"error"`
+		} `json:"libraries"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&status); err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	want := map[string]string{"country": "ready", "asn": "invalid", "ioc": "ready", "allowlist": "missing", "geoip": "missing"}
+	entries := map[string]int64{}
+	for _, state := range status.Libraries {
+		if want[state.Name] != state.State {
+			t.Errorf("library %s = %s (%q); want %s", state.Name, state.State, state.Error, want[state.Name])
+		}
+		entries[state.Name] = state.Entries
+	}
+	if status.Dir != lib {
+		t.Errorf("libraries were read from %q; want %q", status.Dir, lib)
+	}
+	if entries["ioc"] != 3 {
+		t.Errorf("IoC library holds %d indicators; want the host and the two URLs of the list line", entries["ioc"])
 	}
 }

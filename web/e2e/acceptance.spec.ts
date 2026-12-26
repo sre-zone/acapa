@@ -1,6 +1,10 @@
+import { execFileSync, spawn } from 'node:child_process';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
-import { buildBeaconPcap, buildCredsPcap, buildDemoPcap, buildSnoopPcap, buildDSBChaChaPcapng, buildExtendedPcap, buildExtraProtocolsPcap, buildFlowsPcap, buildHostsPcap, buildHTTP2Pcap, buildMMDBASN, buildMMDBCountry, buildProtocolsPcap, buildSampledHTTPPcap, buildSecurityPcap, buildTLSDecryptPcap, buildTLSHTTP1ForensicsPcap, buildTLSHTTP1GzipPcap, buildTLSCryptoPcap, buildTLSPcap, withDamagedBytes, HTTP2_KEYLOG, TLS_DECRYPT_KEYLOG, TLS_HTTP1_FORENSICS_KEYLOG, TLS_HTTP1_GZIP_KEYLOG } from './fixtures';
+import { buildBeaconPcap, buildCredsPcap, buildDemoPcap, buildSnoopPcap, buildDSBChaChaPcapng, buildExtendedPcap, buildExtraProtocolsPcap, buildFlowsPcap, buildHostsPcap, buildHTTP2Pcap, buildProtocolsPcap, buildSampledHTTPPcap, buildSecurityPcap, buildTLSDecryptPcap, buildTLSHTTP1ForensicsPcap, buildTLSHTTP1GzipPcap, buildTLSCryptoPcap, buildTLSPcap, withDamagedBytes, HTTP2_KEYLOG, TLS_DECRYPT_KEYLOG, TLS_HTTP1_FORENSICS_KEYLOG, TLS_HTTP1_GZIP_KEYLOG } from './fixtures';
 
 test('upload, browse, link tree and hex, and delete a capture', async ({ page }) => {
   await page.goto('/');
@@ -1922,7 +1926,7 @@ test('extract protocol credentials and TFTP files', async ({ page }) => {
   await expect(secCard).toContainText('可疑文件传输');
 });
 
-test('score indicators with local IoC, allowlist and GeoIP', async ({ page }) => {
+test('score indicators with the IoC library, allowlist and GeoIP read at start-up', async ({ page }) => {
   await page.goto('/');
   await page.locator('input[type="file"]').setInputFiles({
     name: 'intel.pcap',
@@ -1941,38 +1945,17 @@ test('score indicators with local IoC, allowlist and GeoIP', async ({ page }) =>
   const card = page.locator('.ant-card', { hasText: '威胁情报' });
   await expect(card.locator('.ant-card-head-title', { hasText: '威胁情报' })).toBeVisible();
 
-  const importLibrary = async (button: string, text: string) => {
-    await card.getByRole('button', { name: button }).click();
-    const dialog = page.getByRole('dialog');
-    await expect(dialog).toBeVisible();
-    await dialog.locator('.ant-select').click();
-    await page.locator('.ant-select-item-option', { hasText: '替换' }).click();
-    await dialog.locator('textarea').fill(text);
-    await dialog.getByRole('button', { name: '导入', exact: true }).click();
-    await expect(dialog).toHaveCount(0);
-  };
-
-  await importLibrary('导入 GeoIP', '8.8.8.0/24,United States,US,AS15169,Google LLC');
-  await importLibrary('导入 IoC 库', 'example.com');
-  await importLibrary('导入白名单', '10.0.0.1');
-
+  // The libraries were read from the server's library directory when it started; the page no longer imports any.
+  await expect(card.locator('.ant-alert-warning')).toHaveCount(0);
+  await expect(card.getByRole('button', { name: /导入|清空/ })).toHaveCount(0);
   const rows = card.locator('.packet-table tbody tr.ant-table-row');
-  const mmdbInput = card.locator('input[type="file"]');
-  await mmdbInput.setInputFiles({
-    name: 'GeoLite2-Country.mmdb',
-    mimeType: 'application/octet-stream',
-    buffer: buildMMDBCountry(),
-  });
   const mmdbRow = rows.filter({ hasText: '93.184.216.34' });
   await expect(mmdbRow).toContainText('Testland');
-  await mmdbInput.setInputFiles({
-    name: 'GeoLite2-ASN.mmdb',
-    mimeType: 'application/octet-stream',
-    buffer: buildMMDBASN(),
-  });
   await expect(mmdbRow).toContainText('AS64512');
   await expect(mmdbRow).toContainText('MMDB Org');
   await expect(card).toContainText('MMDB 库: 2 个数据库');
+  // "example.com/panel/login.php" gives the host as an indicator and the resource as a URL under http and under https.
+  await expect(card).toContainText('本地 IoC 库: 3 条');
   await expect(rows).toHaveCount(6);
   const geoRow = rows.filter({ hasText: '8.8.8.8' });
   await expect(geoRow).toContainText('United States');
@@ -2009,6 +1992,52 @@ test('score indicators with local IoC, allowlist and GeoIP', async ({ page }) =>
   await expect(hostCard.locator('.packet-table')).toContainText('AS15169');
   await expect(hostCard.locator('.packet-table')).toContainText('Testland');
   await expect(hostCard.locator('.packet-table')).toContainText('MMDB Org');
+});
+
+test('warn about missing threat intel libraries and say where to get them', async ({ page }) => {
+  test.setTimeout(90_000);
+  // A server of its own, whose library directory holds one damaged file and nothing else.
+  const repo = fileURLToPath(new URL('../..', import.meta.url));
+  const dataDir = path.join(repo, 'web', '.e2e-data-nolib');
+  const binary = path.join(dataDir, 'acapa');
+  rmSync(dataDir, { recursive: true, force: true });
+  mkdirSync(path.join(dataDir, 'lib'), { recursive: true });
+  writeFileSync(path.join(dataDir, 'lib', 'GeoLite2-ASN.mmdb'), 'damaged');
+  execFileSync('go', ['build', '-o', binary, '.'], { cwd: repo });
+  const server = spawn(binary, ['serve', '--addr', '127.0.0.1:18081', '--data-dir', dataDir], { stdio: 'ignore' });
+  try {
+    await expect
+      .poll(async () => fetch('http://127.0.0.1:18081/api/v1/health').then((res) => res.status).catch(() => 0), { timeout: 30_000 })
+      .toBe(200);
+    await page.goto('http://127.0.0.1:18081/');
+    await page.locator('input[type="file"]').setInputFiles({
+      name: 'nolib.pcap',
+      mimeType: 'application/vnd.tcpdump.pcap',
+      buffer: buildDemoPcap(3),
+    });
+    const captureRow = page.locator('tr', { hasText: 'nolib.pcap' }).first();
+    await expect(captureRow).toBeVisible();
+    await expect(captureRow.locator('td').nth(2)).toHaveText('3', { timeout: 15_000 });
+    await captureRow.getByRole('button', { name: '打开' }).click();
+    await expect(page).toHaveURL(/\/captures\/\d+\/overview$/);
+    await page.locator('.workspace-view-switch').getByText('威胁情报', { exact: true }).click();
+    await expect(page).toHaveURL(/\/captures\/\d+\/intel$/);
+
+    const card = page.locator('.ant-card', { hasText: '威胁情报' });
+    const warning = card.locator('.ant-alert-warning');
+    await expect(warning).toContainText('以下威胁情报库为空：GeoIP 国家库、GeoIP ASN 库、IoC 库');
+    await expect(warning).toContainText(path.join(dataDir, 'lib'));
+    await expect(warning).toContainText('GeoIP ASN 库（加载失败：');
+    await expect(warning).toContainText('https://raw.githubusercontent.com/Loyalsoldier/geoip/release/GeoLite2-Country.mmdb');
+    await expect(warning).toContainText('https://raw.githubusercontent.com/Loyalsoldier/geoip/release/GeoLite2-ASN.mmdb');
+    await expect(warning).toContainText('https://cybercrime-tracker.net/all.php');
+    await expect(warning).toContainText('文件名不限');
+    await expect(card.getByRole('button', { name: /导入|清空/ })).toHaveCount(0);
+    await expect(card.locator('.kpi-grid')).toContainText('指标总数');
+  } finally {
+    server.kill();
+    rmSync(dataDir, { recursive: true, force: true });
+  }
 });
 
 test('read snoop captures, filter with regex and export CSV reports', async ({ page }) => {

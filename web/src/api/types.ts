@@ -839,10 +839,19 @@ export interface IntelReport {
   items: IntelIndicator[];
 }
 
-export interface IntelImportResult {
-  imported: number;
-  skipped: number;
-  total: number;
+// IntelLibraryState is what became of one threat intel library when acapa read its library directory at start-up.
+export interface IntelLibraryState {
+  name: 'country' | 'asn' | 'ioc' | 'allowlist' | 'geoip';
+  state: 'ready' | 'missing' | 'empty' | 'invalid';
+  files: string[];
+  entries: number;
+  error: string;
+  built_at: string | null;
+}
+
+export interface IntelLibraryStatus {
+  dir: string;
+  libraries: IntelLibraryState[];
 }
 
 export interface IntelVerdict {
